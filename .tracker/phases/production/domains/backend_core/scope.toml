@@ -973,7 +973,7 @@ created_at = "2026-11-28T15:23:28Z"
 [[items.tasks]]
 id = "TASK-0147"
 title = "Share TrackerIndex in predict_defaults, saturate timer elapsed minutes, remove duplicate timer call in start_work_item, and fix count_phase_items/suggest_next_stage (BUG-0030 / AUD-27)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-11-28T15:23:29Z"
 
