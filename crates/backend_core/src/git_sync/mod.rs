@@ -1404,6 +1404,7 @@ pub fn pull_repo_with_auth(
 
         let tree_id = index.write_tree_to(&repo)?;
         let tree = repo.find_tree(tree_id)?;
+        let local_tree = local_commit.tree()?;
         // Safe checkout: libgit2 detects conflicts with local modifications before writing any
         // file, so on conflict nothing is written and HEAD is left untouched.
         repo.checkout_tree(tree.as_object(), Some(CheckoutBuilder::default().safe()))
@@ -1413,51 +1414,133 @@ pub fn pull_repo_with_auth(
                     e.message()
                 ))
             })?;
-        let (final_tree, reconciled_paths) = if resolved_derived_index_conflict {
-            let storage = TrackerStorage::discover(repo_path.as_ref())?;
-            storage.reconcile_indexes()?;
-            // Stage only the reconciled derived indexes into a private index seeded from
-            // the merge tree; unrelated local `.tracker/` edits stay uncommitted.
-            let workdir = repo_workdir(&repo)?;
-            let tracker_spec = join_repo_path(&prefix, ".tracker");
-            let derived: Vec<String> = changed_paths_under(&repo, &tracker_spec)?
-                .into_iter()
-                .filter(|p| {
-                    strip_repo_prefix(&prefix, p).is_some_and(is_derived_tracker_index_path)
-                })
-                .collect();
-            let (_stage_repo, mut private_idx) = open_private_staging(&workdir, Some(&tree))?;
-            for p in &derived {
-                stage_explicit_path(&mut private_idx, &workdir, p)?;
-            }
-            let reconciled_tree_id = private_idx.write_tree_to(&repo)?;
-            if reconciled_tree_id != tree_id {
-                let reconciled_tree = repo.find_tree(reconciled_tree_id)?;
-                let reconciled = changed_files_between(&repo, Some(&tree), &reconciled_tree)?;
-                (reconciled_tree, reconciled)
+
+        let commit_result: Result<(Oid, Vec<String>)> = (|| {
+            let (final_tree_id, reconciled_paths) = if resolved_derived_index_conflict {
+                let storage = TrackerStorage::discover(repo_path.as_ref())?;
+                storage.reconcile_indexes()?;
+                // Stage only the reconciled derived indexes into a private index seeded from
+                // the merge tree; unrelated local `.tracker/` edits stay uncommitted.
+                let workdir = repo_workdir(&repo)?;
+                let tracker_spec = join_repo_path(&prefix, ".tracker");
+                let derived: Vec<String> = changed_paths_under(&repo, &tracker_spec)?
+                    .into_iter()
+                    .filter(|p| {
+                        strip_repo_prefix(&prefix, p).is_some_and(is_derived_tracker_index_path)
+                    })
+                    .collect();
+                let (_stage_repo, mut private_idx) = open_private_staging(&workdir, Some(&tree))?;
+                for p in &derived {
+                    stage_explicit_path(&mut private_idx, &workdir, p)?;
+                }
+                let reconciled_tree_id = private_idx.write_tree_to(&repo)?;
+                if reconciled_tree_id != tree_id {
+                    let reconciled_tree = repo.find_tree(reconciled_tree_id)?;
+                    let reconciled = changed_files_between(&repo, Some(&tree), &reconciled_tree)?;
+                    (reconciled_tree_id, reconciled)
+                } else {
+                    (tree_id, Vec::new())
+                }
             } else {
-                (tree, Vec::new())
+                (tree_id, Vec::new())
+            };
+
+            let final_tree = repo.find_tree(final_tree_id)?;
+            let sig = resolve_signature(&repo)?;
+            let msg = format!("Merge remote-tracking branch '{remote_name}/{head_branch}'");
+            repo.commit(
+                Some("HEAD"),
+                &sig,
+                &sig,
+                &msg,
+                &final_tree,
+                &[&local_commit, &remote_commit],
+            )?;
+            Ok((final_tree_id, reconciled_paths))
+        })();
+
+        let (final_tree_id, reconciled_paths) = match commit_result {
+            Ok(res) => res,
+            Err(err) => {
+                if let Err(rollback_err) = rollback_merge_checkout(&repo, &local_tree, &tree) {
+                    return Err(TrackerError::GitError(format!(
+                        "{err}; rollback of merge checkout also failed: {rollback_err}"
+                    )));
+                }
+                return Err(err);
             }
-        } else {
-            (tree, Vec::new())
         };
 
-        let sig = resolve_signature(&repo)?;
-        let msg = format!("Merge remote-tracking branch '{remote_name}/{head_branch}'");
-        repo.commit(
-            Some("HEAD"),
-            &sig,
-            &sig,
-            &msg,
-            &final_tree,
-            &[&local_commit, &remote_commit],
-        )?;
+        let final_tree = repo.find_tree(final_tree_id)?;
         sync_user_index_paths(&repo, &final_tree, &reconciled_paths)?;
 
         return Ok(true);
     }
 
     Ok(false)
+}
+
+/// Restores the working tree to `local_tree` after a post-checkout failure during a 3-way merge
+/// pull, preserving pre-existing untracked files while removing files and newly emptied parent
+/// directories introduced by `merged_tree`.
+fn rollback_merge_checkout(
+    repo: &Repository,
+    local_tree: &Tree<'_>,
+    merged_tree: &Tree<'_>,
+) -> Result<()> {
+    let workdir = repo_workdir(repo)?;
+    let added_paths: Vec<String> = changed_files_between(repo, Some(local_tree), merged_tree)?
+        .into_iter()
+        .filter(|p| local_tree.get_path(Path::new(p)).is_err())
+        .collect();
+
+    let mut checkout = CheckoutBuilder::default();
+    checkout.force().remove_untracked(false);
+    repo.checkout_tree(local_tree.as_object(), Some(&mut checkout))?;
+
+    for rel_path in &added_paths {
+        let abs = workdir.join(rel_path);
+        match std::fs::symlink_metadata(&abs) {
+            Ok(meta) => {
+                if meta.is_dir() {
+                    std::fs::remove_dir(&abs)?;
+                } else {
+                    std::fs::remove_file(&abs)?;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+
+        let mut parent = abs.parent();
+        while let Some(dir) = parent {
+            if dir == workdir || !dir.starts_with(&workdir) {
+                break;
+            }
+            if std::fs::remove_dir(dir).is_err() {
+                break;
+            }
+            parent = dir.parent();
+        }
+    }
+
+    if !added_paths.is_empty() {
+        let mut index = repo.index()?;
+        index.read(true)?;
+        let mut removed_any = false;
+        for rel_path in &added_paths {
+            let path = Path::new(rel_path);
+            if index.get_path(path, 0).is_some() {
+                index.remove_path(path)?;
+                removed_any = true;
+            }
+        }
+        if removed_any {
+            index.write()?;
+        }
+    }
+
+    Ok(())
 }
 
 fn append_documented_fix_to_markdown(

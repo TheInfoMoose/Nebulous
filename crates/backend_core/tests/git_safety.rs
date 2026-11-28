@@ -643,4 +643,133 @@ fn pull_propagates_merge_reconcile_error_without_advancing_head() {
         head_before,
         "HEAD must remain at pre-pull commit when reconcile_indexes fails"
     );
+    let remote_feat_dir = pair
+        .ws2_dir
+        .path()
+        .join(".tracker/phases/01_core_engine/domains/backend_core/items/FEAT-0001");
+    assert!(
+        !remote_feat_dir.exists(),
+        "working tree must be clean of remote feature files (FEAT-0001) after failed pull"
+    );
+}
+
+#[test]
+fn pull_rolls_back_workdir_when_merge_reconcile_fails() {
+    let pair = setup_remote_pair();
+
+    // Workspace 1 adds FEAT-0001 and a remote workspace file, then pushes to origin.
+    pair.storage1
+        .create_feature(
+            "Remote feature for rollback",
+            Some("01_core_engine"),
+            Some("backend_core"),
+            Severity::Low,
+            None,
+        )
+        .unwrap();
+    let repo1 = Repository::open(pair.storage1.project_root()).unwrap();
+    let remote_file_rel = "remote_docs/guide.md";
+    let ws1_remote_file = pair.storage1.project_root().join(remote_file_rel);
+    fs::create_dir_all(ws1_remote_file.parent().unwrap()).unwrap();
+    fs::write(&ws1_remote_file, "# Remote guide\n").unwrap();
+    user_commit(&repo1, &[remote_file_rel], "docs: add remote guide");
+    pair.storage1
+        .git_commit_tracker(Some("feat: remote feature for rollback"))
+        .unwrap()
+        .expect("remote feature commit");
+    pair.storage1
+        .git_push(&GitAuthRequest::default())
+        .expect("push remote changes");
+
+    // Workspace 2 creates a local divergent bug, commits a corrupt .tracker/project.toml,
+    // and keeps an unrelated untracked NOTES.tmp file.
+    let project_toml_path = pair.ws2_dir.path().join(".tracker/project.toml");
+    let valid_project_toml = fs::read_to_string(&project_toml_path).unwrap();
+    pair.storage2
+        .create_bug(
+            "Local bug for rollback",
+            Some("01_core_engine"),
+            Some("backend_core"),
+            Severity::Low,
+            None,
+        )
+        .unwrap();
+    fs::write(&project_toml_path, "this is = [corrupt toml").unwrap();
+    pair.storage2
+        .git_commit_tracker(Some("chore: local bug with corrupt project.toml"))
+        .unwrap()
+        .expect("local divergent commit");
+
+    let notes_path = pair.ws2_dir.path().join("NOTES.tmp");
+    fs::write(&notes_path, "untracked local notes\n").unwrap();
+
+    let head_before = pair.repo2.head().unwrap().target().unwrap();
+    let err = backend_core::git_sync::pull_repo_with_auth(
+        pair.ws2_dir.path(),
+        "origin",
+        &pair.branch,
+        backend_core::git_sync::GitAuthMaterial::default(),
+    )
+    .expect_err("pull_repo_with_auth must fail when reconcile_indexes fails");
+    assert!(
+        !err.to_string().is_empty(),
+        "expected non-empty error from failed reconcile"
+    );
+
+    assert_eq!(
+        pair.repo2.head().unwrap().target().unwrap(),
+        head_before,
+        "HEAD must remain unchanged after failed pull"
+    );
+    let remote_feat_dir = pair
+        .ws2_dir
+        .path()
+        .join(".tracker/phases/01_core_engine/domains/backend_core/items/FEAT-0001");
+    let ws2_remote_file = pair.ws2_dir.path().join(remote_file_rel);
+    assert!(
+        !remote_feat_dir.exists(),
+        "FEAT-0001 directory must be removed from disk on rollback"
+    );
+    assert!(
+        !ws2_remote_file.exists(),
+        "remote workspace file must be removed from disk on rollback"
+    );
+    assert!(
+        !ws2_remote_file.parent().unwrap().exists(),
+        "newly emptied parent directory created by remote file must be pruned on rollback"
+    );
+    assert_eq!(
+        fs::read_to_string(&notes_path).unwrap(),
+        "untracked local notes\n",
+        "pre-existing untracked NOTES.tmp must be preserved on rollback"
+    );
+
+    // Restoring valid .tracker/project.toml and committing allows a subsequent pull to succeed.
+    fs::write(&project_toml_path, &valid_project_toml).unwrap();
+    pair.storage2
+        .git_commit_tracker(Some("fix: restore valid project.toml"))
+        .unwrap()
+        .expect("restore project.toml commit");
+
+    let pulled = backend_core::git_sync::pull_repo_with_auth(
+        pair.ws2_dir.path(),
+        "origin",
+        &pair.branch,
+        backend_core::git_sync::GitAuthMaterial::default(),
+    )
+    .expect("subsequent pull_repo_with_auth must succeed cleanly after fixing project.toml");
+    assert!(pulled, "subsequent pull should merge remote changes");
+    assert!(
+        remote_feat_dir.join("item.toml").exists(),
+        "FEAT-0001 should exist after subsequent successful pull"
+    );
+    assert!(
+        ws2_remote_file.exists(),
+        "remote workspace file should exist after subsequent successful pull"
+    );
+    assert_eq!(
+        fs::read_to_string(&notes_path).unwrap(),
+        "untracked local notes\n",
+        "NOTES.tmp must remain intact after subsequent successful pull"
+    );
 }
