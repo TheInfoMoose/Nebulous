@@ -7,6 +7,15 @@ use crate::error::{Result, TrackerError};
 /// Top-level TOML key storing the manifest schema version.
 pub const SCHEMA_KEY: &str = "schema_version";
 
+/// Maximum `project.toml` schema version supported by this binary.
+pub const MAX_PROJECT_SCHEMA_VERSION: u32 = 1;
+
+/// Maximum `phase.toml` schema version supported by this binary.
+pub const MAX_PHASE_SCHEMA_VERSION: u32 = 1;
+
+/// Maximum `scope.toml` schema version supported by this binary.
+pub const MAX_SCOPE_SCHEMA_VERSION: u32 = 1;
+
 /// Reads `schema_version` from `raw`.
 ///
 /// Returns `1` when the key is missing, not an integer, or less than `1`.
@@ -65,14 +74,17 @@ pub fn merge_unknown(new: &mut Table, old: &Table) {
 /// Every key path present in `old` but absent from `known` is a candidate (recursing only
 /// where the value is a table in both `old` and `known`).
 ///
-/// For each candidate path, `unknown_keys` clones `old`, removes that path, and calls
-/// `roundtrip` on the clone:
-/// - If the round-tripped clone equals `known`, the model ignored the key, so it is unknown
-///   and kept in the returned table.
-/// - Otherwise the model consumed the key (a legacy alias), so it is dropped.
+/// For each candidate path, `unknown_keys` verifies two conditions:
+/// 1. Removing the path from a clone of `old` still round-trips to `known` (proving it is not a
+///    consumed non-default alias).
+/// 2. Mutating the path's value in a clone of `old` to an incompatible probe type still succeeds
+///    and round-trips to `known` (proving the model ignores the key rather than deserializing a
+///    known `#[serde(default, skip_serializing_if = "...")]` field that held its default value).
 ///
-/// Cost: one initial `roundtrip(old)` call plus one extra `roundtrip` call per candidate path
-/// (usually zero candidates).
+/// Only candidates passing both checks are kept in the returned table.
+///
+/// Cost: one initial `roundtrip(old)` call plus up to two extra `roundtrip` calls per candidate
+/// path (usually zero candidates).
 pub fn unknown_keys<F>(old: &Table, roundtrip: F) -> Result<Table>
 where
     F: Fn(&Table) -> Result<Table>,
@@ -84,13 +96,46 @@ where
 
     let mut kept = Table::new();
     for (path, val) in candidates {
-        let mut probe = old.clone();
-        remove_path(&mut probe, &path);
-        if matches!(roundtrip(&probe), Ok(ref probed) if probed == &known) {
+        let mut removed = old.clone();
+        remove_path(&mut removed, &path);
+        if !matches!(roundtrip(&removed), Ok(ref probed) if probed == &known) {
+            continue;
+        }
+
+        let mut mutated = old.clone();
+        set_path(&mut mutated, &path, incompatible_probe(val));
+        if matches!(roundtrip(&mutated), Ok(ref probed) if probed == &known) {
             insert_path(&mut kept, &path, val.clone());
         }
     }
     Ok(kept)
+}
+
+fn incompatible_probe(val: &Value) -> Value {
+    match val {
+        Value::Table(_) => Value::Array(vec![Value::String(
+            "__nebulous_unknown_key_probe__".to_string(),
+        )]),
+        _ => {
+            let mut sentinel = Table::new();
+            sentinel.insert(
+                "__nebulous_unknown_key_probe__".to_string(),
+                Value::Boolean(true),
+            );
+            Value::Table(sentinel)
+        }
+    }
+}
+
+fn set_path(table: &mut Table, path: &[&str], value: Value) {
+    let Some((first, rest)) = path.split_first() else {
+        return;
+    };
+    if rest.is_empty() {
+        table.insert((*first).to_string(), value);
+    } else if let Some(Value::Table(sub)) = table.get_mut(*first) {
+        set_path(sub, rest, value);
+    }
 }
 
 fn collect_candidates<'a>(
@@ -151,17 +196,6 @@ pub fn stamp(table: &mut Table, version: u32, old_had_key: bool) {
     } else {
         table.remove(SCHEMA_KEY);
     }
-}
-
-/// Migrates a raw TOML table from schema `from` to `to`.
-///
-/// Returns `table` unchanged when `from >= to`. There are no migrations yet;
-/// new migrations go here as `match (from, to)` arms.
-pub fn migrate(table: Table, from: u32, to: u32) -> Result<Table> {
-    if from >= to {
-        return Ok(table);
-    }
-    Ok(table)
 }
 
 #[cfg(test)]
@@ -367,5 +401,51 @@ mod tests {
         let mut table = parse_table("title = 'a'");
         stamp(&mut table, 2, false);
         assert_eq!(table.get(SCHEMA_KEY).and_then(Value::as_integer), Some(2));
+    }
+
+    #[test]
+    fn unknown_keys_ignores_explicit_default_fields() {
+        #[derive(Serialize, Deserialize, Default)]
+        struct DefaultSkipped {
+            title: String,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            opt: Option<String>,
+            #[serde(default, skip_serializing_if = "Vec::is_empty")]
+            tags: Vec<String>,
+            #[serde(default, skip_serializing_if = "String::is_empty")]
+            note: String,
+        }
+
+        fn roundtrip_default_skipped(t: &Table) -> Result<Table> {
+            let parsed = DefaultSkipped::deserialize(Value::Table(t.clone()))?;
+            Ok(Table::try_from(parsed)?)
+        }
+
+        let old = parse_table(
+            r#"
+            title = "demo"
+            tags = []
+            note = ""
+            future_flag = true
+            "#,
+        );
+        assert_eq!(
+            unknown_keys(&old, roundtrip_default_skipped).unwrap(),
+            parse_table("future_flag = true")
+        );
+
+        let old_with_opt = parse_table(
+            r#"
+            title = "demo"
+            opt = "present"
+            tags = []
+            note = ""
+            future_flag = true
+            "#,
+        );
+        assert_eq!(
+            unknown_keys(&old_with_opt, roundtrip_default_skipped).unwrap(),
+            parse_table("future_flag = true")
+        );
     }
 }

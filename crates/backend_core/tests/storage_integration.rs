@@ -3479,3 +3479,132 @@ fn reconcile_skips_and_reports_malformed_and_unsupported_phase_and_scope_manifes
     assert!(scope_ids.contains(&"bad_malformed_scope"));
     assert!(scope_ids.contains(&"bad_future_scope"));
 }
+
+#[test]
+fn write_versioned_preserves_higher_item_schema_and_rejects_unsupported_tiers() {
+    let temp = TempTrackerDir::new("versioned_schema_tiers");
+    let storage = TrackerStorage::init_standard(temp.path(), "SchemaTiersTest").unwrap();
+
+    // (a) Existing schema_version = 2 on a Bug item.toml is preserved on write (not downgraded to 1)
+    let (bug_loc, mut bug_detail) = storage
+        .create_bug(
+            "V2 bug manifest",
+            Some("pre_production"),
+            Some("inbox"),
+            Severity::Medium,
+            None,
+        )
+        .unwrap();
+    let bug_path = storage
+        .item_toml_path(
+            &bug_loc.phase_id,
+            &bug_loc.scope_id,
+            &bug_detail.manifest.item.id,
+        )
+        .unwrap();
+    let bug_orig = fs::read_to_string(&bug_path).unwrap();
+    fs::write(&bug_path, format!("schema_version = 2\n{bug_orig}")).unwrap();
+
+    bug_detail.manifest.item.title = "V2 bug manifest updated".to_string();
+    storage
+        .write_item_manifest(
+            &bug_loc.phase_id,
+            &bug_loc.scope_id,
+            &bug_detail.manifest.item.id,
+            &bug_detail.manifest,
+        )
+        .unwrap();
+    let bug_after = fs::read_to_string(&bug_path).unwrap();
+    let bug_table: toml::Table = toml::from_str(&bug_after).unwrap();
+    assert_eq!(
+        bug_table
+            .get("schema_version")
+            .and_then(toml::Value::as_integer),
+        Some(2),
+        "existing schema_version = 2 on a Bug must not be downgraded on write: {bug_after}"
+    );
+
+    // (b) Explicit default id_scheme = "sequential" in project.toml is not re-injected as unknown
+    let project_path = storage.project_toml_path();
+    let project_orig = fs::read_to_string(&project_path).unwrap();
+    let mut project_table: toml::Table = toml::from_str(&project_orig).unwrap();
+    project_table
+        .get_mut("project")
+        .and_then(toml::Value::as_table_mut)
+        .expect("[project] table")
+        .insert(
+            "id_scheme".to_string(),
+            toml::Value::String("sequential".to_string()),
+        );
+    fs::write(
+        &project_path,
+        toml::to_string_pretty(&project_table).unwrap(),
+    )
+    .unwrap();
+
+    let mut project = storage.read_project().unwrap();
+    project.project.name = "SchemaTiersTestUpdated".to_string();
+    storage.write_project(&project).unwrap();
+    let project_after = fs::read_to_string(&project_path).unwrap();
+    assert!(
+        !project_after.contains("id_scheme"),
+        "default id_scheme = \"sequential\" must not be re-injected as an unknown key: {project_after}"
+    );
+
+    // (c) schema_version = 2 in project.toml, phase.toml, and scope.toml returns UnsupportedSchema { found: 2, supported: 1 }
+    let scope_path = storage.scope_toml_path("pre_production", "inbox").unwrap();
+    let scope_orig = fs::read_to_string(&scope_path).unwrap();
+    fs::write(&scope_path, format!("schema_version = 2\n{scope_orig}")).unwrap();
+    let scope_err = storage
+        .read_scope("pre_production", "inbox")
+        .expect_err("scope.toml with schema_version = 2 must fail");
+    assert!(
+        matches!(
+            scope_err,
+            TrackerError::UnsupportedSchema {
+                found: 2,
+                supported: 1,
+                ..
+            }
+        ),
+        "expected UnsupportedSchema(found=2, supported=1) for scope.toml, got {scope_err:?}"
+    );
+
+    let phase_path = storage.phase_toml_path("pre_production").unwrap();
+    let phase_orig = fs::read_to_string(&phase_path).unwrap();
+    fs::write(&phase_path, format!("schema_version = 2\n{phase_orig}")).unwrap();
+    let phase_err = storage
+        .read_phase("pre_production")
+        .expect_err("phase.toml with schema_version = 2 must fail");
+    assert!(
+        matches!(
+            phase_err,
+            TrackerError::UnsupportedSchema {
+                found: 2,
+                supported: 1,
+                ..
+            }
+        ),
+        "expected UnsupportedSchema(found=2, supported=1) for phase.toml, got {phase_err:?}"
+    );
+
+    fs::write(
+        &project_path,
+        format!("schema_version = 2\n{project_after}"),
+    )
+    .unwrap();
+    let project_err = storage
+        .read_project()
+        .expect_err("project.toml with schema_version = 2 must fail");
+    assert!(
+        matches!(
+            project_err,
+            TrackerError::UnsupportedSchema {
+                found: 2,
+                supported: 1,
+                ..
+            }
+        ),
+        "expected UnsupportedSchema(found=2, supported=1) for project.toml, got {project_err:?}"
+    );
+}

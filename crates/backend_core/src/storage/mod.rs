@@ -735,15 +735,24 @@ impl TrackerStorage {
         Ok(phase_dir.join("domains").join(scope_id))
     }
 
-    /// Reads and parses a versioned TOML manifest under `.tracker/`.
-    fn read_versioned<T: serde::de::DeserializeOwned>(&self, path: &Path) -> Result<T> {
+    /// Reads and parses a versioned TOML manifest under `.tracker/` with an explicit max schema version.
+    fn read_versioned_with_max<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &Path,
+        max_supported: u32,
+    ) -> Result<T> {
         let raw = self.read_tracker_file(path)?;
         let mut table: toml::Table =
             toml::from_str(&raw).map_err(|err| attach_toml_path(err.into(), path.to_path_buf()))?;
-        compat::check_readable(&table, path, crate::models::item::MAX_ITEM_SCHEMA_VERSION)?;
+        compat::check_readable(&table, path, max_supported)?;
         table.remove(compat::SCHEMA_KEY);
         T::deserialize(toml::Value::Table(table))
             .map_err(|err| attach_toml_path(err.into(), path.to_path_buf()))
+    }
+
+    /// Reads and parses a versioned item TOML manifest under `.tracker/`.
+    fn read_versioned<T: serde::de::DeserializeOwned>(&self, path: &Path) -> Result<T> {
+        self.read_versioned_with_max(path, crate::models::item::MAX_ITEM_SCHEMA_VERSION)
     }
 
     /// Writes a versioned TOML manifest under `.tracker/`, preserving unknown keys from any existing file.
@@ -752,14 +761,17 @@ impl TrackerStorage {
         path: &Path,
         value: &T,
         version: u32,
+        max_supported: u32,
     ) -> Result<()> {
         let mut new = toml::Table::try_from(value)?;
         let mut old_had_key = false;
+        let mut effective_version = version;
         if path.is_file() {
             let raw = self.read_tracker_file(path)?;
             let mut old: toml::Table = toml::from_str(&raw)
                 .map_err(|err| attach_toml_path(err.into(), path.to_path_buf()))?;
-            compat::check_readable(&old, path, crate::models::item::MAX_ITEM_SCHEMA_VERSION)?;
+            let old_version = compat::check_readable(&old, path, max_supported)?;
+            effective_version = version.max(old_version);
             old_had_key = old.remove(compat::SCHEMA_KEY).is_some();
             let extra = compat::unknown_keys(&old, |t| {
                 let parsed = T::deserialize(toml::Value::Table(t.clone()))
@@ -768,7 +780,7 @@ impl TrackerStorage {
             })?;
             compat::merge_unknown(&mut new, &extra);
         }
-        compat::stamp(&mut new, version, old_had_key);
+        compat::stamp(&mut new, effective_version, old_had_key);
         let serialized = toml::to_string_pretty(&new)?;
         self.write_tracker_file(path, &serialized)
     }
@@ -789,7 +801,8 @@ impl TrackerStorage {
         if !path.is_file() {
             return Err(TrackerError::TrackerRootNotFound(self.tracker_dir.clone()));
         }
-        let mut manifest: ProjectManifest = self.read_versioned(&path)?;
+        let mut manifest: ProjectManifest =
+            self.read_versioned_with_max(&path, compat::MAX_PROJECT_SCHEMA_VERSION)?;
         normalize_project_manifest_paths(&mut manifest);
         if locked {
             PROJECT_CACHE.with(|cache| {
@@ -805,7 +818,12 @@ impl TrackerStorage {
             let mut normalized = manifest.clone();
             normalize_project_manifest_paths(&mut normalized);
             let lock_key = storage.lock_key();
-            match storage.write_versioned(&storage.project_toml_path(), &normalized, 1) {
+            match storage.write_versioned(
+                &storage.project_toml_path(),
+                &normalized,
+                1,
+                compat::MAX_PROJECT_SCHEMA_VERSION,
+            ) {
                 Ok(()) => {
                     PROJECT_CACHE.with(|cache| {
                         cache.borrow_mut().insert(lock_key, normalized);
@@ -836,7 +854,8 @@ impl TrackerStorage {
     }
 
     pub(crate) fn read_phase_from_path(&self, path: &Path) -> Result<PhaseManifest> {
-        let mut manifest: PhaseManifest = self.read_versioned(path)?;
+        let mut manifest: PhaseManifest =
+            self.read_versioned_with_max(path, compat::MAX_PHASE_SCHEMA_VERSION)?;
         normalize_phase_manifest_paths(&mut manifest);
         Ok(manifest)
     }
@@ -852,7 +871,7 @@ impl TrackerStorage {
     pub(crate) fn write_phase_to_path(&self, path: &Path, manifest: &PhaseManifest) -> Result<()> {
         let mut normalized = manifest.clone();
         normalize_phase_manifest_paths(&mut normalized);
-        self.write_versioned(path, &normalized, 1)
+        self.write_versioned(path, &normalized, 1, compat::MAX_PHASE_SCHEMA_VERSION)
     }
 
     /// Reads and parses Tier 3 `.tracker/phases/<phase_id>/domains/<scope_id>/scope.toml`.
@@ -868,7 +887,8 @@ impl TrackerStorage {
     }
 
     pub(crate) fn read_scope_from_path(&self, path: &Path) -> Result<ScopeManifest> {
-        let mut manifest: ScopeManifest = self.read_versioned(path)?;
+        let mut manifest: ScopeManifest =
+            self.read_versioned_with_max(path, compat::MAX_SCOPE_SCHEMA_VERSION)?;
         normalize_scope_manifest_paths(&mut manifest);
         Ok(manifest)
     }
@@ -889,7 +909,7 @@ impl TrackerStorage {
     pub(crate) fn write_scope_to_path(&self, path: &Path, manifest: &ScopeManifest) -> Result<()> {
         let mut normalized = manifest.clone();
         normalize_scope_manifest_paths(&mut normalized);
-        self.write_versioned(path, &normalized, 1)
+        self.write_versioned(path, &normalized, 1, compat::MAX_SCOPE_SCHEMA_VERSION)
     }
 
     /// Reads and parses Tier 4 `items/<item_id>/item.toml`.
@@ -906,7 +926,7 @@ impl TrackerStorage {
                 id: item_id.to_string(),
             });
         }
-        self.read_versioned(&path)
+        self.read_versioned_with_max(&path, crate::models::item::MAX_ITEM_SCHEMA_VERSION)
     }
 
     /// Atomically writes Tier 4 `items/<item_id>/item.toml`.
@@ -920,7 +940,12 @@ impl TrackerStorage {
         self.with_write_lock(|storage| {
             let path = storage.item_toml_path(phase_id, scope_id, item_id)?;
             let version = manifest.item.item_type.min_schema_version();
-            storage.write_versioned(&path, manifest, version)
+            storage.write_versioned(
+                &path,
+                manifest,
+                version,
+                crate::models::item::MAX_ITEM_SCHEMA_VERSION,
+            )
         })
     }
 
