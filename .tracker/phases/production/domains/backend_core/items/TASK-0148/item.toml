@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0148"
 type = "task"
 title = "Share path normalization in registry.rs/storage/mod.rs, narrow is_temp_atomic_path, skip auth retry doubling in fetch_repo_with_auth, fix ingestion symlink/parse/ensure_items_dir hygiene, and remove legacy .gitignore entry (BUG-0032 / AUD-32)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-11-28T15:23:29Z"
-updated_at = "2026-11-28T15:23:29Z"
+updated_at = "2026-11-28T16:30:28Z"
 source_ref = "STEP 48F"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 9
 iteration_count = 1
+last_timer_session = "TASK-0148@2026-11-28T16:21:28Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-11-28"
+commit = "e0b84c0"
+summary = "STEP 48F: Path normalization, atomic temp filter, auth retry guard, ingestion hygiene, and `.gitignore` cleanup (`BUG-0032` / `AUD-32`) (phased check PASS)"
