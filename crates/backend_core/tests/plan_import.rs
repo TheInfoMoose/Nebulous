@@ -501,3 +501,156 @@ fn mcp_plan_import_accepts_orrery_context_object() {
         .expect("the reserved orrery object must be accepted");
     assert_eq!(res["created"].as_array().map(Vec::len), Some(2));
 }
+
+#[test]
+fn import_plan_scopes_source_ref_per_phase_and_skips_malformed_items() {
+    let (dir, storage) = init_test_tracker();
+
+    let pre_plan = r#"# Pre-Production Plan
+
+## Step Execution Roadmap
+
+### Up Next
+
+| # | Step | Command | Scope | Target Files | Waits on |
+| :---: | :--- | :---: | :--- | :--- | :--- |
+| 1 | **STEP 1** | `/goal` | Pre-production step one | `src/pre.rs` | — |
+
+### Completed
+
+| Step ID | Status | Command | Scope | Target Files |
+| :--- | :---: | :---: | :--- | :--- |
+"#;
+
+    let pre_steps = parse_roadmap(pre_plan).expect("should parse pre-production roadmap");
+    let pre_report = import_plan(&storage, &pre_steps, Some("pre_production"), true)
+        .expect("should import STEP 1 into pre_production");
+    assert_eq!(pre_report.created.len(), 1);
+    let pre_item_id = pre_report.created[0]
+        .item_id
+        .clone()
+        .expect("should have created item_id in pre_production");
+
+    // Create an unrelated item in production and corrupt its item.toml.
+    let (corrupt_loc, corrupt_detail) = storage
+        .create_item(
+            CreateItemInput::new(ItemType::Task, "Unrelated production task")
+                .with_phase("production"),
+        )
+        .expect("should create unrelated production item");
+    let corrupt_path = dir
+        .path()
+        .join(".tracker")
+        .join("phases")
+        .join(&corrupt_loc.phase_id)
+        .join("domains")
+        .join(&corrupt_loc.scope_id)
+        .join("items")
+        .join(&corrupt_detail.manifest.item.id)
+        .join("item.toml");
+    fs::write(&corrupt_path, "schema_version = [\nnot valid toml")
+        .expect("should corrupt unrelated item.toml");
+
+    let prod_plan = r#"# Production Plan
+
+## Step Execution Roadmap
+
+### Up Next
+
+| # | Step | Command | Scope | Target Files | Waits on |
+| :---: | :--- | :---: | :--- | :--- | :--- |
+| 1 | **STEP 1** | `/goal` | Production step one | `src/prod.rs` | — |
+
+### Completed
+
+| Step ID | Status | Command | Scope | Target Files |
+| :--- | :---: | :---: | :--- | :--- |
+"#;
+
+    let prod_steps = parse_roadmap(prod_plan).expect("should parse production roadmap");
+    let prod_report = import_plan(&storage, &prod_steps, Some("production"), true).expect(
+        "should import STEP 1 into production despite pre_production STEP 1 and corrupt item",
+    );
+    assert_eq!(prod_report.created.len(), 1);
+    assert!(prod_report.retitled.is_empty());
+    assert!(prod_report.closed.is_empty());
+    assert!(prod_report.unchanged.is_empty());
+
+    let prod_item_id = prod_report.created[0]
+        .item_id
+        .clone()
+        .expect("should have created item_id in production");
+    assert_ne!(prod_item_id, pre_item_id);
+
+    let (pre_loc_after, pre_detail_after) = storage
+        .load_item_detail_by_id(&pre_item_id)
+        .expect("pre_production item should still load");
+    assert_eq!(pre_loc_after.phase_id, "pre_production");
+    assert_eq!(
+        pre_detail_after.manifest.item.title,
+        "Pre-production step one"
+    );
+    assert_eq!(
+        pre_detail_after.manifest.item.source_ref.as_deref(),
+        Some("STEP 1")
+    );
+
+    let (prod_loc_after, prod_detail_after) = storage
+        .load_item_detail_by_id(&prod_item_id)
+        .expect("production item should load");
+    assert_eq!(prod_loc_after.phase_id, "production");
+    assert_eq!(prod_detail_after.manifest.item.title, "Production step one");
+    assert_eq!(
+        prod_detail_after.manifest.item.source_ref.as_deref(),
+        Some("STEP 1")
+    );
+}
+
+#[test]
+fn mcp_orrery_step_resolution_skips_malformed_items() {
+    use backend_core::McpServer;
+    use serde_json::json;
+
+    let (dir, storage) = init_test_tracker();
+
+    let (_, target_detail) = storage
+        .create_item(
+            CreateItemInput::new(ItemType::Task, "Target step task").with_source_ref("STEP 9A"),
+        )
+        .expect("should create STEP 9A task");
+    let target_id = target_detail.manifest.item.id;
+
+    let (corrupt_loc, corrupt_detail) = storage
+        .create_item(CreateItemInput::new(ItemType::Task, "Corrupt task"))
+        .expect("should create unrelated task");
+    let corrupt_path = dir
+        .path()
+        .join(".tracker")
+        .join("phases")
+        .join(&corrupt_loc.phase_id)
+        .join("domains")
+        .join(&corrupt_loc.scope_id)
+        .join("items")
+        .join(&corrupt_detail.manifest.item.id)
+        .join("item.toml");
+    fs::write(&corrupt_path, "this is = [broken toml").expect("should corrupt unrelated item.toml");
+
+    let mut server = McpServer::new(Some(storage.clone()));
+    let res = server
+        .call_tool(
+            "update_item_status",
+            json!({
+                "status": "in_progress",
+                "orrery": { "step_title": "9A: Test" }
+            }),
+        )
+        .expect("update_item_status should resolve STEP 9A while skipping malformed item");
+
+    assert_eq!(res["item_id"].as_str(), Some(target_id.as_str()));
+    assert_eq!(res["status"].as_str(), Some("in_progress"));
+
+    let (_, updated) = storage
+        .load_item_detail_by_id(&target_id)
+        .expect("should reload target item");
+    assert_eq!(updated.manifest.item.status, ItemStatus::InProgress);
+}

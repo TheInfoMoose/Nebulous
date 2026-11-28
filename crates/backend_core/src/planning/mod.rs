@@ -35,12 +35,24 @@ pub fn parse_roadmap(markdown: &str) -> Result<Vec<PlanStep>> {
     let mut found_up_next = false;
     let mut found_completed = false;
     let mut section = Section::Other;
+    let mut active_fence: Option<(char, usize)> = None;
 
     let mut up_next_lines: Vec<&str> = Vec::new();
     let mut completed_lines: Vec<&str> = Vec::new();
 
     for line in markdown.lines() {
         let trimmed = line.trim();
+        if let Some((fence_char, fence_len)) = active_fence {
+            if is_closing_fence(trimmed, fence_char, fence_len) {
+                active_fence = None;
+            }
+            continue;
+        }
+        if let Some(fence) = opening_fence(trimmed) {
+            active_fence = Some(fence);
+            continue;
+        }
+
         if !in_roadmap {
             if trimmed == ROADMAP_HEADING {
                 in_roadmap = true;
@@ -253,25 +265,60 @@ fn is_separator_row(cells: &[String]) -> bool {
         })
 }
 
+fn opening_fence(trimmed: &str) -> Option<(char, usize)> {
+    let first = trimmed.chars().next()?;
+    if first != '`' && first != '~' {
+        return None;
+    }
+    let count = trimmed.chars().take_while(|&c| c == first).count();
+    if count < 3 {
+        return None;
+    }
+    if first == '`' && trimmed[count..].contains('`') {
+        return None;
+    }
+    Some((first, count))
+}
+
+fn is_closing_fence(trimmed: &str, fence_char: char, fence_len: usize) -> bool {
+    let count = trimmed.chars().take_while(|&c| c == fence_char).count();
+    count >= fence_len && trimmed[count..].is_empty()
+}
+
 fn split_table_row(raw_line: &str) -> Vec<String> {
     let trimmed = raw_line.trim();
     let inner = trimmed.strip_prefix('|').unwrap_or(trimmed);
-    let inner = if inner.ends_with('|') && !inner.ends_with(r"\|") {
-        &inner[..inner.len() - 1]
-    } else {
-        inner
-    };
 
     let mut cells = Vec::new();
     let mut current = String::new();
     let mut chars = inner.chars().peekable();
 
     while let Some(ch) = chars.next() {
-        if ch == '\\' && chars.peek() == Some(&'|') {
-            chars.next();
-            current.push('|');
+        if ch == '\\' {
+            let mut backslashes = 1usize;
+            while chars.peek() == Some(&'\\') {
+                chars.next();
+                backslashes += 1;
+            }
+            if chars.peek() == Some(&'|') {
+                chars.next();
+                for _ in 0..(backslashes / 2) {
+                    current.push('\\');
+                }
+                if backslashes % 2 == 1 {
+                    current.push('|');
+                } else if chars.peek().is_some() {
+                    cells.push(std::mem::take(&mut current));
+                }
+            } else {
+                for _ in 0..backslashes {
+                    current.push('\\');
+                }
+            }
         } else if ch == '|' {
-            cells.push(std::mem::take(&mut current));
+            if chars.peek().is_some() {
+                cells.push(std::mem::take(&mut current));
+            }
         } else {
             current.push(ch);
         }
@@ -300,7 +347,7 @@ fn parse_target_files(raw: &str) -> Vec<String> {
     }
 
     cleaned
-        .split(", ")
+        .split(',')
         .map(|entry| {
             let trimmed = entry.trim();
             trimmed
@@ -463,5 +510,68 @@ mod tests {
             ]
         );
         assert!(step.completed);
+    }
+
+    #[test]
+    fn parse_roadmap_ignores_fenced_code_blocks_and_handles_escaped_backslashes() {
+        let md = r#"# Plan
+
+## Step Execution Roadmap
+
+### Up Next
+
+| # | Step | Command | Scope | Target Files | Waits on |
+| :---: | :--- | :---: | :--- | :--- | :--- |
+```markdown
+## Fake Heading
+| 99 | **STEP 99** | `/goal` | Fake row inside backtick fence | `fake.rs` | — |
+```
+~~~~text
+| 98 | **STEP 98** | `/goal` | Fake row inside tilde fence | `fake2.rs` | — |
+~~~
+Still inside 4-tilde fence
+~~~~
+| 1 | **STEP 5A** | `/goal` | foo\\|src/a.rs,src/b.rs (NEW) | — |
+| 2 | **STEP 5B** | `/boost` | Keep a\|b intact | `src/c.rs` (DEL),`src/d.rs` | note\\|
+
+### Completed
+
+| Step ID | Status | Command | Scope | Target Files |
+| :--- | :---: | :---: | :--- | :--- |
+"#;
+
+        let steps = parse_roadmap(md).expect("should parse roadmap with fences and escapes");
+        assert_eq!(
+            steps,
+            vec![
+                PlanStep {
+                    step_id: "STEP 5A".to_string(),
+                    title: r"foo\".to_string(),
+                    command: Some("/goal".to_string()),
+                    target_files: vec!["src/a.rs".to_string(), "src/b.rs".to_string()],
+                    order: Some(1),
+                    completed: false,
+                },
+                PlanStep {
+                    step_id: "STEP 5B".to_string(),
+                    title: "Keep a|b intact".to_string(),
+                    command: Some("/boost".to_string()),
+                    target_files: vec!["src/c.rs".to_string(), "src/d.rs".to_string()],
+                    order: Some(2),
+                    completed: false,
+                },
+            ]
+        );
+
+        assert_eq!(
+            split_table_row(r"| foo\\|bar | a\|b | end\\|"),
+            vec![
+                r" foo\".to_string(),
+                "bar ".to_string(),
+                " a|b ".to_string(),
+                r" end\".to_string(),
+            ]
+        );
+        assert_eq!(split_table_row(r"| end\|"), vec![" end|".to_string()]);
     }
 }

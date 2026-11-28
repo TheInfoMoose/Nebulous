@@ -96,27 +96,39 @@ fn run(
     };
 
     let mut by_source_ref: HashMap<String, (String, String, ItemStatus)> = HashMap::new();
-    for loc in index.all_items() {
-        let manifest = storage.read_item_manifest(&loc.phase_id, &loc.scope_id, &loc.stub.id)?;
-        if let Some(source_ref) = manifest
-            .item
-            .source_ref
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            if let Some((existing_id, _, _)) = by_source_ref.insert(
-                source_ref.to_string(),
-                (
-                    manifest.item.id.clone(),
-                    manifest.item.title.clone(),
-                    manifest.item.status,
-                ),
+    for scope in &phase_index.scopes {
+        for (_, stub) in scope.manifest.items.iter() {
+            let manifest = match storage.read_item_manifest(
+                &phase_index.phase_id,
+                &scope.scope_id,
+                &stub.id,
             ) {
-                return Err(TrackerError::ValidationError(format!(
-                    "Duplicate source_ref '{source_ref}' on items {existing_id} and {}",
-                    manifest.item.id
-                )));
+                Ok(manifest) => manifest,
+                Err(
+                    TrackerError::TomlDeserialize { .. } | TrackerError::UnsupportedSchema { .. },
+                ) => continue,
+                Err(err) => return Err(err),
+            };
+            if let Some(source_ref) = manifest
+                .item
+                .source_ref
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                if let Some((existing_id, _, _)) = by_source_ref.insert(
+                    source_ref.to_string(),
+                    (
+                        manifest.item.id.clone(),
+                        manifest.item.title.clone(),
+                        manifest.item.status,
+                    ),
+                ) {
+                    return Err(TrackerError::ValidationError(format!(
+                        "Duplicate source_ref '{source_ref}' on items {existing_id} and {}",
+                        manifest.item.id
+                    )));
+                }
             }
         }
     }

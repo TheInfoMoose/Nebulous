@@ -2667,7 +2667,14 @@ fn item_id_from_orrery_step(storage: &TrackerStorage, args: &Value) -> Result<St
     let index = storage.load_index()?;
     let mut hits = Vec::new();
     for loc in index.all_items() {
-        let manifest = storage.read_item_manifest(&loc.phase_id, &loc.scope_id, &loc.stub.id)?;
+        let manifest = match storage.read_item_manifest(&loc.phase_id, &loc.scope_id, &loc.stub.id)
+        {
+            Ok(manifest) => manifest,
+            Err(TrackerError::TomlDeserialize { .. } | TrackerError::UnsupportedSchema { .. }) => {
+                continue
+            }
+            Err(err) => return Err(err),
+        };
         if manifest.item.source_ref.as_deref().map(str::trim) == Some(source_ref.as_str()) {
             hits.push(manifest.item.id);
         }
