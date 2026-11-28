@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::error::Result;
+use crate::error::{Result, TrackerError};
 use crate::models::{ItemStatus, ItemType, PreviousFix, Severity};
 use crate::storage::TrackerStorage;
 
@@ -35,6 +35,7 @@ pub struct PhaseEffortValuation {
     pub logged_hours: f64,
     pub target_daily_hours: f64,
     pub target_days_equivalent: f64,
+    /// Compatibility alias for `target_days_equivalent`.
     pub daily_pace_ratio: f64,
     pub scopes: Vec<ScopeEffortValuation>,
 }
@@ -129,11 +130,19 @@ impl TrackerStorage {
                 let all_stubs = scope_idx.manifest.items.iter().map(|(_, stub)| stub);
 
                 for stub in all_stubs {
-                    let manifest = self.read_item_manifest(
+                    let manifest = match self.read_item_manifest(
                         &phase_idx.phase_id,
                         &scope_idx.scope_id,
                         &stub.id,
-                    )?;
+                    ) {
+                        Ok(manifest) => manifest,
+                        Err(
+                            TrackerError::UnsupportedSchema { .. }
+                            | TrackerError::TomlDeserialize { .. }
+                            | TrackerError::NotFound { .. },
+                        ) => continue,
+                        Err(err) => return Err(err),
+                    };
 
                     scope_total_items += 1;
                     if manifest.item.status.is_completed() {
@@ -144,21 +153,22 @@ impl TrackerStorage {
 
                     // Check stagnation on non-completed items
                     if !manifest.item.status.is_completed() {
-                        let updated_dt = manifest.item.parsed_updated_at()?;
-                        let days_since = now.duration_since(updated_dt).as_secs() / 86_400;
-                        if days_since >= i64::from(stagnant_threshold_days) {
-                            stagnant_items.push(StagnantItemEntry {
-                                item_id: manifest.item.id.clone(),
-                                title: manifest.item.title.clone(),
-                                item_type: manifest.item.item_type,
-                                status: manifest.item.status,
-                                severity: manifest.item.severity,
-                                phase_id: phase_idx.phase_id.clone(),
-                                scope_id: scope_idx.scope_id.clone(),
-                                updated_at: manifest.item.updated_at.clone(),
-                                days_since_update: days_since,
-                                logged_time_minutes: manifest.effort.logged_time_minutes,
-                            });
+                        if let Ok(updated_dt) = manifest.item.parsed_updated_at() {
+                            let days_since = now.duration_since(updated_dt).as_secs() / 86_400;
+                            if days_since >= i64::from(stagnant_threshold_days) {
+                                stagnant_items.push(StagnantItemEntry {
+                                    item_id: manifest.item.id.clone(),
+                                    title: manifest.item.title.clone(),
+                                    item_type: manifest.item.item_type,
+                                    status: manifest.item.status,
+                                    severity: manifest.item.severity,
+                                    phase_id: phase_idx.phase_id.clone(),
+                                    scope_id: scope_idx.scope_id.clone(),
+                                    updated_at: manifest.item.updated_at.clone(),
+                                    days_since_update: days_since,
+                                    logged_time_minutes: manifest.effort.logged_time_minutes,
+                                });
+                            }
                         }
                     }
 
@@ -220,11 +230,8 @@ impl TrackerStorage {
             }
 
             let phase_logged_hours = f64::from(phase_logged_minutes) / 60.0;
-            let phase_days_equiv = if target_daily_hours > 0.0 {
-                phase_logged_hours / target_daily_hours
-            } else {
-                0.0
-            };
+            let phase_days_equiv =
+                safe_target_days_equivalent(phase_logged_hours, target_daily_hours);
 
             phases_valuation.push(PhaseEffortValuation {
                 phase_id: phase_idx.phase_id.clone(),
@@ -274,11 +281,8 @@ impl TrackerStorage {
         });
 
         let total_logged_hours = f64::from(total_logged_minutes) / 60.0;
-        let target_days_equivalent = if target_daily_hours > 0.0 {
-            total_logged_hours / target_daily_hours
-        } else {
-            0.0
-        };
+        let target_days_equivalent =
+            safe_target_days_equivalent(total_logged_hours, target_daily_hours);
 
         Ok(ProjectMetricsReport {
             target_daily_hours,
@@ -311,5 +315,17 @@ impl TrackerStorage {
     ) -> Result<(Vec<RecurringItemHotspot>, Vec<ScopeHotspot>)> {
         let report = self.compute_metrics()?;
         Ok((report.item_hotspots, report.scope_hotspots))
+    }
+}
+
+fn safe_target_days_equivalent(logged_hours: f64, target_daily_hours: f64) -> f64 {
+    if !target_daily_hours.is_finite() || target_daily_hours <= 0.0 {
+        return 0.0;
+    }
+    let ratio = logged_hours / target_daily_hours;
+    if ratio.is_finite() {
+        ratio
+    } else {
+        0.0
     }
 }

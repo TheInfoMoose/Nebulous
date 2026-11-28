@@ -3362,3 +3362,120 @@ fn registry_lock_contention_does_not_block_unrelated_registry_dir() {
     assert_eq!(reg_a.projects.len(), 1);
     assert_eq!(reg_b.projects.len(), 1);
 }
+
+#[test]
+fn reconcile_skips_and_reports_malformed_and_unsupported_phase_and_scope_manifests() {
+    let temp = TempTrackerDir::new("reconcile_bad_phase_and_scope");
+    let storage = TrackerStorage::init_standard(temp.path(), "BadPhaseScopeTest").unwrap();
+
+    // Valid item in valid phase/scope (`pre_production`/`inbox`)
+    let (valid_loc, valid_bug) = storage
+        .create_bug(
+            "Valid bug in pre_production inbox",
+            Some("pre_production"),
+            Some("inbox"),
+            Severity::Medium,
+            None,
+        )
+        .unwrap();
+
+    // Create two additional registered scopes in `pre_production` to corrupt / bump schema version
+    storage
+        .create_scope(
+            Some("pre_production"),
+            "bad_malformed_scope",
+            "crates/bad_malformed",
+            vec!["rust".to_string()],
+            None,
+        )
+        .unwrap();
+    storage
+        .create_scope(
+            Some("pre_production"),
+            "bad_future_scope",
+            "crates/bad_future",
+            vec!["rust".to_string()],
+            None,
+        )
+        .unwrap();
+
+    // Corrupt registered `production` phase.toml and bump registered `post_production` phase.toml to v9
+    let malformed_phase_path = storage.phase_toml_path("production").unwrap();
+    fs::write(&malformed_phase_path, "not = [valid").unwrap();
+
+    let future_phase_path = storage.phase_toml_path("post_production").unwrap();
+    let future_phase_orig = fs::read_to_string(&future_phase_path).unwrap();
+    fs::write(
+        &future_phase_path,
+        format!("schema_version = 9\n{future_phase_orig}"),
+    )
+    .unwrap();
+
+    // Corrupt registered `bad_malformed_scope` scope.toml and bump `bad_future_scope` scope.toml to v9
+    let malformed_scope_path = storage
+        .scope_toml_path("pre_production", "bad_malformed_scope")
+        .unwrap();
+    fs::write(&malformed_scope_path, "not = [valid").unwrap();
+
+    let future_scope_path = storage
+        .scope_toml_path("pre_production", "bad_future_scope")
+        .unwrap();
+    let future_scope_orig = fs::read_to_string(&future_scope_path).unwrap();
+    fs::write(
+        &future_scope_path,
+        format!("schema_version = 9\n{future_scope_orig}"),
+    )
+    .unwrap();
+
+    let report = storage
+        .reconcile_indexes()
+        .expect("reconcile_indexes should skip bad phase/scope manifests");
+
+    assert_eq!(report.phases_reconciled, 1);
+    assert_eq!(report.scopes_reconciled, 1);
+    assert_eq!(report.total_items, 1);
+    assert_eq!(
+        report.skipped_malformed,
+        vec![
+            "phases/pre_production/domains/bad_malformed_scope/scope.toml".to_string(),
+            "phases/production/phase.toml".to_string(),
+        ]
+    );
+    assert_eq!(
+        report.skipped_unsupported,
+        vec![
+            "phases/post_production/phase.toml".to_string(),
+            "phases/pre_production/domains/bad_future_scope/scope.toml".to_string(),
+        ]
+    );
+
+    // Valid phase/scope/item reconciled cleanly
+    let valid_scope = storage
+        .read_scope(&valid_loc.phase_id, &valid_loc.scope_id)
+        .unwrap();
+    assert_eq!(valid_scope.items.bugs.len(), 1);
+    assert_eq!(valid_scope.items.bugs[0].id, valid_bug.manifest.item.id);
+
+    // Registered entries for skipped phases and scopes are preserved
+    let project = storage.read_project().unwrap();
+    let phase_ids: Vec<&str> = project
+        .phases
+        .registry
+        .iter()
+        .map(|p| p.id.as_str())
+        .collect();
+    assert!(phase_ids.contains(&"pre_production"));
+    assert!(phase_ids.contains(&"production"));
+    assert!(phase_ids.contains(&"post_production"));
+
+    let pre_prod_phase = storage.read_phase("pre_production").unwrap();
+    let scope_ids: Vec<&str> = pre_prod_phase
+        .scopes
+        .manifest
+        .iter()
+        .map(|s| s.id.as_str())
+        .collect();
+    assert!(scope_ids.contains(&"inbox"));
+    assert!(scope_ids.contains(&"bad_malformed_scope"));
+    assert!(scope_ids.contains(&"bad_future_scope"));
+}

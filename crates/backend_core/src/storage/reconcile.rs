@@ -37,6 +37,7 @@ impl TrackerStorage {
             let original_project = project.clone();
             let mut max_counters = project.counters.clone();
             let mut id_counts: HashMap<String, u32> = HashMap::new();
+            let mut report = ReconcileReport::default();
 
             // Discover any phase directories on disk not yet listed in `project.phases.registry`
             let phases_root = self.phases_dir();
@@ -61,7 +62,13 @@ impl TrackerStorage {
 
                 for dir_name in dir_names {
                     let phase_toml_path = phases_root.join(&dir_name).join("phase.toml");
-                    let phase_manifest = self.read_phase_from_path(&phase_toml_path)?;
+                    let Some(phase_manifest) =
+                        try_read_manifest(self, &phase_toml_path, &mut report, |p| {
+                            self.read_phase_from_path(p)
+                        })?
+                    else {
+                        continue;
+                    };
                     if !known_phase_ids.contains(&phase_manifest.phase.id) {
                         known_phase_ids.insert(phase_manifest.phase.id.clone());
                         project.phases.registry.push(PhaseRegistryEntry {
@@ -73,7 +80,6 @@ impl TrackerStorage {
                 }
             }
 
-            let mut report = ReconcileReport::default();
             let mut valid_phases = Vec::with_capacity(project.phases.registry.len());
 
             for mut phase_entry in project.phases.registry.drain(..) {
@@ -84,7 +90,14 @@ impl TrackerStorage {
                     continue;
                 }
 
-                let mut phase_manifest = self.read_phase_from_path(&phase_toml_path)?;
+                let Some(mut phase_manifest) =
+                    try_read_manifest(self, &phase_toml_path, &mut report, |p| {
+                        self.read_phase_from_path(p)
+                    })?
+                else {
+                    valid_phases.push(phase_entry);
+                    continue;
+                };
                 let original_phase_manifest = phase_manifest.clone();
                 // Keep project phase title in sync with authoritative phase.toml title
                 phase_entry.title = phase_manifest.phase.title.clone();
@@ -112,7 +125,13 @@ impl TrackerStorage {
 
                     for dir_name in scope_dirs {
                         let scope_toml_path = domains_dir.join(&dir_name).join("scope.toml");
-                        let scope_manifest = self.read_scope_from_path(&scope_toml_path)?;
+                        let Some(scope_manifest) =
+                            try_read_manifest(self, &scope_toml_path, &mut report, |p| {
+                                self.read_scope_from_path(p)
+                            })?
+                        else {
+                            continue;
+                        };
                         if !known_scope_ids.contains(&scope_manifest.scope.id) {
                             known_scope_ids.insert(scope_manifest.scope.id.clone());
                             let scope_type = scope_manifest
@@ -150,7 +169,14 @@ impl TrackerStorage {
                         continue;
                     }
 
-                    let mut scope_manifest = self.read_scope_from_path(&scope_toml_path)?;
+                    let Some(mut scope_manifest) =
+                        try_read_manifest(self, &scope_toml_path, &mut report, |p| {
+                            self.read_scope_from_path(p)
+                        })?
+                    else {
+                        valid_scopes.push(scope_entry);
+                        continue;
+                    };
                     let original_scope_manifest = scope_manifest.clone();
                     let items_dir = scope_dir.join("items");
 
@@ -205,7 +231,9 @@ impl TrackerStorage {
             project.counters.merge_max(&max_counters);
             report.counters = project.counters.clone();
             report.skipped_unsupported.sort();
+            report.skipped_unsupported.dedup();
             report.skipped_malformed.sort();
+            report.skipped_malformed.dedup();
             report.duplicate_ids = id_counts
                 .into_iter()
                 .filter_map(|(id, count)| (count > 1).then_some(id))
@@ -218,6 +246,30 @@ impl TrackerStorage {
 
             Ok(report)
         })
+    }
+}
+
+fn try_read_manifest<T>(
+    storage: &TrackerStorage,
+    path: &Path,
+    report: &mut ReconcileReport,
+    reader: impl FnOnce(&Path) -> Result<T>,
+) -> Result<Option<T>> {
+    match reader(path) {
+        Ok(manifest) => Ok(Some(manifest)),
+        Err(TrackerError::UnsupportedSchema { .. }) => {
+            report
+                .skipped_unsupported
+                .push(tracker_relative(storage, path));
+            Ok(None)
+        }
+        Err(TrackerError::TomlDeserialize { .. }) => {
+            report
+                .skipped_malformed
+                .push(tracker_relative(storage, path));
+            Ok(None)
+        }
+        Err(err) => Err(err),
     }
 }
 

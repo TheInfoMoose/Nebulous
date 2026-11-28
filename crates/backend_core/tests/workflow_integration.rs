@@ -3187,3 +3187,157 @@ fn git_commit_documented_allow_empty_ok_is_opt_in_via_api_and_mcp() {
         "HEAD must remain unchanged after allow_empty_ok MCP call"
     );
 }
+
+#[test]
+fn compute_metrics_skips_bad_items_bad_timestamps_and_guards_non_finite_pace() {
+    let (_dir, storage) = init_temp_tracker();
+
+    let mut project = storage.read_project().unwrap();
+    project.metrics.target_daily_hours = 1e-308;
+    project.metrics.stagnant_item_threshold_days = 3;
+    storage.write_project(&project).unwrap();
+
+    let now: Timestamp = "2026-11-10T12:00:00Z".parse().unwrap();
+
+    // 1. Valid open stagnant item with 120 logged minutes (2.0 hours -> 2.0 / 1e-308 overflows to INF)
+    let valid_bug = ItemDetail {
+        manifest: ItemManifest {
+            item: ItemMetadata {
+                status: ItemStatus::Open,
+                severity: Severity::High,
+                updated_at: "2026-11-01T12:00:00Z".to_string(),
+                ..ItemMetadata::new(
+                    "BUG-0001",
+                    ItemType::Bug,
+                    "Valid stagnant bug",
+                    "backend_core",
+                    "2026-11-01T00:00:00Z",
+                )
+            },
+            effort: ItemEffort {
+                logged_time_minutes: 120,
+                iteration_count: 1,
+                last_timer_session: None,
+            },
+            history: ItemHistory::default(),
+        },
+        description_markdown: "## Problem Description\nValid bug".to_string(),
+    };
+
+    // 2. Item that will be corrupted to malformed TOML after indexing
+    let malformed_bug = ItemDetail {
+        manifest: ItemManifest {
+            item: ItemMetadata::new(
+                "BUG-0002",
+                ItemType::Bug,
+                "Malformed item",
+                "backend_core",
+                "2026-11-01T00:00:00Z",
+            ),
+            effort: ItemEffort::default(),
+            history: ItemHistory::default(),
+        },
+        description_markdown: "## Problem Description\nMalformed".to_string(),
+    };
+
+    // 3. Item that will be bumped to schema_version = 9 after indexing
+    let future_bug = ItemDetail {
+        manifest: ItemManifest {
+            item: ItemMetadata::new(
+                "BUG-0003",
+                ItemType::Bug,
+                "Future schema item",
+                "backend_core",
+                "2026-11-01T00:00:00Z",
+            ),
+            effort: ItemEffort::default(),
+            history: ItemHistory::default(),
+        },
+        description_markdown: "## Problem Description\nFuture".to_string(),
+    };
+
+    // 4. Open item with unparseable `updated_at` and 30 logged minutes
+    let bad_ts_feat = ItemDetail {
+        manifest: ItemManifest {
+            item: ItemMetadata {
+                status: ItemStatus::Open,
+                updated_at: "not-a-timestamp".to_string(),
+                ..ItemMetadata::new(
+                    "FEAT-0001",
+                    ItemType::Feature,
+                    "Bad timestamp feature",
+                    "backend_core",
+                    "2026-11-01T00:00:00Z",
+                )
+            },
+            effort: ItemEffort {
+                logged_time_minutes: 30,
+                iteration_count: 1,
+                last_timer_session: None,
+            },
+            history: ItemHistory::default(),
+        },
+        description_markdown: "## Problem Description\nBad timestamp".to_string(),
+    };
+
+    storage
+        .write_item_detail("01_core_engine", "backend_core", &valid_bug)
+        .unwrap();
+    storage
+        .write_item_detail("01_core_engine", "backend_core", &malformed_bug)
+        .unwrap();
+    storage
+        .write_item_detail("01_core_engine", "backend_core", &future_bug)
+        .unwrap();
+    storage
+        .write_item_detail("01_core_engine", "backend_core", &bad_ts_feat)
+        .unwrap();
+    storage.reconcile_indexes().unwrap();
+
+    // Now corrupt BUG-0002 and bump BUG-0003 to future schema while keeping their stubs indexed
+    let malformed_path = storage
+        .item_toml_path("01_core_engine", "backend_core", "BUG-0002")
+        .unwrap();
+    fs::write(&malformed_path, "not = [valid").unwrap();
+
+    let future_path = storage
+        .item_toml_path("01_core_engine", "backend_core", "BUG-0003")
+        .unwrap();
+    let future_orig = fs::read_to_string(&future_path).unwrap();
+    fs::write(&future_path, format!("schema_version = 9\n{future_orig}")).unwrap();
+
+    let metrics = storage
+        .compute_metrics_at(now)
+        .expect("compute_metrics_at should skip bad items/timestamps and guard pace");
+
+    // Valid bug (120m) + bad-timestamp feature (30m) = 150m; malformed/future items skipped
+    assert_eq!(metrics.total_items, 2);
+    assert_eq!(metrics.total_logged_minutes, 150);
+
+    // Only BUG-0001 is stagnant; FEAT-0001 (bad timestamp) is omitted from stagnant_items
+    assert_eq!(metrics.stagnant_items.len(), 1);
+    assert_eq!(metrics.stagnant_items[0].item_id, "BUG-0001");
+
+    // Non-finite pace division is guarded to finite 0.0
+    assert!(metrics.target_days_equivalent.is_finite());
+    assert_eq!(metrics.target_days_equivalent, 0.0);
+    assert_eq!(metrics.phases.len(), 1);
+    assert!(metrics.phases[0].target_days_equivalent.is_finite());
+    assert_eq!(metrics.phases[0].target_days_equivalent, 0.0);
+    assert!(metrics.phases[0].daily_pace_ratio.is_finite());
+    assert_eq!(metrics.phases[0].daily_pace_ratio, 0.0);
+
+    // JSON serialization emits numeric 0.0 (never `null`) for pace fields
+    let serialized = serde_json::to_string(&metrics).expect("metrics should serialize to JSON");
+    let json_val: serde_json::Value =
+        serde_json::from_str(&serialized).expect("metrics JSON should parse");
+    assert_eq!(json_val["target_days_equivalent"].as_f64(), Some(0.0));
+    assert_eq!(
+        json_val["phases"][0]["target_days_equivalent"].as_f64(),
+        Some(0.0)
+    );
+    assert_eq!(
+        json_val["phases"][0]["daily_pace_ratio"].as_f64(),
+        Some(0.0)
+    );
+}
