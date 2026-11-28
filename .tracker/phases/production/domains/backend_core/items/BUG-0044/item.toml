@@ -1,0 +1,17 @@
+[item]
+id = "BUG-0044"
+type = "bug"
+title = "rollback_merge_checkout uses unscoped force checkout, clobbering unrelated unstaged tracked-file edits"
+status = "pending"
+severity = "medium"
+scope_ref = "backend_core"
+created_at = "2026-11-28T16:35:56Z"
+updated_at = "2026-11-28T16:36:26Z"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []

@@ -2,11 +2,11 @@
 id = "BUG-0026"
 type = "bug"
 title = "[AUD-23] planning/mod.rs & planning/import.rs parser fragility and cross-phase source_ref hijack/collision"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-11-25T03:28:23Z"
-updated_at = "2026-11-25T03:28:23Z"
+updated_at = "2026-11-28T16:37:47Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-11-28"
+commit = "af78035"
+summary = "Resolved in STEP 48D (Phase 30); MCP cross-phase lookup follow-up tracked in BUG-0045"

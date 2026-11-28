@@ -2,11 +2,11 @@
 id = "BUG-0032"
 type = "bug"
 title = "[AUD-32] Minor robustness & path-normalization hygiene (registry.rs, git_sync, ingestion, .gitignore)"
-status = "open"
+status = "closed"
 severity = "low"
 scope_ref = "backend_core"
 created_at = "2026-11-25T03:28:23Z"
-updated_at = "2026-11-25T03:28:23Z"
+updated_at = "2026-11-28T16:37:47Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-11-28"
+commit = "af78035"
+summary = "Resolved in STEP 48F (Phase 30); sibling assist.rs .tmp. filter tracked in BUG-0047"
