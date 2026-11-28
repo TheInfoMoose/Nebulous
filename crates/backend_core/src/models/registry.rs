@@ -12,8 +12,8 @@ use crate::error::{Result, TrackerError};
 use crate::models::deserialize_datetime_string;
 use crate::models::time::{now_timestamp_string, parse_timestamp_utc};
 use crate::storage::{
-    atomic_write_str, is_unsafe_broad_directory, validate_safe_project_root, TrackerStorage,
-    DEFAULT_LOCK_TIMEOUT,
+    atomic_write_str, is_unsafe_broad_directory, normalize_path_str, validate_safe_project_root,
+    TrackerStorage, DEFAULT_LOCK_TIMEOUT,
 };
 
 /// Default filename for the global multi-project registry inside [`nebulous_config_dir()`].
@@ -289,7 +289,7 @@ impl GlobalProjectRegistry {
             return Some(idx);
         }
 
-        let norm_query = normalize_query_path_str(trimmed);
+        let norm_query = normalize_path_str(trimmed);
         let canonical_query = Path::new(trimmed)
             .exists()
             .then(|| fs::canonicalize(trimmed).ok())
@@ -297,13 +297,15 @@ impl GlobalProjectRegistry {
             .map(|p| normalize_display_path(&p));
 
         if let Some(idx) = self.projects.iter().position(|p| {
+            let norm_root = normalize_path_str(&p.root_path);
+            let norm_tracker = normalize_path_str(&p.tracker_path);
             p.root_path == trimmed
                 || p.tracker_path == trimmed
                 || (!norm_query.is_empty()
-                    && (p.root_path == norm_query || p.tracker_path == norm_query))
+                    && (norm_root == norm_query || norm_tracker == norm_query))
                 || canonical_query
                     .as_deref()
-                    .is_some_and(|canon| p.root_path == canon || p.tracker_path == canon)
+                    .is_some_and(|canon| norm_root == canon || norm_tracker == canon)
         }) {
             return Some(idx);
         }
@@ -325,7 +327,7 @@ impl GlobalProjectRegistry {
             .ok()
             .map(|p| normalize_display_path(&p));
         self.projects.iter().position(|p| {
-            let entry = normalize_query_path_str(&p.root_path);
+            let entry = normalize_path_str(&p.root_path);
             entry == raw || canonical.as_deref() == Some(entry.as_str())
         })
     }
@@ -713,21 +715,7 @@ fn save_registry_unlocked(path: &Path, registry: &GlobalProjectRegistry) -> Resu
 }
 
 fn normalize_display_path(path: &Path) -> String {
-    normalize_query_path_str(&path.to_string_lossy())
-}
-
-fn normalize_query_path_str(raw: &str) -> String {
-    let mut s = raw.trim().replace('\\', "/");
-    // Strip Windows extended-length prefix `//?/` if produced by `fs::canonicalize`
-    if let Some(stripped) = s.strip_prefix("//?/UNC/") {
-        s = format!("//{stripped}");
-    } else if let Some(stripped) = s.strip_prefix("//?/") {
-        s = stripped.to_string();
-    }
-    while s.len() > 1 && s.ends_with('/') && !s.ends_with(":/") {
-        s.pop();
-    }
-    s
+    normalize_path_str(&path.to_string_lossy())
 }
 
 pub(crate) fn slugify_project_id(name: &str) -> String {

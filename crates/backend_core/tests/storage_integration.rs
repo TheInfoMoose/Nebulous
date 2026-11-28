@@ -3608,3 +3608,129 @@ fn write_versioned_preserves_higher_item_schema_and_rejects_unsupported_tiers() 
         "expected UnsupportedSchema(found=2, supported=1) for project.toml, got {project_err:?}"
     );
 }
+
+#[test]
+fn ingestion_skips_symlinks_and_surfaces_malformed_component_manifest() {
+    let tmp = TempTrackerDir::new("ingestion_hygiene");
+    let root = tmp.path();
+    let storage = TrackerStorage::init(root, "IngestHygiene", "pre_production", "Pre-Production")
+        .expect("should init tracker");
+
+    let comp_dir = root.join("crates/demo");
+    let src_dir = comp_dir.join("src");
+    fs::create_dir_all(&src_dir).expect("create component src dir");
+    fs::write(
+        comp_dir.join("Cargo.toml"),
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+    )
+    .expect("write Cargo.toml");
+    fs::write(src_dir.join("lib.rs"), "pub fn ok() {}\n").expect("write lib.rs");
+
+    #[cfg(unix)]
+    {
+        let target_file = root.join("outside_target.txt");
+        fs::write(&target_file, "secret\n").expect("write symlink target");
+        std::os::unix::fs::symlink(&target_file, src_dir.join("linked.rs"))
+            .expect("create symlink inside component");
+    }
+
+    // (a) Ingestion and scope promotion exclude symlinked files.
+    let report = storage
+        .ingest_project_directory(backend_core::IngestionOptions::default())
+        .expect("initial ingestion should succeed");
+    let demo = report
+        .components
+        .iter()
+        .find(|c| c.relative_path == "crates/demo")
+        .expect("demo component should be discovered");
+    assert!(
+        demo.files.iter().any(|f| f == "crates/demo/src/lib.rs"),
+        "regular source file should be indexed: {:?}",
+        demo.files
+    );
+    #[cfg(unix)]
+    assert!(
+        !demo.files.iter().any(|f| f.ends_with("linked.rs")),
+        "symlinked file must be excluded from ingestion files: {:?}",
+        demo.files
+    );
+
+    let promoted = storage
+        .promote_component_to_scope(Some("pre_production"), &demo.id, None, None)
+        .expect("promote_component_to_scope should succeed");
+    assert!(
+        storage
+            .items_dir("pre_production", &promoted.scope.id)
+            .expect("items_dir")
+            .is_dir(),
+        "promote_component_to_scope must create items dir via ensure_items_dir"
+    );
+    #[cfg(unix)]
+    assert!(
+        !promoted
+            .scope
+            .tracked_files
+            .iter()
+            .any(|f| f.ends_with("linked.rs")),
+        "symlinked file must be excluded from promoted scope tracked_files: {:?}",
+        promoted.scope.tracked_files
+    );
+
+    // (b) Malformed on-disk nebulous.component.toml surfaces TomlDeserialize with path.
+    let manifest_path = comp_dir.join("nebulous.component.toml");
+    fs::write(&manifest_path, "id = [unterminated\n").expect("write malformed manifest");
+    let err = storage
+        .ingest_project_directory(backend_core::IngestionOptions::default())
+        .expect_err("malformed nebulous.component.toml must return Err");
+    match err {
+        TrackerError::TomlDeserialize { path, .. } => {
+            assert!(
+                path.as_deref()
+                    .is_some_and(|p| p.ends_with("nebulous.component.toml")),
+                "TomlDeserialize must attach component manifest path, got {path:?}"
+            );
+        }
+        other => panic!("expected TrackerError::TomlDeserialize, got {other:?}"),
+    }
+
+    // (c) GlobalProjectRegistry::find_project matches stored trailing slash / Windows backslash paths.
+    let registry = backend_core::GlobalProjectRegistry {
+        active_project_id: None,
+        projects: vec![
+            backend_core::RegisteredProject {
+                id: "alpha".to_string(),
+                name: "Alpha".to_string(),
+                root_path: "/srv/example/alpha/".to_string(),
+                tracker_path: "/srv/example/alpha/.tracker/".to_string(),
+                default_branch: "main".to_string(),
+                active_phase: None,
+                tags: Vec::new(),
+                last_opened_at: String::new(),
+                credential_accounts: Vec::new(),
+            },
+            backend_core::RegisteredProject {
+                id: "beta".to_string(),
+                name: "Beta".to_string(),
+                root_path: r"C:\work\beta\".to_string(),
+                tracker_path: r"C:\work\beta\.tracker\".to_string(),
+                default_branch: "main".to_string(),
+                active_phase: None,
+                tags: Vec::new(),
+                last_opened_at: String::new(),
+                credential_accounts: Vec::new(),
+            },
+        ],
+    };
+    assert_eq!(
+        registry
+            .find_project("/srv/example/alpha")
+            .map(|p| p.id.as_str()),
+        Some("alpha"),
+        "normalized query should match stored root_path with trailing slash"
+    );
+    assert_eq!(
+        registry.find_project("C:/work/beta").map(|p| p.id.as_str()),
+        Some("beta"),
+        "normalized query should match stored root_path with Windows backslashes"
+    );
+}

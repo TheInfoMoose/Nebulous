@@ -608,7 +608,18 @@ fn is_tracker_relative_path(path: &str) -> bool {
 }
 
 fn is_temp_atomic_path(path: &str) -> bool {
-    path.contains(".tmp.")
+    let basename = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let Some((rest, seq)) = basename.rsplit_once('.') else {
+        return false;
+    };
+    let Some((prefix, pid)) = rest.rsplit_once('.') else {
+        return false;
+    };
+    prefix.ends_with(".tmp")
+        && !pid.is_empty()
+        && pid.bytes().all(|b| b.is_ascii_digit())
+        && !seq.is_empty()
+        && seq.bytes().all(|b| b.is_ascii_digit())
 }
 
 fn is_derived_tracker_index_path(path: &str) -> bool {
@@ -625,7 +636,7 @@ fn contains_glob_metachar(path: &str) -> bool {
 }
 
 fn temp_atomic_filter(path: &Path, _matched_spec: &[u8]) -> i32 {
-    if path.to_string_lossy().contains(".tmp.") {
+    if is_temp_atomic_path(&path.to_string_lossy()) {
         1
     } else {
         0
@@ -1166,6 +1177,30 @@ pub fn git_credential_for_remote(
     ))
 }
 
+fn is_auth_failure(err: &git2::Error) -> bool {
+    if err.code() == git2::ErrorCode::Auth {
+        return true;
+    }
+    let msg = err.message().to_ascii_lowercase();
+    let auth_msg = msg.contains("auth")
+        || msg.contains("credential")
+        || msg.contains("401")
+        || msg.contains("403")
+        || msg.contains("unauthorized")
+        || msg.contains("forbidden")
+        || msg.contains("permission denied");
+    if matches!(
+        err.class(),
+        git2::ErrorClass::Ssh | git2::ErrorClass::Http | git2::ErrorClass::Callback
+    ) && auth_msg
+    {
+        return true;
+    }
+    msg.contains("maximum git authentication attempts exceeded")
+        || msg.contains("no usable git credentials")
+        || msg.contains("refusing to send personal access token")
+}
+
 /// Fetches `branch` from `remote_name` using [`GitAuthMaterial`] without modifying the working tree.
 pub fn fetch_repo_with_auth(
     repo_path: impl AsRef<Path>,
@@ -1188,10 +1223,10 @@ pub fn fetch_repo_with_auth(
 
     let tracking_refspec =
         format!("+refs/heads/{effective_branch}:refs/remotes/{remote_name}/{effective_branch}");
-    if remote
-        .fetch(&[&tracking_refspec], Some(&mut fetch_opts), None)
-        .is_err()
-    {
+    if let Err(err) = remote.fetch(&[&tracking_refspec], Some(&mut fetch_opts), None) {
+        if is_auth_failure(&err) {
+            return Err(err.into());
+        }
         let mut retry_opts = FetchOptions::new();
         retry_opts
             .follow_redirects(git2::RemoteRedirect::None)
@@ -2275,5 +2310,19 @@ mod tests {
             effective_push_remote_url(&upstream).as_deref(),
             Some("https://fetch.example.com/org/repo.git")
         );
+    }
+
+    #[test]
+    fn is_temp_atomic_path_only_matches_atomic_temp_suffix() {
+        assert!(is_temp_atomic_path(".item.toml.tmp.1234.5"));
+        assert!(is_temp_atomic_path(".tracker/.project.toml.tmp.99.1"));
+        assert!(!is_temp_atomic_path("src/notes.tmp.txt"));
+        assert!(!is_temp_atomic_path("src/foo.tmp.rs"));
+        assert!(!is_temp_atomic_path(".tmp.abc.def"));
+        assert_eq!(
+            temp_atomic_filter(Path::new(".tracker/.project.toml.tmp.99.1"), &[]),
+            1
+        );
+        assert_eq!(temp_atomic_filter(Path::new("src/notes.tmp.txt"), &[]), 0);
     }
 }

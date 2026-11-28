@@ -193,7 +193,7 @@ impl TrackerStorage {
                     Err(_) => continue,
                 };
                 let path = entry.path();
-                if !path.is_file() {
+                if !entry.file_type().is_some_and(|ft| ft.is_file()) {
                     continue;
                 }
 
@@ -334,18 +334,34 @@ impl TrackerStorage {
                 // Symlinked or escaping manifests are skipped (treated as absent) here; a later
                 // write to the same component directory is rejected by `component_manifest_path`.
                 let on_disk_manifest_path = self.component_manifest_path(comp_rel_dir).ok();
-                if let Some(on_disk_manifest_path) = on_disk_manifest_path.filter(|p| p.is_file()) {
-                    if let Some(disk_manifest) = fs::read_to_string(&on_disk_manifest_path)
-                        .ok()
-                        .and_then(|raw| ComponentManifest::from_toml_str(&raw).ok())
-                    {
-                        let id = disk_manifest.id.trim().to_string();
-                        if is_valid_identifier(&id) && !used_ids.contains(&id) {
-                            used_ids.insert(id.clone());
-                            reserved_ids.insert(comp_rel_dir.clone(), id);
-                        }
-                        disk_manifests.insert(comp_rel_dir.clone(), disk_manifest);
+                if let Some(on_disk_manifest_path) = on_disk_manifest_path.filter(|p| {
+                    fs::symlink_metadata(p)
+                        .map(|meta| meta.file_type().is_file())
+                        .unwrap_or(false)
+                }) {
+                    let raw =
+                        fs::read_to_string(&on_disk_manifest_path).map_err(|source| {
+                            TrackerError::Io {
+                                path: on_disk_manifest_path.clone(),
+                                source,
+                            }
+                        })?;
+                    let disk_manifest =
+                        ComponentManifest::from_toml_str(&raw).map_err(|err| match err {
+                            TrackerError::TomlDeserialize { path: None, source } => {
+                                TrackerError::TomlDeserialize {
+                                    path: Some(on_disk_manifest_path.clone()),
+                                    source,
+                                }
+                            }
+                            other => other,
+                        })?;
+                    let id = disk_manifest.id.trim().to_string();
+                    if is_valid_identifier(&id) && !used_ids.contains(&id) {
+                        used_ids.insert(id.clone());
+                        reserved_ids.insert(comp_rel_dir.clone(), id);
                     }
+                    disk_manifests.insert(comp_rel_dir.clone(), disk_manifest);
                 }
                 if let Some(proj_manifest) = project
                     .components
@@ -729,12 +745,7 @@ impl TrackerStorage {
             };
 
             self.write_scope(&resolved_phase, &resolved_scope_id, &scope_manifest)?;
-            fs::create_dir_all(self.items_dir(&resolved_phase, &resolved_scope_id)?).map_err(
-                |source| TrackerError::Io {
-                    path: self.tracker_dir().to_path_buf(),
-                    source,
-                },
-            )?;
+            self.ensure_items_dir(&resolved_phase, &resolved_scope_id)?;
 
             if let Some(entry) = phase_manifest
                 .scopes
@@ -919,7 +930,7 @@ fn collect_directory_files(project_root: &Path, target_dir: &Path) -> Vec<String
             Err(_) => continue,
         };
         let path = entry.path();
-        if !path.is_file() {
+        if !entry.file_type().is_some_and(|ft| ft.is_file()) {
             continue;
         }
         let file_name = entry.file_name().to_string_lossy();

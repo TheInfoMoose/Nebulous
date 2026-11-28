@@ -1629,17 +1629,22 @@ fn lexical_normalize_path(path: &Path) -> PathBuf {
     out
 }
 
-fn normalize_comparable_path_str(path: &Path) -> String {
-    let mut s = path.to_string_lossy().replace('\\', "/");
+pub(crate) fn normalize_path_str(raw: &str) -> String {
+    let mut s = raw.trim().replace('\\', "/");
+    // Strip Windows extended-length prefix `//?/` if produced by `fs::canonicalize`
     if let Some(stripped) = s.strip_prefix("//?/UNC/") {
         s = format!("//{stripped}");
     } else if let Some(stripped) = s.strip_prefix("//?/") {
         s = stripped.to_string();
     }
-    while s.len() > 1 && s.ends_with('/') {
+    while s.len() > 1 && s.ends_with('/') && !s.ends_with(":/") {
         s.pop();
     }
     s
+}
+
+fn normalize_comparable_path_str(path: &Path) -> String {
+    normalize_path_str(&path.to_string_lossy())
 }
 
 fn lexical_project_root_candidate(path: &Path) -> PathBuf {
@@ -1703,6 +1708,10 @@ pub fn is_unsafe_broad_directory(path: &Path) -> bool {
     if s.is_empty()
         || s == "/"
         || (s.len() == 2 && s.as_bytes()[0].is_ascii_alphabetic() && s.as_bytes()[1] == b':')
+        || (s.len() == 3
+            && s.as_bytes()[0].is_ascii_alphabetic()
+            && s.as_bytes()[1] == b':'
+            && s.as_bytes()[2] == b'/')
     {
         return true;
     }

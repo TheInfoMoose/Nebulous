@@ -773,3 +773,76 @@ fn pull_rolls_back_workdir_when_merge_reconcile_fails() {
         "NOTES.tmp must remain intact after subsequent successful pull"
     );
 }
+
+#[test]
+fn fetch_repo_with_auth_does_not_double_retry_auth_failure() {
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock HTTP listener");
+    let addr = listener.local_addr().expect("listener addr");
+    listener
+        .set_nonblocking(true)
+        .expect("set listener nonblocking");
+
+    let request_count = Arc::new(AtomicUsize::new(0));
+    let stop = Arc::new(AtomicBool::new(false));
+    let count_bg = Arc::clone(&request_count);
+    let stop_bg = Arc::clone(&stop);
+
+    let server = std::thread::spawn(move || {
+        while !stop_bg.load(Ordering::SeqCst) {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
+                    let mut buf = [0u8; 2048];
+                    let n = stream.read(&mut buf).unwrap_or(0);
+                    if n > 0 {
+                        count_bg.fetch_add(1, Ordering::SeqCst);
+                        let resp = "HTTP/1.1 401 Unauthorized\r\n\
+                                    WWW-Authenticate: Basic realm=\"test\"\r\n\
+                                    Content-Length: 0\r\n\
+                                    Connection: close\r\n\r\n";
+                        let _ = stream.write_all(resp.as_bytes());
+                        let _ = stream.flush();
+                    }
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(_) => break,
+            }
+        }
+    });
+
+    let dir = TempDir::new().expect("tempdir");
+    let repo = init_repo(dir.path());
+    fs::write(dir.path().join("README.md"), "# test\n").expect("write README");
+    user_commit(&repo, &["README.md"], "initial");
+    let branch = head_branch(&repo);
+    repo.remote("origin", &format!("http://{addr}/repo.git"))
+        .expect("add origin");
+
+    let auth = backend_core::git_sync::GitAuthMaterial {
+        pat: Some("test-pat-value".to_string().into()),
+        ..Default::default()
+    };
+    let result = backend_core::git_sync::fetch_repo_with_auth(dir.path(), "origin", &branch, auth);
+
+    stop.store(true, Ordering::SeqCst);
+    let _ = TcpStream::connect(addr);
+    server.join().expect("join mock HTTP server");
+
+    assert!(
+        result.is_err(),
+        "fetch_repo_with_auth must fail on 401 Unauthorized"
+    );
+    let observed = request_count.load(Ordering::SeqCst);
+    assert!(
+        observed <= 1,
+        "fetch_repo_with_auth must not double-retry auth failure (expected <= 1 HTTP request, got {observed})"
+    );
+}
