@@ -941,3 +941,45 @@ title = "Add opt-in allow_empty_ok (default false) to DocumentedCommitInput, git
 status = "closed"
 severity = "medium"
 created_at = "2026-11-28T02:30:26Z"
+
+[[items.tasks]]
+id = "TASK-0143"
+title = "Roll back working tree checkout in pull_repo_with_auth when post-merge reconcile_indexes, private staging, or commit fails (BUG-0039)"
+status = "open"
+severity = "medium"
+created_at = "2026-11-28T15:23:28Z"
+
+[[items.tasks]]
+id = "TASK-0144"
+title = "Skip-and-report bad phase.toml/scope.toml/item.toml in reconcile_indexes and compute_metrics_at, and guard non-finite pace metrics (BUG-0024 / AUD-21)"
+status = "open"
+severity = "medium"
+created_at = "2026-11-28T15:23:28Z"
+
+[[items.tasks]]
+id = "TASK-0145"
+title = "Fix compat::unknown_keys default-field re-injection, enforce per-tier MAX_*_SCHEMA_VERSION without downgrading on write, and remove uncalled compat::migrate (BUG-0025 / AUD-22)"
+status = "open"
+severity = "medium"
+created_at = "2026-11-28T15:23:28Z"
+
+[[items.tasks]]
+id = "TASK-0146"
+title = "Harden parse_roadmap code-fence/escape handling, scope import_plan source_ref per phase, and skip malformed item.toml in source_ref scans (BUG-0026 / AUD-23, TASK-0093)"
+status = "open"
+severity = "medium"
+created_at = "2026-11-28T15:23:28Z"
+
+[[items.tasks]]
+id = "TASK-0147"
+title = "Share TrackerIndex in predict_defaults, saturate timer elapsed minutes, remove duplicate timer call in start_work_item, and fix count_phase_items/suggest_next_stage (BUG-0030 / AUD-27)"
+status = "open"
+severity = "medium"
+created_at = "2026-11-28T15:23:29Z"
+
+[[items.tasks]]
+id = "TASK-0148"
+title = "Share path normalization in registry.rs/storage/mod.rs, narrow is_temp_atomic_path, skip auth retry doubling in fetch_repo_with_auth, fix ingestion symlink/parse/ensure_items_dir hygiene, and remove legacy .gitignore entry (BUG-0032 / AUD-32)"
+status = "open"
+severity = "medium"
+created_at = "2026-11-28T15:23:29Z"

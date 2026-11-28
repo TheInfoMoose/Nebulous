@@ -23,7 +23,7 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 - **Neon** never commits, never edits this file or the forbidden paths, and files bugs and scope lapses as **pending** neb items.
 - **Repeated failures** or a scope lapse defer the step. A step whose PRE_GATE then fails is deferred without running. Too many deferrals (`max(2, ceil(steps/3))`) stop the phase.
 
-**Phase goal (Phase 29):** Resolve Phase 28 security fallout (SSH fallback `BUG-0035`, `pushurl` pinning `BUG-0036`, re-staged `TASK-0110` zeroize/passphrase-guard, test defects `BUG-0037`/`BUG-0038`) and make `git_sync`, `git_commit_documented`, and `neb done -c` transactional, lock-safe, and idempotent (`BUG-0014`, `BUG-0004`, `BUG-0015`).
+**Phase goal (Phase 30):** Roll back dirty merge checkouts on reconcile failure (`BUG-0039`) and ensure single corrupt/future-schema files, multi-phase plans, and edge-case timers/paths never crash or corrupt core backend operations (`BUG-0024`, `BUG-0025`, `BUG-0026`, `TASK-0093`, `BUG-0030`, `BUG-0032`).
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = step ID); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -33,12 +33,12 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 47A** | `/goal` | Fix `git_credential_for_remote` SSH fallback on non-HTTPS remotes and pin `push_repo_with_auth` to `remote.pushurl()` (`BUG-0035`, `BUG-0036`; closes `BUG-0019`) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/credential_hygiene.rs` | — |
-| 2 | **STEP 47B** | `/goal` | Zeroize `GitAuthMaterial::pat` (`Option<Zeroizing<String>>`) and guard SSH passphrase stripping in `KeyPairManager` (re-split of `STEP 46F`, `TASK-0135`, `TASK-0136`, `TASK-0110`) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/src/crypto/keys.rs`, `crates/backend_core/tests/credential_hygiene.rs`, `crates/backend_core/tests/workflow_integration.rs` | `STEP 47A` |
-| 3 | **STEP 47C** | `/goal` | Fix Phase 28 test defects: seed global vault PAT in `vault_only_manager_does_not_fall_back_to_global_keyring_store` and test `set_permissions` failure in `ensure_secure_dir_propagates_permission_error` (`BUG-0037`, `BUG-0038`) | `crates/backend_core/tests/credential_hygiene.rs`, `crates/backend_core/src/crypto/mod.rs` | — |
-| 4 | **STEP 47D** | `/boost` | Propagate merge-reconcile errors, block `git_push` on `duplicate_ids`, and fix `git_commit_documented` pre-amend window, reachable fix SHA, and `.git/index` stat metadata (`BUG-0014` / `AUD-07`) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/git_safety.rs`, `crates/backend_core/tests/workflow_integration.rs`, `crates/nebulous_cli/tests/done_commit_safety.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | `STEP 47B` |
-| 5 | **STEP 47E** | `/goal` | Add opt-in `allow_empty_ok` (default `false`) to `DocumentedCommitInput`, `git_commit_documented`, and MCP `git_commit_documented` for idempotent Orrery reruns (`BUG-0004`) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/src/mcp/mod.rs`, `crates/nebulous_cli/src/commands/mod.rs`, `crates/backend_core/tests/workflow_integration.rs` | `STEP 47D` |
-| 6 | **STEP 47F** | `/boost` | Move `neb done -c` close+commit+rollback into `backend_core` under one `with_write_lock` and surface rollback failures with a post-close commit-failure regression test (`BUG-0015` / `AUD-08`) | `crates/backend_core/src/workflow/lifecycle.rs`, `crates/nebulous_cli/src/commands/mod.rs`, `crates/nebulous_cli/tests/done_commit_safety.rs` | `STEP 47E` |
+| 1 | **STEP 48A** | `/goal` | Roll back working tree checkout in `pull_repo_with_auth` when post-merge `reconcile_indexes`, private staging, or commit fails (`BUG-0039`) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/git_safety.rs` | — |
+| 2 | **STEP 48B** | `/boost` | Skip-and-report bad `phase.toml`/`scope.toml`/`item.toml` in `reconcile_indexes` and `compute_metrics_at`, and guard non-finite pace metrics (`BUG-0024` / `AUD-21`) | `crates/backend_core/src/storage/reconcile.rs`, `crates/backend_core/src/workflow/metrics.rs`, `crates/backend_core/tests/storage_integration.rs`, `crates/backend_core/tests/workflow_integration.rs` | — |
+| 3 | **STEP 48C** | `/boost` | Fix `compat::unknown_keys` default-field re-injection, enforce per-tier `MAX_*_SCHEMA_VERSION` without downgrading on write, and remove uncalled `compat::migrate` (`BUG-0025` / `AUD-22`) | `crates/backend_core/src/storage/compat.rs`, `crates/backend_core/src/storage/mod.rs`, `crates/backend_core/tests/storage_integration.rs` | — |
+| 4 | **STEP 48D** | `/goal` | Harden `parse_roadmap` code-fence/escape handling, scope `import_plan` `source_ref` per phase, and skip malformed `item.toml` in `source_ref` scans (`BUG-0026` / `AUD-23`, `TASK-0093`) | `crates/backend_core/src/planning/mod.rs`, `crates/backend_core/src/planning/import.rs`, `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/plan_import.rs` | — |
+| 5 | **STEP 48E** | `/goal` | Share `TrackerIndex` in `predict_defaults`, saturate timer elapsed minutes, remove duplicate timer call in `start_work_item`, and fix `count_phase_items`/`suggest_next_stage` (`BUG-0030` / `AUD-27`) | `crates/backend_core/src/workflow/assist.rs`, `crates/backend_core/src/models/timer.rs`, `crates/backend_core/src/workflow/timer.rs`, `crates/backend_core/src/workflow/lifecycle.rs`, `crates/backend_core/tests/workflow_integration.rs` | — |
+| 6 | **STEP 48F** | `/goal` | Share path normalization in `registry.rs`/`storage/mod.rs`, narrow `is_temp_atomic_path`, skip auth retry doubling in `fetch_repo_with_auth`, fix `ingestion` symlink/parse/`ensure_items_dir` hygiene, and remove legacy `.gitignore` entry (`BUG-0032` / `AUD-32`) | `crates/backend_core/src/models/registry.rs`, `crates/backend_core/src/storage/mod.rs`, `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/src/ingestion/mod.rs`, `.gitignore`, `crates/backend_core/tests/storage_integration.rs`, `crates/backend_core/tests/git_safety.rs` | `STEP 48A`, `STEP 48C` |
 
 ### Completed
 
@@ -241,21 +241,17 @@ Rows 1–12 are recorded from git history; their `POST_GATE`s weren't re-run whe
 | **STEP 46C** | **COMPLETED** (`635e541`) | `/boost` | Fix `SecureStorage` keyring/vault split-brain and route `git_sync` PAT functions exclusively through `SecureStorage` (`BUG-0011` / `AUD-04`, `TASK-0132` closed) | `crates/backend_core/src/crypto/mod.rs`, `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/credential_hygiene.rs` |
 | **STEP 46D** | **COMPLETED** (`c1be53e`) | `/boost` | Pin `libgit2` PAT credentials and disable cross-host redirects (`RemoteRedirect::None`) to the configured HTTPS remote host (`BUG-0019` / `AUD-14`; `TASK-0133` closed; follow-up `BUG-0035`/`BUG-0036` in `STEP 47A`) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/credential_hygiene.rs` |
 | **STEP 46E** | **COMPLETED** (`5c9a9b0`) | `/goal` | Sanitize all single-line untrusted fields and Unicode bidi format chars in `agent_context::synthesize_bounded_prompt` (`BUG-0018` / `AUD-12`, `TASK-0134` closed) | `crates/backend_core/src/agent_context/mod.rs`, `crates/backend_core/tests/workflow_integration.rs` |
+| **STEP 47A** | **COMPLETED** (`d4eae09`) | `/goal` | Fix `git_credential_for_remote` SSH fallback on non-HTTPS remotes and pin `push_repo_with_auth` to `remote.pushurl()` (`BUG-0035`, `BUG-0036`, `BUG-0019`; `TASK-0137` closed) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/credential_hygiene.rs` |
+| **STEP 47B** | **COMPLETED** (`f84d167`) | `/goal` | Zeroize `GitAuthMaterial::pat` (`Option<Zeroizing<String>>`) and guard SSH passphrase stripping in `KeyPairManager` (`TASK-0135`, `TASK-0136`, `TASK-0110`; `TASK-0138` closed) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/src/crypto/keys.rs`, `crates/backend_core/tests/credential_hygiene.rs`, `crates/backend_core/tests/workflow_integration.rs` |
+| **STEP 47C** | **COMPLETED** (`4104180`) | `/goal` | Fix Phase 28 test defects: seed global vault PAT and test `set_permissions` failure (`BUG-0037`, `BUG-0038`; `TASK-0139` closed) | `crates/backend_core/tests/credential_hygiene.rs`, `crates/backend_core/src/crypto/mod.rs` |
+| **STEP 47D** | **COMPLETED** (`f7d61d8`) | `/boost` | Propagate merge-reconcile errors, block `git_push` on `duplicate_ids`, and fix `git_commit_documented` pre-amend window, reachable fix SHA, and `.git/index` stat metadata (`BUG-0014` / `AUD-07`; `TASK-0140` closed) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/git_safety.rs`, `crates/backend_core/tests/workflow_integration.rs`, `crates/nebulous_cli/tests/done_commit_safety.rs`, `crates/nebulous_cli/tests/cli_integration.rs` |
+| **STEP 47E** | **COMPLETED** (`0356f8e`) | `/goal` | Add opt-in `allow_empty_ok` (default `false`) to `DocumentedCommitInput`, `git_commit_documented`, and MCP `git_commit_documented` for idempotent Orrery reruns (`BUG-0004`; `TASK-0141` closed) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/src/mcp/mod.rs`, `crates/nebulous_cli/src/commands/mod.rs`, `crates/backend_core/tests/workflow_integration.rs` |
+| **STEP 47F** | **COMPLETED** (`b365ef8`) | `/boost` | Move `neb done -c` close+commit+rollback into `backend_core` under one `with_write_lock` and surface rollback failures (`BUG-0015` / `AUD-08`; `TASK-0142` closed) | `crates/backend_core/src/workflow/lifecycle.rs`, `crates/nebulous_cli/src/commands/mod.rs`, `crates/nebulous_cli/tests/done_commit_safety.rs` |
 
 
 ### Future phases
 
 Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the contract step blocks just before each phase starts.
-
-- **Phase 30 — Backend Resilience, Schema Compat, Planning & Assist Fixes (Medium-Risk Core)**
-  - **Goal:** Ensure single corrupt/future-schema files, multi-phase plans, and edge-case timers/paths never crash or corrupt core backend operations.
-  - **Done when:** `reconcile_indexes` and `compute_metrics_at` skip-and-report bad `phase.toml`/`scope.toml`/`item.toml` files and guard non-finite pace ratios; `compat` stops re-injecting default fields or downgrading `schema_version`; `parse_roadmap` handles code fences and escaped pipes; `import_plan` scopes `source_ref` per phase and skips malformed `item.toml`; `assist`/`timer`/`lifecycle` remove redundant I/O, `u32` truncation, and double timer writes; minor `registry`/`git_sync`/`ingestion` path and error edge cases are fixed.
-  - **Steps:**
-    - Skip-and-report bad `phase.toml`/`scope.toml`/`item.toml` in `reconcile_indexes` and `compute_metrics_at`, and guard non-finite pace metrics (`BUG-0024` / `AUD-21`)
-    - Fix `compat::unknown_keys` default-field re-injection and per-tier `MAX_*_SCHEMA_VERSION` writes (`BUG-0025` / `AUD-22`)
-    - Harden `parse_roadmap` code-fence/escape handling, scope `import_plan` `source_ref` per phase, and skip malformed `item.toml` in `source_ref` scans (`BUG-0026` / `AUD-23`, `TASK-0093`)
-    - Share `TrackerIndex` in `predict_defaults`, saturate timer elapsed minutes, remove duplicate timer call in `start_work_item`, and fix `suggest_next_stage` (`BUG-0030` / `AUD-27`)
-    - Fix `registry.rs`/`storage` path normalization, `is_temp_atomic_path`, auth retry doubling, `ingestion` symlink/parse/`ensure_items_dir` hygiene, and `.gitignore` legacy entry (`BUG-0032` / `AUD-32`)
 
 - **Phase 31 — MCP Protocol & Tool Contract Hardening (Medium-Risk MCP)**
   - **Goal:** Harden MCP framing, parameter validation, atomicity, path privacy, and session isolation without breaking valid existing clients or Orrery hooks.
@@ -312,6 +308,9 @@ Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the c
 
 **Recorded decisions (2026-11-27, user):**
 - **Phase 29 scope:** Combined 6-step Phase 29 folding Phase 28 fallout (`BUG-0035`/`BUG-0036`, re-split `STEP 46F` as `STEP 47B`, and test defects `BUG-0037`/`BUG-0038`) ahead of Git Sync & Documented Commit Atomicity (`BUG-0014`, `BUG-0004`, `BUG-0015`).
+
+**Recorded decisions (2026-11-28, user):**
+- **Phase 30 scope:** Fold medium-severity Phase 29 follow-up `BUG-0039` (`pull_repo_with_auth` dirty workdir rollback on reconcile failure) into Phase 30 alongside the 5 planned Core Resilience steps (`BUG-0024`, `BUG-0025`, `BUG-0026`+`TASK-0093`, `BUG-0030`, `BUG-0032`); keep low-severity Phase 29 follow-ups `BUG-0040`–`BUG-0043` parked.
 
 **Open before future phases:**
 1. **Before Phase 34 (`AUD-11` / `TASK-0109` Suite-3 MCP tools):** Should the 4 Suite-3 release-pin MCP tools (`record_rolling_update`, `record_verification_run`, `pin_stable_release`, `rollback_to_pinned_release`) be neutralized in place (non-breaking) or feature-gated/removed?
@@ -1534,6 +1533,363 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'pub fn close_item_and_commit' crates/backend_core/src/workflow/lifecycle.rs && grep -q 'close_item_and_commit' crates/nebulous_cli/src/commands/mod.rs && grep -q 'fn post_close_commit_failure_rolls_back_item_and_timer' crates/nebulous_cli/tests/done_commit_safety.rs && grep -q 'fn close_item_and_commit_waits_for_write_lock' crates/backend_core/src/workflow/lifecycle.rs && grep -q 'fn close_item_and_commit_surfaces_rollback_failure' crates/backend_core/src/workflow/lifecycle.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+## Phase 30 Step Contracts
+
+### STEP 48A: Roll back working tree checkout in `pull_repo_with_auth` when post-merge reconcile fails (`BUG-0039`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 48A: Roll back working tree checkout in `pull_repo_with_auth` when post-merge `reconcile_indexes`, private staging, or commit fails (`BUG-0039`)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/git_sync/mod.rs
+  - crates/backend_core/tests/git_safety.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/git_sync/mod.rs:1380-1461 (pull_repo_with_auth merge & derived-index reconciliation)
+  - crates/backend_core/tests/git_safety.rs:586-646 (pull_propagates_merge_reconcile_error_without_advancing_head)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not alter `git_commit_documented`, `push_repo_with_auth`, or `TrackerStorage::reconcile_indexes`.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: When `pull_repo_with_auth` writes a merged tree to the working directory and a subsequent post-checkout step (`TrackerStorage::discover`, `reconcile_indexes`, private index staging, or `repo.commit`) fails, the working tree is rolled back cleanly to `local_commit`'s tree so no remote files or unreconciled derived indexes are left dirtying the workspace and a subsequent pull succeeds once the underlying error is fixed.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/git_sync/mod.rs` (`pull_repo_with_auth`):
+     - Before writing the merged tree via `repo.checkout_tree(tree.as_object(), Some(CheckoutBuilder::default().safe()))`, capture `local_tree = local_commit.tree()?`.
+     - Wrap the post-checkout sequence (`resolved_derived_index_conflict` reconciliation + private staging, signature resolution, and `repo.commit`) so that if any step returns `Err(err)` before `repo.commit` succeeds, `pull_repo_with_auth` restores the working directory to `local_tree`:
+       - Force-checkout `local_tree` (`CheckoutBuilder::default().force().remove_untracked(false)`) so tracked files modified by the aborted merge checkout return to their pre-pull state while any pre-existing untracked files in the workspace are preserved.
+       - Remove every file path introduced by `tree` that does not exist in `local_tree` (e.g., paths from `changed_files_between(&repo, Some(&local_tree), &tree)` absent from `local_tree`), pruning any newly emptied parent directories created under the repo workdir by those removed files.
+     - If rollback itself encounters an error, include both the original error and the rollback error in the returned `Err(TrackerError::GitError(...))` instead of silently discarding rollback failures.
+
+Must still work:
+  - Successful 3-way merge pulls with and without derived-index conflicts (`git_safety.rs` and `workflow_integration.rs`).
+  - Safe checkout conflict abort when local uncommitted changes conflict with the merge tree (must still abort without touching local modifications).
+  - Pre-existing unrelated untracked files in the workspace must not be deleted on rollback.
+
+Drops: none
+
+Tests:
+  - `pull_propagates_merge_reconcile_error_without_advancing_head` in `crates/backend_core/tests/git_safety.rs`: keeps existing HEAD assertion and additionally verifies that the working tree is clean of the remote feature files (`FEAT-0001`) after the failed pull.
+  - `pull_rolls_back_workdir_when_merge_reconcile_fails` in `crates/backend_core/tests/git_safety.rs`: sets up divergent `origin` (adding `FEAT-0001` and a remote workspace file) and local workspace (adding `BUG-0001` plus corrupt `.tracker/project.toml` committed and an unrelated untracked `NOTES.tmp` file), runs `pull_repo_with_auth` -> returns `Err`, `HEAD` is unchanged, `FEAT-0001` and the remote workspace file do not exist on disk, `NOTES.tmp` is preserved, and after restoring valid `.tracker/project.toml` and committing, a subsequent `pull_repo_with_auth` succeeds cleanly.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn pull_propagates_merge_reconcile_error_without_advancing_head' crates/backend_core/tests/git_safety.rs && grep -q 'fn pull_rolls_back_workdir_when_merge_reconcile_fails' crates/backend_core/tests/git_safety.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 48B: Skip-and-report bad `phase.toml`/`scope.toml`/`item.toml` in `reconcile_indexes` and `compute_metrics_at`, and guard non-finite pace metrics (`BUG-0024` / `AUD-21`)
+
+* **Recommended Command:** `/boost`
+
+```text
+[STEP_ID]
+STEP 48B: Extend skip-and-report handling to `phase.toml`/`scope.toml` in `reconcile_indexes` and unreadable/bad-date items in `compute_metrics_at`, and guard non-finite pace metrics (`BUG-0024` / `AUD-21`)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/storage/reconcile.rs
+  - crates/backend_core/src/workflow/metrics.rs
+  - crates/backend_core/tests/storage_integration.rs
+  - crates/backend_core/tests/workflow_integration.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/storage/reconcile.rs:34-295 (reconcile_indexes, collect_authoritative_items)
+  - crates/backend_core/src/workflow/metrics.rs:104-296 (compute_metrics_at)
+  - crates/backend_core/src/workflow/assist.rs:385-410 (compute_whats_next_at skip pattern)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not remove `PhaseEffortValuation.daily_pace_ratio` or change JSON field names on `ProjectMetricsReport`/`ReconcileReport`.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: A single corrupt or future-schema `phase.toml`, `scope.toml`, or `item.toml` (or an item with an unparseable `updated_at`) no longer crashes `reconcile_indexes` or `compute_metrics_at` globally, and pace metrics never emit `NaN` or `Infinity`.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/storage/reconcile.rs` (`TrackerStorage::reconcile_indexes`):
+     - During both on-disk discovery and registered-entry reconciliation of `phase.toml` and `scope.toml`:
+       - On `Err(TrackerError::UnsupportedSchema { .. })`: record `tracker_relative(self, &toml_path)` in `report.skipped_unsupported` and skip reconciling that phase/scope.
+       - On `Err(TrackerError::TomlDeserialize { .. })`: record `tracker_relative(self, &toml_path)` in `report.skipped_malformed` and skip reconciling that phase/scope.
+       - Other errors (e.g., `Io`, `SecurityError`) still propagate via `?`.
+     - If an already-registered `phase_entry` or `scope_entry` is skipped due to `UnsupportedSchema` or `TomlDeserialize`, retain its registry entry in `valid_phases` / `valid_scopes` so repairing the file later does not require re-registration.
+     - Sort and deduplicate (`sort()` + `dedup()`) `report.skipped_unsupported` and `report.skipped_malformed` so a bad registered manifest encountered in both discovery and reconciliation is reported once.
+  2. `crates/backend_core/src/workflow/metrics.rs` (`TrackerStorage::compute_metrics_at`):
+     - When `self.read_item_manifest(...)` returns `Err(TrackerError::UnsupportedSchema { .. } | TrackerError::TomlDeserialize { .. } | TrackerError::NotFound { .. })`, skip that item and continue computing metrics for all remaining valid items.
+     - When `manifest.item.parsed_updated_at()` returns `Err(_)` on a non-completed item, skip stagnation evaluation for that item while still counting it in totals, logged minutes, and hotspot aggregates.
+     - Guard division in both per-phase `target_days_equivalent` and project-level `target_days_equivalent`: return `0.0` whenever `target_daily_hours` is non-finite, `<= 0.0`, or `logged_hours / target_daily_hours` is non-finite (e.g., subnormal/tiny `target_daily_hours` producing `f64::INFINITY`).
+     - Keep `PhaseEffortValuation.daily_pace_ratio` populated with the same finite-guarded value (documented as a compatibility alias for `target_days_equivalent`) so existing JSON consumers do not break and never receive `null`/non-finite floats.
+
+Must still work:
+  - Existing `reconcile_indexes` skip-and-report tests for `item.toml` (`storage_integration.rs:2545-2565`, `3005-3020`).
+  - Existing `compute_metrics` / `compute_metrics_at` tests in `workflow_integration.rs`.
+
+Drops: none
+
+Tests:
+  - `reconcile_skips_and_reports_malformed_and_unsupported_phase_and_scope_manifests` in `crates/backend_core/tests/storage_integration.rs`: creates a valid phase/scope/item alongside a malformed `phase.toml`, a future-schema (`schema_version = 9`) `phase.toml`, a malformed `scope.toml`, and a future-schema `scope.toml`; runs `reconcile_indexes()` -> succeeds, reconciles the valid phase/scope/item, preserves registered entries, and reports each bad manifest path once in `skipped_malformed` / `skipped_unsupported`.
+  - `compute_metrics_skips_bad_items_bad_timestamps_and_guards_non_finite_pace` in `crates/backend_core/tests/workflow_integration.rs`: creates valid items alongside a malformed `item.toml`, a future-schema `item.toml`, and an open item with `updated_at = "not-a-timestamp"`, and sets `target_daily_hours = 1e-308`; calls `compute_metrics_at(...)` -> succeeds, includes the valid items and the bad-timestamp item's logged minutes, omits the bad-timestamp item from `stagnant_items`, and emits finite `0.0` (serializable to JSON without `null`) for `target_days_equivalent` and `daily_pace_ratio`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn reconcile_skips_and_reports_malformed_and_unsupported_phase_and_scope_manifests' crates/backend_core/tests/storage_integration.rs && grep -q 'fn compute_metrics_skips_bad_items_bad_timestamps_and_guards_non_finite_pace' crates/backend_core/tests/workflow_integration.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 48C: Fix `compat::unknown_keys` default-field re-injection and per-tier `MAX_*_SCHEMA_VERSION` writes (`BUG-0025` / `AUD-22`)
+
+* **Recommended Command:** `/boost`
+
+```text
+[STEP_ID]
+STEP 48C: Fix `compat::unknown_keys` default-field re-injection, enforce per-tier `MAX_*_SCHEMA_VERSION` without downgrading on write, and remove uncalled `compat::migrate` (`BUG-0025` / `AUD-22`)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/storage/compat.rs
+  - crates/backend_core/src/storage/mod.rs
+  - crates/backend_core/tests/storage_integration.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/storage/compat.rs:61-166 (unknown_keys, stamp, migrate)
+  - crates/backend_core/src/storage/mod.rs:738-926 (read_versioned, write_versioned, tier readers/writers)
+  - crates/backend_core/src/models/item.rs:50-85 (MAX_ITEM_SCHEMA_VERSION, min_schema_version)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change `MAX_ITEM_SCHEMA_VERSION` (`2`) or break unknown-key preservation for genuinely unknown future fields.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Explicit default fields suppressed by `#[serde(default, skip_serializing_if = "...")]` are no longer misclassified as unknown keys and re-injected forever, each manifest tier enforces its own maximum schema version, existing higher-version files are never silently downgraded on write, and the uncalled `compat::migrate` stub is removed.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/storage/compat.rs`:
+     - Define per-tier schema version constants:
+       - `pub const MAX_PROJECT_SCHEMA_VERSION: u32 = 1;`
+       - `pub const MAX_PHASE_SCHEMA_VERSION: u32 = 1;`
+       - `pub const MAX_SCOPE_SCHEMA_VERSION: u32 = 1;`
+     - Fix `pub fn unknown_keys<F>(old: &Table, roundtrip: F) -> Result<Table>`:
+       - A candidate path present in `old` but absent from `known` is only genuinely unknown if **both**:
+         1. Removing the path from `old` still round-trips to `known` (not a consumed non-default alias), **and**
+         2. Mutating the path's value in `old` to an incompatible probe type/value (e.g., replacing a non-table value with an inline table containing a sentinel key, or replacing a table value with a sentinel integer/array) still succeeds and round-trips to `known` (proving the model ignores the key rather than deserializing a known `#[serde(default, skip_serializing_if = "...")]` field).
+       - Known fields that held their default value (e.g. `b = ""` or `id_scheme = "sequential"` or `task = 0`) are therefore dropped instead of re-injected as unknown keys.
+       - Genuinely unknown top-level and nested keys are still preserved.
+     - Remove the uncalled no-op `pub fn migrate`.
+  2. `crates/backend_core/src/storage/mod.rs`:
+     - Pass the tier's max supported schema version into `read_versioned` and `write_versioned`:
+       - `project.toml`: `compat::MAX_PROJECT_SCHEMA_VERSION` (`1`)
+       - `phase.toml`: `compat::MAX_PHASE_SCHEMA_VERSION` (`1`)
+       - `scope.toml`: `compat::MAX_SCOPE_SCHEMA_VERSION` (`1`)
+       - `item.toml`: `crate::models::item::MAX_ITEM_SCHEMA_VERSION` (`2`)
+     - In `write_versioned`: when `path` already exists on disk, capture `old_version = compat::check_readable(&old, path, max_supported)?` and stamp `version.max(old_version)` via `compat::stamp(&mut new, effective_version, old_had_key)` so an existing valid `schema_version = 2` manifest (e.g., a v2 `Bug` or `Feature` item) is never silently downgraded to `1` on write.
+
+Must still work:
+  - Existing `compat.rs` unit tests (`unknown_keys_filters_known_aliases_and_keeps_unknowns`, `stamp_*`, `check_readable_*`).
+  - Existing `storage_integration.rs` schema compatibility tests (v1 bug has no `schema_version`, explicit `schema_version = 1` retained, `schema_version = 9` returns `UnsupportedSchema`, unknown keys survive writes).
+
+Drops:
+  - Removes the uncalled no-op `backend_core::storage::compat::migrate` stub (re-introduce when a real schema migration exists).
+
+Tests:
+  - `unknown_keys_ignores_explicit_default_fields` in `crates/backend_core/src/storage/compat.rs`: tests a struct with `#[serde(default, skip_serializing_if = "Option::is_none")]`, `#[serde(default, skip_serializing_if = "Vec::is_empty")]`, and `#[serde(default, skip_serializing_if = "String::is_empty")]` where `old` explicitly sets default values alongside a genuinely unknown key `future_flag = true` -> `unknown_keys` returns only `future_flag = true` and drops the explicit default fields.
+  - `write_versioned_preserves_higher_item_schema_and_rejects_unsupported_tiers` in `crates/backend_core/tests/storage_integration.rs`: (a) writes `schema_version = 2` on a `Bug` `item.toml`, updates the bug via `write_item_manifest`, and asserts `schema_version = 2` is preserved (not downgraded to `1`); (b) writes `id_scheme = "sequential"` explicitly in `project.toml`, updates via `write_project`, and asserts `id_scheme` is not re-injected as an unknown key; (c) writes `schema_version = 2` in `project.toml`, `phase.toml`, and `scope.toml` and asserts each tier reader returns `TrackerError::UnsupportedSchema { found: 2, supported: 1, .. }`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'pub const MAX_PROJECT_SCHEMA_VERSION' crates/backend_core/src/storage/compat.rs && grep -q 'pub const MAX_PHASE_SCHEMA_VERSION' crates/backend_core/src/storage/compat.rs && grep -q 'pub const MAX_SCOPE_SCHEMA_VERSION' crates/backend_core/src/storage/compat.rs && grep -q 'fn unknown_keys_ignores_explicit_default_fields' crates/backend_core/src/storage/compat.rs && grep -q 'fn write_versioned_preserves_higher_item_schema_and_rejects_unsupported_tiers' crates/backend_core/tests/storage_integration.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 48D: Harden `parse_roadmap`, scope `import_plan` `source_ref` per phase, and skip malformed `item.toml` in `source_ref` scans (`BUG-0026` / `AUD-23`, `TASK-0093`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 48D: Harden `parse_roadmap` code-fence/escape/comma handling, scope `import_plan` `source_ref` per phase, and skip malformed `item.toml` in `source_ref` scans (`BUG-0026` / `AUD-23`, `TASK-0093`)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/planning/mod.rs
+  - crates/backend_core/src/planning/import.rs
+  - crates/backend_core/src/mcp/mod.rs
+  - crates/backend_core/tests/plan_import.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/planning/mod.rs:31-120,256-316 (parse_roadmap, split_table_row, parse_target_files)
+  - crates/backend_core/src/planning/import.rs:77-195 (import_plan::run)
+  - crates/backend_core/src/mcp/mod.rs:2639-2685 (item_id_from_orrery_step)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change `PlanStep`, `ImportReport`, or `PLAN_CLOSE_SUMMARY` public types.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: `parse_roadmap` ignores fenced code blocks and handles escaped backslashes before pipes and tight comma lists accurately; `import_plan` scopes `source_ref` matching to the target phase; and both `import_plan` and MCP `item_id_from_orrery_step` skip malformed/future-schema `item.toml` files instead of failing globally.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/planning/mod.rs`:
+     - Track Markdown fenced code block state (opening ```` ``` ```` or `~~~` with 3+ fence chars; closed only by a matching line of at least the same length of the same fence char with only trailing whitespace) inside `parse_roadmap`. While inside a fenced code block, ignore all lines for heading detection (`## `, `### `) and table row collection (`|`).
+     - Fix `split_table_row`: count consecutive backslashes preceding `|` so an odd count escapes `|` into a literal `|` while an even count leaves those backslashes literal and treats `|` as a column delimiter (including at the end of the row: trailing `\\|` strips the closing delimiter `|` and keeps `\` in the last cell, whereas trailing `\|` keeps literal `|` in the last cell). Unescape `\\` before `|` consistently.
+     - Relax `parse_target_files`: split on `,` (instead of strictly `", "`), trimming each entry and stripping trailing `(NEW)` / `(DEL)`.
+  2. `crates/backend_core/src/planning/import.rs`:
+     - Build `by_source_ref` only from items inside `phase_index` (the resolved target phase) rather than `index.all_items()`, so reusing a `STEP` ID in another phase never hijacks/retitles another phase's item or errors with `Duplicate source_ref`.
+     - When scanning `phase_index` items to populate `by_source_ref`, skip items whose `storage.read_item_manifest(...)` returns `Err(TrackerError::TomlDeserialize { .. } | TrackerError::UnsupportedSchema { .. })` instead of aborting `import_plan`.
+  3. `crates/backend_core/src/mcp/mod.rs` (`item_id_from_orrery_step`):
+     - When scanning `index.all_items()`, skip items whose `storage.read_item_manifest(...)` returns `Err(TrackerError::TomlDeserialize { .. } | TrackerError::UnsupportedSchema { .. })` instead of aborting step resolution.
+
+Must still work:
+  - All existing `planning::tests::*` unit tests and `tests/plan_import.rs` integration tests.
+  - Real `STEPPED_IMPLEMENTATION_PLAN.md` parsing and idempotent `neb plan import`.
+  - Duplicate `source_ref` within the same target phase still returns `TrackerError::ValidationError`.
+
+Drops: none
+
+Tests:
+  - `parse_roadmap_ignores_fenced_code_blocks_and_handles_escaped_backslashes` in `crates/backend_core/src/planning/mod.rs`: feeds a roadmap containing a fenced code block under `### Up Next` with fake `| ... |` rows and a `## Fake Heading`, a row with `foo\\|bar` (escaped backslash before delimiter) and `a\|b` (escaped pipe) and trailing `\\|`, and target files `src/a.rs,src/b.rs (NEW)` without space after comma -> parses only real rows with exact expected cells and target files.
+  - `import_plan_scopes_source_ref_per_phase_and_skips_malformed_items` in `crates/backend_core/tests/plan_import.rs`: imports `STEP 1` into `pre_production`, corrupts an unrelated `item.toml` in `production`, then imports a different `STEP 1` into `production` -> succeeds without hijacking `pre_production`'s item or failing on the malformed `item.toml`.
+  - `mcp_orrery_step_resolution_skips_malformed_items` in `crates/backend_core/tests/plan_import.rs`: creates a task with `source_ref = "STEP 9A"`, corrupts an unrelated `item.toml`, then calls MCP `update_item_status` with only `orrery: { step_title: "9A: Test" }` -> resolves `STEP 9A` and updates its status without failing on the corrupt item.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn parse_roadmap_ignores_fenced_code_blocks_and_handles_escaped_backslashes' crates/backend_core/src/planning/mod.rs && grep -q 'fn import_plan_scopes_source_ref_per_phase_and_skips_malformed_items' crates/backend_core/tests/plan_import.rs && grep -q 'fn mcp_orrery_step_resolution_skips_malformed_items' crates/backend_core/tests/plan_import.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 48E: Share `TrackerIndex` in `predict_defaults`, saturate timer elapsed minutes, remove duplicate timer call in `start_work_item`, and fix `count_phase_items`/`suggest_next_stage` (`BUG-0030` / `AUD-27`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 48E: Share `TrackerIndex` in `predict_defaults`, saturate timer elapsed minutes, remove duplicate timer write in `start_work_item`, and fix `count_phase_items`/`suggest_next_stage` (`BUG-0030` / `AUD-27`)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/workflow/assist.rs
+  - crates/backend_core/src/models/timer.rs
+  - crates/backend_core/src/workflow/timer.rs
+  - crates/backend_core/src/workflow/lifecycle.rs
+  - crates/backend_core/tests/workflow_integration.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/workflow/assist.rs:220-315,707-748 (resolve_active_or_inferred_item_id, predict_defaults, count_phase_items, suggest_next_stage)
+  - crates/backend_core/src/models/timer.rs:53-60 (elapsed_minutes_at)
+  - crates/backend_core/src/workflow/timer.rs:189-203 (timer_status_at)
+  - crates/backend_core/src/workflow/lifecycle.rs:265-374 (start_work_item, update_item_status_reporting)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change public signatures of `predict_defaults`, `resolve_active_or_inferred_item_id`, `start_work_item`, `update_item_status_reporting`, `elapsed_minutes_at`, or `timer_status_at`.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Eliminate redundant index loading in `predict_defaults`, prevent stale `phase.toml` counts or final custom phases from emitting bogus `AdvanceStage` recommendations, saturate `u32` timer elapsed minutes instead of truncating, and eliminate the duplicate `switch_or_start_timer` write in `start_work_item`.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/workflow/assist.rs`:
+     - Factor an internal helper accepting `&TrackerIndex` (e.g., `compute_whats_next_with_index` and `resolve_active_or_inferred_item_id_with_index`) so `predict_defaults` loads `TrackerIndex` once and shares it between `compute_whats_next` and `resolve_active_or_inferred_item_id`.
+     - In `count_phase_items(phase_idx: &PhaseIndex)`: count strictly from the authoritative scope stubs in `phase_idx.scopes`; remove the fallback to `phase_idx.manifest.summary.total_items` when `total == 0` so an empty phase with stale summary counts never emits `NextActionKind::AdvanceStage`.
+     - In `suggest_next_stage(current_phase_id: &str, registered_phases: &[&str]) -> Option<String>`: for non-canonical (custom) phases, if `current_phase_id` is found at the last position of `registered_phases` (`pos + 1 >= registered_phases.len()`), return `None` instead of falling back to `"production"`.
+  2. `crates/backend_core/src/models/timer.rs` (`ActiveTimer::elapsed_minutes_at`) and `crates/backend_core/src/workflow/timer.rs` (`TrackerStorage::timer_status_at`):
+     - Replace `(seconds / 60) as u32` and `(elapsed_seconds / 60) as u32` with saturating conversion `u32::try_from(...).unwrap_or(u32::MAX)` so extreme elapsed spans never wrap/truncate.
+  3. `crates/backend_core/src/workflow/lifecycle.rs` (`TrackerStorage::start_work_item`):
+     - Eliminate the duplicate `switch_or_start_timer` write: update the item's status to `ItemStatus::InProgress` without starting a `note: None` timer first, then call `self.switch_or_start_timer(&canonical_id, note)?` once (while `update_item_status` / `update_item_status_reporting` called directly still auto-starts the timer on `InProgress`).
+
+Must still work:
+  - Direct calls to `update_item_status(id, ItemStatus::InProgress)` and `update_item_status_reporting(id, ItemStatus::InProgress)` still auto-start/switch the timer.
+  - Canonical stage progression (`pre_production` -> `production` -> `post_production` -> `None`) and existing `workflow_integration.rs` `AdvanceStage` and `start_work_item` tests.
+
+Drops: none
+
+Tests:
+  - `predict_defaults_and_custom_stage_advancement_edge_cases` in `crates/backend_core/tests/workflow_integration.rs`: (a) verifies an empty phase whose `phase.toml` has stale `total_items = 3, completed_items = 3` does not emit `AdvanceStage`; (b) verifies a custom final phase with all items completed produces no `AdvanceStage` recommendation (does not suggest `"production"`); (c) verifies `predict_defaults` returns the expected `active_item_id` and `recommended_item_id`.
+  - `timer_elapsed_minutes_saturates_without_truncation` in `crates/backend_core/tests/workflow_integration.rs`: creates an `ActiveTimer` with `started_at = "1970-01-01T00:00:00Z"` and evaluates `elapsed_minutes_at` and `timer_status_at` at a far-future timestamp exceeding `u32::MAX` minutes (e.g. year `9999` or via `Timestamp::from_second(i64::from(u32::MAX) * 60 + 120)`) -> both return `u32::MAX` rather than wrapping.
+  - `start_work_item_preserves_note_without_duplicate_timer_write` in `crates/backend_core/tests/workflow_integration.rs`: starts work on an open item with `note = Some("focus session")` -> item becomes `InProgress`, `.timer.toml` has `note = Some("focus session")` and `item_id == canonical_id`, and `stopped_previous` behaves identically when switching from another item.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn predict_defaults_and_custom_stage_advancement_edge_cases' crates/backend_core/tests/workflow_integration.rs && grep -q 'fn timer_elapsed_minutes_saturates_without_truncation' crates/backend_core/tests/workflow_integration.rs && grep -q 'fn start_work_item_preserves_note_without_duplicate_timer_write' crates/backend_core/tests/workflow_integration.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 48F: Path normalization, atomic temp filter, auth retry guard, ingestion hygiene, and `.gitignore` cleanup (`BUG-0032` / `AUD-32`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 48F: Share path normalization across `registry.rs`/`storage/mod.rs`, narrow `is_temp_atomic_path`, skip auth retry doubling in `fetch_repo_with_auth`, fix `ingestion` symlink/parse/`ensure_items_dir` hygiene, and remove legacy `.gitignore` entry (`BUG-0032` / `AUD-32`)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/models/registry.rs
+  - crates/backend_core/src/storage/mod.rs
+  - crates/backend_core/src/git_sync/mod.rs
+  - crates/backend_core/src/ingestion/mod.rs
+  - .gitignore
+  - crates/backend_core/tests/storage_integration.rs
+  - crates/backend_core/tests/git_safety.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/models/registry.rs:280-335,715-732 (find_project_index, normalize_query_path_str)
+  - crates/backend_core/src/storage/mod.rs:1607-1619 (normalize_comparable_path_str)
+  - crates/backend_core/src/git_sync/mod.rs:610-613,1169-1202 (is_temp_atomic_path, fetch_repo_with_auth)
+  - crates/backend_core/src/ingestion/mod.rs:190-205,333-350,730-738,915-928 (ingest_project_directory, promote_component_to_scope, collect_component_files)
+  - .gitignore:1-16
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change public registry TOML schema or component manifest schema.
+
+[PRE_GATE]
+grep -q 'fn pull_rolls_back_workdir_when_merge_reconcile_fails' crates/backend_core/tests/git_safety.rs && grep -q 'pub const MAX_PROJECT_SCHEMA_VERSION' crates/backend_core/src/storage/compat.rs
+
+[MUTATION_SPEC]
+Goal: Deduplicate path normalization between `storage` and `registry`, stop `is_temp_atomic_path` from hiding normal files containing `.tmp.`, stop `fetch_repo_with_auth` from doubling failed auth attempts, prevent symlink-following and silent manifest parse loss in `ingestion`, and remove the legacy `/.tracker/.keyring_fallback` line from `.gitignore`.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/storage/mod.rs` & `crates/backend_core/src/models/registry.rs`:
+     - Extract a shared `pub(crate) fn normalize_path_str(raw: &str) -> String` in `crates/backend_core/src/storage/mod.rs` (trims, converts `\` to `/`, strips Windows `//?/UNC/` -> `//` and `//?/` -> ``, strips trailing `/` while preserving `/` and `<drive>:/`).
+     - Use `normalize_path_str` in both `storage/mod.rs` (`normalize_comparable_path_str`) and `models/registry.rs` (`normalize_display_path`, `find_project_index`, `find_project_index_by_root`).
+     - In `GlobalProjectRegistry::find_project_index`, compare `normalize_path_str(&p.root_path)` and `normalize_path_str(&p.tracker_path)` against `norm_query` and `canonical_query` (instead of raw equality on stored paths).
+  2. `crates/backend_core/src/git_sync/mod.rs`:
+     - Narrow `is_temp_atomic_path(path: &str) -> bool` so it only matches atomic temp filenames whose basename ends with `.tmp.<ascii_digits>.<ascii_digits>` (matching `atomic.rs`'s `.{file_name}.tmp.{pid}.{seq}` format), and does NOT match arbitrary files like `notes.tmp.txt` or `foo.tmp.rs`.
+     - In `fetch_repo_with_auth`: when the initial `remote.fetch(&[&tracking_refspec], ...)` fails, inspect the `git2::Error`; if it is an authentication/credential failure (`err.code() == git2::ErrorCode::Auth`, or `err.class() == git2::ErrorClass::Ssh` / `git2::ErrorClass::Http` with an auth failure), return `Err(err.into())` immediately without retrying a second `remote.fetch` with fresh `attempts = 0`.
+  3. `crates/backend_core/src/ingestion/mod.rs`:
+     - Replace `if !path.is_file()` in both `ingest_project_directory` and `collect_component_files` with `if !entry.file_type().is_some_and(|ft| ft.is_file())` so symlinks to files are never followed or recorded as tracked source files.
+     - In `ingest_project_directory`, when `on_disk_manifest_path` exists and is a regular file (`symlink_metadata` is a file), propagate I/O and TOML parse errors from reading/parsing `nebulous.component.toml` (attaching the file path on `TomlDeserialize`) instead of silently discarding them via `.ok()`.
+     - In `promote_component_to_scope`, replace raw `fs::create_dir_all(self.items_dir(...))` with `self.ensure_items_dir(&resolved_phase, &resolved_scope_id)?`.
+  4. `.gitignore`:
+     - Remove the obsolete `/.tracker/.keyring_fallback` line.
+
+Must still work:
+  - Existing `path_containment.rs` symlink-rejection tests for `nebulous.component.toml` (`component_manifest_path` still rejects symlinked/escaping manifests).
+  - Existing `storage_integration.rs` ingestion, component promotion, and registry lookup tests.
+  - Existing `git_safety.rs`, `credential_hygiene.rs`, and `workflow_integration.rs` fetch/pull/commit tests.
+
+Drops: none
+
+Tests:
+  - `is_temp_atomic_path_only_matches_atomic_temp_suffix` in `crates/backend_core/src/git_sync/mod.rs` (unit test): asserts `.item.toml.tmp.1234.5` and `.tracker/.project.toml.tmp.99.1` return `true`, while `src/notes.tmp.txt`, `src/foo.tmp.rs`, and `.tmp.abc.def` return `false`.
+  - `ingestion_skips_symlinks_and_surfaces_malformed_component_manifest` in `crates/backend_core/tests/storage_integration.rs`: (a) verifies a symlinked file inside a component directory is excluded from tracked files (Unix `#[cfg(unix)]`); (b) writes malformed TOML to `<comp>/nebulous.component.toml` and asserts `ingest_project_directory` returns `Err(TrackerError::TomlDeserialize { .. })` instead of silently ignoring or overwriting it; (c) verifies `GlobalProjectRegistry::find_project` matches an entry whose stored `root_path` has a trailing slash or Windows backslash against a normalized query path.
+  - `fetch_repo_with_auth_does_not_double_retry_auth_failure` in `crates/backend_core/tests/git_safety.rs`: points a repo remote at a local mock HTTP listener returning `401 Unauthorized` and counts incoming HTTP requests during `fetch_repo_with_auth` with a PAT -> asserts `fetch_repo_with_auth` returns `Err` and the mock listener received at most one authenticated fetch sequence (not doubled by the refspec fallback retry).
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'pub(crate) fn normalize_path_str' crates/backend_core/src/storage/mod.rs && grep -q 'fn is_temp_atomic_path_only_matches_atomic_temp_suffix' crates/backend_core/src/git_sync/mod.rs && grep -q 'fn ingestion_skips_symlinks_and_surfaces_malformed_component_manifest' crates/backend_core/tests/storage_integration.rs && grep -q 'fn fetch_repo_with_auth_does_not_double_retry_auth_failure' crates/backend_core/tests/git_safety.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.
