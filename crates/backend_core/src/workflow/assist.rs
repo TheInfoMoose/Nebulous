@@ -230,6 +230,29 @@ impl TrackerStorage {
         }
 
         let index = self.load_index()?;
+        self.resolve_in_progress_item_id_with_index(&index)
+    }
+
+    fn resolve_active_or_inferred_item_id_with_index(
+        &self,
+        index: &TrackerIndex,
+        explicit_id: Option<&str>,
+    ) -> Result<String> {
+        if let Some(raw) = explicit_id.map(str::trim).filter(|s| !s.is_empty()) {
+            return Ok(raw.to_ascii_uppercase());
+        }
+
+        if let Some(timer) = self.read_active_timer()? {
+            let trimmed = timer.item_id.trim();
+            if !trimmed.is_empty() {
+                return Ok(trimmed.to_ascii_uppercase());
+            }
+        }
+
+        self.resolve_in_progress_item_id_with_index(index)
+    }
+
+    fn resolve_in_progress_item_id_with_index(&self, index: &TrackerIndex) -> Result<String> {
         let active_phase_id = resolve_phase_alias(&index.project.project.active_phase);
         if let Some(active_phase) = index
             .phase(active_phase_id)
@@ -285,8 +308,11 @@ impl TrackerStorage {
 
     /// Computes predictive defaults (`inferred_scope`, `active_phase`, `active_item_id`, `recommended_item_id`, `active_timer`, and `head_short_sha`).
     pub fn predict_defaults(&self, cwd: Option<&Path>) -> Result<PredictiveDefaults> {
-        let whats_next = self.compute_whats_next(cwd)?;
-        let active_item_id = self.resolve_active_or_inferred_item_id(None).ok();
+        let index = self.load_index()?;
+        let whats_next = self.compute_whats_next_with_index(&index, cwd, Timestamp::now())?;
+        let active_item_id = self
+            .resolve_active_or_inferred_item_id_with_index(&index, None)
+            .ok();
         let recommended_item_id = whats_next.top_item_id().map(str::to_string);
         let head_short_sha = self.git_head_short_sha();
 
@@ -312,6 +338,15 @@ impl TrackerStorage {
         now: Timestamp,
     ) -> Result<WhatsNextReport> {
         let index = self.load_index()?;
+        self.compute_whats_next_with_index(&index, cwd, now)
+    }
+
+    fn compute_whats_next_with_index(
+        &self,
+        index: &TrackerIndex,
+        cwd: Option<&Path>,
+        now: Timestamp,
+    ) -> Result<WhatsNextReport> {
         let default_scope = {
             let trimmed = index.project.project.default_scope.trim();
             if trimmed.is_empty() {
@@ -321,7 +356,7 @@ impl TrackerStorage {
             }
         };
         let active_phase_id = resolve_phase_alias(&index.project.project.active_phase).to_string();
-        let inferred_scope = self.infer_scope_with_index(&index, cwd)?;
+        let inferred_scope = self.infer_scope_with_index(index, cwd)?;
         let active_timer = self.timer_status_at(now)?;
         let stagnant_threshold_days = index.project.metrics.stagnant_item_threshold_days;
 
@@ -620,37 +655,35 @@ impl TrackerStorage {
                         .map(|p| p.id.as_str())
                         .collect::<Vec<_>>(),
                 );
-                let hint_msg = match next_stage.as_deref() {
-                    Some(next_id) => format!(
+                if let Some(next_id) = next_stage {
+                    let hint_msg = format!(
                         "All {total_in_stage} item(s) in stage '{}' are completed. Advance to '{}' (`neb stage {next_id}`) or move ready items forward.",
                         phase_idx.phase_id, next_id
-                    ),
-                    None => format!(
+                    );
+                    let cmd = format!("neb stage {next_id}");
+                    stage_advancement_hint = Some(hint_msg.clone());
+                    recommendations.push(NextRecommendation {
+                        rank: recommendations.len() + 1,
+                        kind: NextActionKind::AdvanceStage,
+                        item_id: None,
+                        title: None,
+                        item_type: None,
+                        phase_id: Some(next_id),
+                        scope_id: None,
+                        severity: None,
+                        status: None,
+                        recurrence_count: 0,
+                        days_since_update: None,
+                        summary: hint_msg,
+                        suggested_command: cmd,
+                        missing_fields: Vec::new(),
+                    });
+                } else {
+                    stage_advancement_hint = Some(format!(
                         "All {total_in_stage} item(s) in final stage '{}' are completed.",
                         phase_idx.phase_id
-                    ),
-                };
-                let cmd = match next_stage.as_deref() {
-                    Some(next_id) => format!("neb stage {next_id}"),
-                    None => "neb metrics".to_string(),
-                };
-                stage_advancement_hint = Some(hint_msg.clone());
-                recommendations.push(NextRecommendation {
-                    rank: recommendations.len() + 1,
-                    kind: NextActionKind::AdvanceStage,
-                    item_id: None,
-                    title: None,
-                    item_type: None,
-                    phase_id: next_stage.or_else(|| Some(phase_idx.phase_id.clone())),
-                    scope_id: None,
-                    severity: None,
-                    status: None,
-                    recurrence_count: 0,
-                    days_since_update: None,
-                    summary: hint_msg,
-                    suggested_command: cmd,
-                    missing_fields: Vec::new(),
-                });
+                    ));
+                }
             }
         }
 
@@ -715,12 +748,6 @@ fn count_phase_items(phase_idx: &PhaseIndex) -> (u32, u32) {
             }
         }
     }
-    if total == 0 && phase_idx.manifest.summary.total_items > 0 {
-        return (
-            phase_idx.manifest.summary.total_items,
-            phase_idx.manifest.summary.completed_items,
-        );
-    }
     (total, completed)
 }
 
@@ -735,9 +762,7 @@ fn suggest_next_stage(current_phase_id: &str, registered_phases: &[&str]) -> Opt
                 .iter()
                 .position(|p| *p == current_phase_id)
             {
-                if pos + 1 < registered_phases.len() {
-                    return Some(registered_phases[pos + 1].to_string());
-                }
+                return registered_phases.get(pos + 1).map(|p| (*p).to_string());
             }
             CANONICAL_PHASES
                 .iter()

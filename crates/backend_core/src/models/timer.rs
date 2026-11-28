@@ -55,6 +55,6 @@ impl ActiveTimer {
         let start = self.parsed_started_at()?;
         let seconds = now.duration_since(start).as_secs().max(0);
         // Round to nearest minute or floor; whole elapsed minutes:
-        Ok((seconds / 60) as u32)
+        Ok(u32::try_from(seconds / 60).unwrap_or(u32::MAX))
     }
 }

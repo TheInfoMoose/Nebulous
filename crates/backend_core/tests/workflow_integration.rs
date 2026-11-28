@@ -3341,3 +3341,191 @@ fn compute_metrics_skips_bad_items_bad_timestamps_and_guards_non_finite_pace() {
         Some(0.0)
     );
 }
+
+#[test]
+fn predict_defaults_and_custom_stage_advancement_edge_cases() {
+    let (_dir, storage) = init_temp_tracker();
+
+    // (a) Empty phase whose `phase.toml` has stale `total_items = 3, completed_items = 3`
+    // must NOT emit `NextActionKind::AdvanceStage`.
+    let mut stale_phase = storage.read_phase("01_core_engine").unwrap();
+    stale_phase.summary.total_items = 3;
+    stale_phase.summary.completed_items = 3;
+    storage.write_phase("01_core_engine", &stale_phase).unwrap();
+
+    let empty_report = storage.compute_whats_next(None).unwrap();
+    assert!(
+        !empty_report
+            .recommendations
+            .iter()
+            .any(|r| r.kind == NextActionKind::AdvanceStage),
+        "empty phase with stale phase.toml counts must not emit AdvanceStage"
+    );
+    assert!(
+        empty_report.stage_advancement_hint.is_none(),
+        "empty phase with stale counts must not emit stage_advancement_hint"
+    );
+
+    // (b) Custom final phase (`01_core_engine` is the last/only registered phase) with all items
+    // completed must produce no `AdvanceStage` recommendation and must not suggest `"production"`.
+    storage
+        .create_bug(
+            "Final custom phase bug",
+            Some("01_core_engine"),
+            Some("backend_core"),
+            Severity::High,
+            Some("Fix final bug in custom phase."),
+        )
+        .unwrap();
+    storage
+        .close_item("BUG-0001", "Resolved final custom phase bug", None, false)
+        .unwrap();
+
+    let custom_final_report = storage.compute_whats_next(None).unwrap();
+    assert!(
+        !custom_final_report
+            .recommendations
+            .iter()
+            .any(|r| r.kind == NextActionKind::AdvanceStage),
+        "custom final phase with all items completed must not emit AdvanceStage"
+    );
+    assert!(
+        !custom_final_report
+            .stage_advancement_hint
+            .as_deref()
+            .unwrap_or("")
+            .contains("production"),
+        "custom final phase must not suggest canonical 'production' stage"
+    );
+
+    // (c) `predict_defaults` returns the expected `active_item_id` and `recommended_item_id`.
+    storage
+        .create_bug(
+            "Next open bug",
+            Some("01_core_engine"),
+            Some("backend_core"),
+            Severity::Critical,
+            Some("Investigate critical open bug."),
+        )
+        .unwrap();
+
+    let defaults_open = storage.predict_defaults(None).unwrap();
+    assert_eq!(defaults_open.active_item_id, None);
+    assert_eq!(
+        defaults_open.recommended_item_id.as_deref(),
+        Some("BUG-0002")
+    );
+
+    storage
+        .update_item_status("BUG-0002", ItemStatus::InProgress)
+        .unwrap();
+    let defaults_active = storage.predict_defaults(None).unwrap();
+    assert_eq!(defaults_active.active_item_id.as_deref(), Some("BUG-0002"));
+    assert_eq!(
+        defaults_active.recommended_item_id.as_deref(),
+        Some("BUG-0002")
+    );
+}
+
+#[test]
+fn timer_elapsed_minutes_saturates_without_truncation() {
+    let (_dir, storage) = init_temp_tracker();
+
+    storage
+        .create_bug(
+            "Extreme timer span bug",
+            Some("01_core_engine"),
+            Some("backend_core"),
+            Severity::Low,
+            None,
+        )
+        .unwrap();
+
+    // Span from 0001-01-01T00:00:00Z to 9999-01-01T00:00:00Z is 315_506_361_600 seconds
+    // (5_258_439_360 minutes > u32::MAX = 4_294_967_295), which previously truncated via `as u32`.
+    let timer = backend_core::ActiveTimer::new(
+        "BUG-0001",
+        Some("01_core_engine".to_string()),
+        Some("backend_core".to_string()),
+        "0001-01-01T00:00:00Z",
+    );
+    let far_future: Timestamp = "9999-01-01T00:00:00Z".parse().unwrap();
+
+    assert_eq!(
+        timer.elapsed_minutes_at(far_future).unwrap(),
+        u32::MAX,
+        "ActiveTimer::elapsed_minutes_at must saturate at u32::MAX"
+    );
+
+    storage.write_active_timer(&timer).unwrap();
+    let status = storage
+        .timer_status_at(far_future)
+        .unwrap()
+        .expect("active timer status should be present");
+    assert_eq!(
+        status.elapsed_minutes,
+        u32::MAX,
+        "TrackerStorage::timer_status_at must saturate elapsed_minutes at u32::MAX"
+    );
+}
+
+#[test]
+fn start_work_item_preserves_note_without_duplicate_timer_write() {
+    let (_dir, storage) = init_temp_tracker();
+
+    storage
+        .create_bug(
+            "First open item",
+            Some("01_core_engine"),
+            Some("backend_core"),
+            Severity::High,
+            Some("First bug details."),
+        )
+        .unwrap();
+    storage
+        .create_feature(
+            "Second open item",
+            Some("01_core_engine"),
+            Some("backend_core"),
+            Severity::Medium,
+            Some("Second feature details."),
+        )
+        .unwrap();
+
+    let started1 = storage
+        .start_work_item(Some("bug-0001"), Some("focus session".to_string()), None)
+        .expect("start_work_item should succeed on open item");
+    assert_eq!(started1.detail.manifest.item.status, ItemStatus::InProgress);
+    assert_eq!(started1.timer.item_id, "BUG-0001");
+    assert_eq!(started1.timer.note.as_deref(), Some("focus session"));
+    assert!(started1.stopped_previous.is_none());
+
+    let persisted1 = storage
+        .read_active_timer()
+        .unwrap()
+        .expect(".timer.toml should exist after start_work_item");
+    assert_eq!(persisted1.item_id, "BUG-0001");
+    assert_eq!(persisted1.note.as_deref(), Some("focus session"));
+
+    // Switching to another item stops the previous timer and preserves the new note
+    let started2 = storage
+        .start_work_item(Some("FEAT-0001"), Some("switched focus".to_string()), None)
+        .expect("start_work_item should switch timer cleanly");
+    assert_eq!(started2.detail.manifest.item.status, ItemStatus::InProgress);
+    assert_eq!(started2.timer.item_id, "FEAT-0001");
+    assert_eq!(started2.timer.note.as_deref(), Some("switched focus"));
+    assert_eq!(
+        started2
+            .stopped_previous
+            .as_ref()
+            .map(|s| s.timer.item_id.as_str()),
+        Some("BUG-0001")
+    );
+
+    let persisted2 = storage
+        .read_active_timer()
+        .unwrap()
+        .expect(".timer.toml should exist for switched item");
+    assert_eq!(persisted2.item_id, "FEAT-0001");
+    assert_eq!(persisted2.note.as_deref(), Some("switched focus"));
+}

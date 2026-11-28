@@ -276,7 +276,9 @@ impl TrackerStorage {
                 }
             }
 
-            let detail = self.update_item_status(&canonical_id, ItemStatus::InProgress)?;
+            let detail = self
+                .update_item_status_inner(&canonical_id, ItemStatus::InProgress, false)?
+                .detail;
             let timer = self.switch_or_start_timer(&canonical_id, note)?;
             let location = self.locate_item(&canonical_id)?;
             let context = self.export_agent_context(&canonical_id)?;
@@ -312,6 +314,15 @@ impl TrackerStorage {
         &self,
         item_id: &str,
         new_status: ItemStatus,
+    ) -> Result<StatusChange> {
+        self.update_item_status_inner(item_id, new_status, true)
+    }
+
+    fn update_item_status_inner(
+        &self,
+        item_id: &str,
+        new_status: ItemStatus,
+        auto_start_timer: bool,
     ) -> Result<StatusChange> {
         self.with_write_lock(|_| {
             let normalized_id = item_id.trim().to_ascii_uppercase();
@@ -362,7 +373,7 @@ impl TrackerStorage {
             )?;
             self.sync_parent_indexes_for_item(&loc.phase_id, &loc.scope_id, &detail.manifest)?;
 
-            if new_status == ItemStatus::InProgress {
+            if auto_start_timer && new_status == ItemStatus::InProgress {
                 let _ = self.switch_or_start_timer(&detail.manifest.item.id, None)?;
             }
 

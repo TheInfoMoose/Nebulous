@@ -192,7 +192,7 @@ impl TrackerStorage {
         };
         let start = timer.parsed_started_at()?;
         let elapsed_seconds = now.duration_since(start).as_secs().max(0) as u64;
-        let elapsed_minutes = (elapsed_seconds / 60) as u32;
+        let elapsed_minutes = u32::try_from(elapsed_seconds / 60).unwrap_or(u32::MAX);
 
         Ok(Some(TimerStatus {
             timer,
