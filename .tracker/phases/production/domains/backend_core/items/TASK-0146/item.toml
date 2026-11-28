@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0146"
 type = "task"
 title = "Harden parse_roadmap code-fence/escape handling, scope import_plan source_ref per phase, and skip malformed item.toml in source_ref scans (BUG-0026 / AUD-23, TASK-0093)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-11-28T15:23:28Z"
-updated_at = "2026-11-28T15:23:28Z"
+updated_at = "2026-11-28T16:09:10Z"
 source_ref = "STEP 48D"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 12
 iteration_count = 1
+last_timer_session = "TASK-0146@2026-11-28T15:56:34Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-11-28"
+commit = "673d5b4"
+summary = "STEP 48D: Harden `parse_roadmap`, scope `import_plan` `source_ref` per phase, and skip malformed `item.toml` in `source_ref` scans (`BUG-0026` / `AUD-23`, `TASK-0093`) (phased check PASS)"
