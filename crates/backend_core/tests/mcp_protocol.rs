@@ -115,6 +115,52 @@ fn non_content_length_header_lines_are_ignored() {
     assert!(replies[0].get("error").is_none());
 }
 
+#[test]
+fn truncated_header_without_terminator_emits_invalid_request_and_does_not_crash() {
+    let out = serve(b"Content-Length: 42\r\n".to_vec());
+    let replies = framed_bodies(&out);
+    assert_eq!(replies.len(), 1);
+    assert_eq!(replies[0]["id"], Value::Null);
+    assert_eq!(replies[0]["error"]["code"], -32600);
+    let message = replies[0]["error"]["message"]
+        .as_str()
+        .expect("error message string");
+    assert!(
+        message.contains("EOF") || message.contains("truncated"),
+        "expected error message to mention truncated/EOF header, got: {message}"
+    );
+}
+
+#[test]
+fn truncated_body_emits_invalid_request_and_does_not_crash() {
+    let out = serve(b"Content-Length: 50\r\n\r\n{\"jsonrpc\":\"2.0\"".to_vec());
+    let replies = framed_bodies(&out);
+    assert_eq!(replies.len(), 1);
+    assert_eq!(replies[0]["id"], Value::Null);
+    assert_eq!(replies[0]["error"]["code"], -32600);
+    let message = replies[0]["error"]["message"]
+        .as_str()
+        .expect("error message string");
+    assert!(
+        message.contains("EOF") || message.contains("truncated"),
+        "expected error message to mention truncated/EOF body, got: {message}"
+    );
+}
+
+#[test]
+fn valid_message_followed_by_truncated_frame_serves_first_and_rejects_second() {
+    let mut input = framed(PING);
+    input.extend_from_slice(b"Content-Length: 50\r\n\r\n{\"jsonrpc\":\"2.0\"");
+
+    let out = serve(input);
+    let replies = framed_bodies(&out);
+    assert_eq!(replies.len(), 2);
+    assert_eq!(replies[0]["id"], 7);
+    assert!(replies[0].get("error").is_none());
+    assert_eq!(replies[1]["id"], Value::Null);
+    assert_eq!(replies[1]["error"]["code"], -32600);
+}
+
 fn reply(raw: &str) -> Option<Value> {
     McpServer::new(None)
         .handle_raw_message(raw)

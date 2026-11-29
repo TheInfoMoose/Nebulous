@@ -2553,6 +2553,7 @@ fn read_next_jsonrpc_message<R: BufRead>(reader: &mut R) -> io::Result<Option<In
             }
         }
 
+        let mut saw_header_terminator = false;
         while let Some((hdr_bytes, hdr_overflow)) =
             read_bounded_line(reader, MAX_MCP_MESSAGE_BYTES)?
         {
@@ -2564,6 +2565,7 @@ fn read_next_jsonrpc_message<R: BufRead>(reader: &mut R) -> io::Result<Option<In
             };
             let hdr_trimmed = hdr_str.trim();
             if hdr_trimmed.is_empty() {
+                saw_header_terminator = true;
                 break;
             }
             if let Some((name, value)) = hdr_trimmed.split_once(':') {
@@ -2576,6 +2578,14 @@ fn read_next_jsonrpc_message<R: BufRead>(reader: &mut R) -> io::Result<Option<In
                     );
                 }
             }
+        }
+
+        if !saw_header_terminator {
+            return Ok(Some(IncomingFrame::Rejected {
+                reason: "truncated JSON-RPC header: unexpected EOF before header terminator"
+                    .to_string(),
+                framed: true,
+            }));
         }
 
         let len = match content_length {
@@ -2608,7 +2618,15 @@ fn read_next_jsonrpc_message<R: BufRead>(reader: &mut R) -> io::Result<Option<In
         }
 
         let mut buf = vec![0u8; len];
-        reader.read_exact(&mut buf)?;
+        if let Err(err) = reader.read_exact(&mut buf) {
+            if err.kind() == io::ErrorKind::UnexpectedEof {
+                return Ok(Some(IncomingFrame::Rejected {
+                    reason: format!("truncated JSON-RPC body: unexpected EOF before {len} bytes"),
+                    framed: true,
+                }));
+            }
+            return Err(err);
+        }
         let Ok(body) = String::from_utf8(buf) else {
             return Ok(Some(IncomingFrame::Rejected {
                 reason: "Invalid UTF-8 in JSON-RPC body".to_string(),
