@@ -3038,15 +3038,17 @@ fn mcp_git_fetch_dry_run_reports_status_without_a_remote() {
 
     let mut server = McpServer::new(Some(storage));
     let dry = server
-        .call_tool("git_fetch", json!({"dry_run": true}))
-        .expect("dry run must not need a remote");
+        .call_tool("git_fetch", json!({}))
+        .expect("default dry run must not need a remote");
     assert_eq!(dry["dry_run"], json!(true));
     assert!(dry["status"].is_object());
     let would = dry["would"].as_str().expect("would is a string");
     assert!(would.starts_with("fetch "), "unexpected: {would}");
     assert!(would.ends_with(" from <none>"), "unexpected: {would}");
 
-    assert!(server.call_tool("git_fetch", json!({})).is_err());
+    assert!(server
+        .call_tool("git_fetch", json!({"dry_run": false}))
+        .is_err());
 }
 
 #[test]

@@ -780,3 +780,196 @@ fn mcp_component_mutations_serialize_under_write_lock() {
         "record_rolling_update should have created a tracking item"
     );
 }
+
+#[test]
+fn mcp_create_item_and_upsert_component_return_relative_paths() {
+    use std::path::Path;
+
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let proj_root = temp.path().join("proj");
+    let storage =
+        TrackerStorage::init(&proj_root, "RelPaths", "01_core", "Core Phase").expect("init");
+    let demo_dir = proj_root.join("crates/demo");
+    fs::create_dir_all(&demo_dir).expect("create crates/demo");
+    let root = storage.project_root();
+    let temp_str = temp.path().to_string_lossy().to_string();
+
+    let mut server = McpServer::from_storage(storage);
+
+    let created = server
+        .call_tool(
+            "create_item",
+            serde_json::json!({
+                "type": "bug",
+                "title": "Verify relative item paths",
+                "phase": "01_core"
+            }),
+        )
+        .expect("create_item should succeed");
+    let item_toml = created["item_toml"]
+        .as_str()
+        .expect("item_toml must be a string");
+    let desc_md = created["desc_md"]
+        .as_str()
+        .expect("desc_md must be a string");
+
+    let upserted_sub = server
+        .call_tool(
+            "upsert_component_manifest",
+            serde_json::json!({
+                "id": "demo",
+                "name": "Demo Crate",
+                "relative_path": "crates/demo",
+                "component_type": "rust_crate"
+            }),
+        )
+        .expect("upsert_component_manifest (subdir) should succeed");
+    let manifest_path = upserted_sub["manifest_path"]
+        .as_str()
+        .expect("manifest_path must be a string");
+
+    let upserted_root = server
+        .call_tool(
+            "upsert_component_manifest",
+            serde_json::json!({
+                "id": "root_comp",
+                "name": "Root Component",
+                "relative_path": ".",
+                "component_type": "cli_crate"
+            }),
+        )
+        .expect("upsert_component_manifest (root) should succeed");
+    let root_manifest_path = upserted_root["manifest_path"]
+        .as_str()
+        .expect("root manifest_path must be a string");
+
+    for (label, p) in [
+        ("item_toml", item_toml),
+        ("desc_md", desc_md),
+        ("manifest_path", manifest_path),
+        ("root_manifest_path", root_manifest_path),
+    ] {
+        assert!(
+            Path::new(p).is_relative(),
+            "{label} must be relative, got '{p}'"
+        );
+        assert!(
+            !p.starts_with('/'),
+            "{label} must not start with '/', got '{p}'"
+        );
+        assert!(
+            !p.contains(&temp_str),
+            "{label} must not leak temp dir '{temp_str}', got '{p}'"
+        );
+        assert!(
+            root.join(p).is_file(),
+            "{label} joined with project_root must resolve to written file: {}",
+            root.join(p).display()
+        );
+    }
+
+    assert!(item_toml.starts_with(".tracker/phases/"));
+    assert!(desc_md.starts_with(".tracker/phases/"));
+    assert_eq!(manifest_path, "crates/demo/nebulous.component.toml");
+    assert_eq!(root_manifest_path, "nebulous.component.toml");
+}
+
+#[test]
+fn mcp_switch_project_is_session_only_by_default_and_persists_when_requested() {
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let storage_one = TrackerStorage::init(
+        temp.path().join("proj1"),
+        "ProjOne",
+        "01_core",
+        "Core Phase",
+    )
+    .expect("init proj1");
+    let storage_two = TrackerStorage::init(
+        temp.path().join("proj2"),
+        "ProjTwo",
+        "01_core",
+        "Core Phase",
+    )
+    .expect("init proj2");
+
+    storage_one
+        .create_item(CreateItemInput::new(ItemType::Task, "Only in ProjOne"))
+        .expect("create item in proj1");
+    storage_two
+        .create_item(CreateItemInput::new(ItemType::Bug, "Only in ProjTwo"))
+        .expect("create item in proj2");
+
+    let cfg_dir = temp.path().join("cfg");
+    register_project_in(
+        &cfg_dir,
+        storage_one.project_root(),
+        Some("ProjOne"),
+        vec![],
+        true,
+    )
+    .expect("register ProjOne");
+    register_project_in(
+        &cfg_dir,
+        storage_two.project_root(),
+        Some("ProjTwo"),
+        vec![],
+        false,
+    )
+    .expect("register ProjTwo");
+
+    let reg_file = cfg_dir.join("projects.toml");
+    let before = fs::read_to_string(&reg_file).expect("read projects.toml before");
+    assert!(
+        before.contains("active_project_id = \"projone\""),
+        "expected projone active initially, got:\n{before}"
+    );
+
+    let mut server = McpServer::from_storage(storage_one).with_registry_path(&cfg_dir);
+
+    // Dry run reports persist flag without modifying session or registry.
+    let dry = server
+        .call_tool(
+            "switch_project",
+            serde_json::json!({ "id_or_name": "ProjTwo" }),
+        )
+        .expect("dry_run switch_project");
+    assert_eq!(dry["dry_run"], true);
+    assert_eq!(dry["persist"], false);
+    assert_eq!(dry["would_switch_to"]["id"], "projtwo");
+
+    // Default (persist omitted => false) switches only the session, leaving projects.toml untouched.
+    let session_sw = server
+        .call_tool(
+            "switch_project",
+            serde_json::json!({ "id_or_name": "ProjTwo", "dry_run": false }),
+        )
+        .expect("session switch_project");
+    assert_eq!(session_sw["active_project_id"], "projtwo");
+    assert_eq!(session_sw["persisted"], false);
+
+    let items = server
+        .call_tool("list_items", serde_json::json!({}))
+        .expect("list_items after session switch");
+    assert_eq!(items["total"], 1);
+    assert_eq!(items["items"][0]["title"], "Only in ProjTwo");
+
+    let after_session = fs::read_to_string(&reg_file).expect("read projects.toml after session");
+    assert_eq!(after_session, before);
+    assert!(after_session.contains("active_project_id = \"projone\""));
+
+    // Explicit persist: true updates projects.toml on disk.
+    let persisted_sw = server
+        .call_tool(
+            "switch_project",
+            serde_json::json!({ "id_or_name": "ProjTwo", "dry_run": false, "persist": true }),
+        )
+        .expect("persisted switch_project");
+    assert_eq!(persisted_sw["active_project_id"], "projtwo");
+    assert_eq!(persisted_sw["persisted"], true);
+
+    let after_persist = fs::read_to_string(&reg_file).expect("read projects.toml after persist");
+    assert!(
+        after_persist.contains("active_project_id = \"projtwo\""),
+        "expected projtwo persisted on disk, got:\n{after_persist}"
+    );
+}

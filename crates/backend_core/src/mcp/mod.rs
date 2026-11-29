@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use crate::error::{Result, TrackerError};
 use crate::git_sync::{DocumentedCommitInput, GitAuthRequest};
 use crate::ingestion::IngestionOptions;
+use crate::models::registry::validate_credential_account_name;
 use crate::models::time::{now_timestamp_string, today_date_string};
 use crate::models::{
     load_global_registry, load_global_registry_from, resolve_phase_alias, set_active_project,
@@ -17,7 +18,10 @@ use crate::models::{
     RollingUpdateEntry, Severity, VerificationRecord,
 };
 use crate::planning::{import_plan, parse_roadmap};
-use crate::storage::{contained_path, normalize_relative_path_str, ItemLocation, TrackerStorage};
+use crate::storage::{
+    contained_path, normalize_relative_path, normalize_relative_path_str, ItemLocation,
+    TrackerStorage,
+};
 use crate::workflow::{CreateItemInput, StoppedTimerSession};
 
 /// MCP protocol versions this server speaks, newest first.
@@ -669,12 +673,13 @@ impl McpServer {
             },
             McpToolDefinition {
                 name: "switch_project".to_string(),
-                description: "Switches the active project in the global Nebulous registry by ID, name, or root path and binds the MCP server to its .tracker/ workspace. Defaults to dry_run: true.".to_string(),
+                description: "Switches the active project for this MCP session by ID, name, or root path and binds the server to its .tracker/ workspace. Does not modify the global registry unless persist: true is passed. Defaults to dry_run: true.".to_string(),
                 input_schema: json!({
                     "type": "object",
                     "properties": {
                         "id_or_name": { "type": "string", "description": "Project ID, name, or workspace path." },
-                        "dry_run": { "type": "boolean", "default": true, "description": "When true (default), returns the project it would switch to without changing the registry. Pass false to switch." }
+                        "dry_run": { "type": "boolean", "default": true, "description": "When true (default), returns the project it would switch to without changing session storage or the registry. Pass false to switch." },
+                        "persist": { "type": "boolean", "default": false, "description": "When true (with dry_run: false), also updates active_project_id in the global projects.toml registry. Defaults to false (session-only switch)." }
                     },
                     "required": ["id_or_name"]
                 }),
@@ -821,12 +826,12 @@ impl McpServer {
             },
             McpToolDefinition {
                 name: "git_fetch".to_string(),
-                description: "Fetches the configured remote branch without modifying the working tree and returns updated ahead/behind commit counts. Pass dry_run: true to get the current status and what would be fetched without contacting the remote.".to_string(),
+                description: "Fetches the configured remote branch without modifying the working tree and returns updated ahead/behind commit counts. Defaults to dry_run: true.".to_string(),
                 input_schema: json!({
                     "type": "object",
                     "properties": {
                         "auth_override": { "type": "string", "description": "Optional vault credential account name; must be bound to this project in the local registry. PATs and key file paths are not accepted." },
-                        "dry_run": { "type": "boolean", "default": false, "description": "When true, returns git status and what would be fetched without contacting the remote (works without a configured remote). Defaults to false: fetch is non-destructive." }
+                        "dry_run": { "type": "boolean", "default": true, "description": "When true (default), returns git status and what would be fetched without contacting the remote (works without a configured remote). Pass false to fetch." }
                     }
                 }),
             },
@@ -1346,14 +1351,15 @@ impl McpServer {
             ..CreateItemInput::new(item_type, parsed.title)
         })?;
 
-        let item_toml = storage
-            .item_toml_path(&loc.phase_id, &loc.scope_id, &loc.stub.id)?
-            .to_string_lossy()
-            .to_string();
-        let desc_md = storage
-            .item_desc_path(&loc.phase_id, &loc.scope_id, &loc.stub.id)?
-            .to_string_lossy()
-            .to_string();
+        let project_root = storage.project_root();
+        let item_toml = workspace_relative_path(
+            &project_root,
+            &storage.item_toml_path(&loc.phase_id, &loc.scope_id, &loc.stub.id)?,
+        )?;
+        let desc_md = workspace_relative_path(
+            &project_root,
+            &storage.item_desc_path(&loc.phase_id, &loc.scope_id, &loc.stub.id)?,
+        )?;
 
         Ok(json!({
             "id": detail.manifest.item.id,
@@ -1513,6 +1519,8 @@ impl McpServer {
             id_or_name: String,
             #[serde(default = "default_true")]
             dry_run: bool,
+            #[serde(default)]
+            persist: bool,
             /// Orrery's reserved per-call context object; accepted and ignored.
             #[serde(default, rename = "orrery")]
             _orrery: Option<Value>,
@@ -1534,10 +1542,22 @@ impl McpServer {
                     })?;
             return Ok(json!({
                 "dry_run": true,
-                "would_switch_to": project
+                "would_switch_to": project,
+                "persist": parsed.persist
             }));
         }
-        let active = self.switch_in_registry(q)?;
+        let active = if parsed.persist {
+            self.switch_in_registry(q)?
+        } else {
+            let registry = self.load_registry()?;
+            registry
+                .find_project(q)
+                .cloned()
+                .ok_or_else(|| TrackerError::NotFound {
+                    kind: "Project",
+                    id: q.to_string(),
+                })?
+        };
         if let Ok(discovered) = TrackerStorage::discover(&active.root_path) {
             self.storage = Some(discovered);
         } else {
@@ -1546,7 +1566,8 @@ impl McpServer {
 
         Ok(json!({
             "active_project_id": active.id,
-            "project": active
+            "project": active,
+            "persisted": parsed.persist
         }))
     }
 
@@ -1738,8 +1759,9 @@ impl McpServer {
             Ok((written_path, reloaded))
         })?;
 
+        let manifest_path = workspace_relative_path(&storage.project_root(), &written_path)?;
         Ok(json!({
-            "manifest_path": written_path.to_string_lossy().to_string(),
+            "manifest_path": manifest_path,
             "component": reloaded
         }))
     }
@@ -2304,7 +2326,7 @@ impl McpServer {
             auth_override: Option<String>,
             #[serde(default)]
             pat: Option<Value>,
-            #[serde(default)]
+            #[serde(default = "default_true")]
             dry_run: bool,
             /// Orrery's reserved per-call context object; accepted and ignored.
             #[serde(default, rename = "orrery")]
@@ -2807,9 +2829,21 @@ fn mcp_auth_request(auth_override: Option<&str>, pat: Option<&Value>) -> Result<
             "Personal Access Tokens are not accepted over MCP; use a vault account bound in the local registry (auth_override)".to_string(),
         ));
     }
-    Ok(non_empty(auth_override)
-        .map(GitAuthRequest::with_account)
-        .unwrap_or_default())
+    let Some(raw) = non_empty(auth_override) else {
+        return Ok(GitAuthRequest::default());
+    };
+    let looks_like_path = Path::new(raw).exists();
+    let account = validate_credential_account_name(raw).map_err(|e| {
+        TrackerError::ValidationError(format!(
+            "auth_override must be a vault account name bound to this project in the local registry: {e}"
+        ))
+    })?;
+    if looks_like_path {
+        return Err(TrackerError::ValidationError(format!(
+            "auth_override '{account}' is a filesystem path; key files are never imported, use a bound vault account name"
+        )));
+    }
+    Ok(GitAuthRequest::with_account(account))
 }
 
 fn non_empty(val: Option<&str>) -> Option<&str> {
@@ -2965,6 +2999,25 @@ fn default_rolling_dep_kind() -> String {
 
 fn default_true() -> bool {
     true
+}
+
+fn workspace_relative_path(project_root: &Path, path: &Path) -> Result<String> {
+    if let Ok(rel) = path.strip_prefix(project_root) {
+        return Ok(normalize_relative_path(rel));
+    }
+    if let (Ok(root_canon), Ok(path_canon)) = (
+        std::fs::canonicalize(project_root),
+        std::fs::canonicalize(path),
+    ) {
+        if let Ok(rel) = path_canon.strip_prefix(&root_canon) {
+            return Ok(normalize_relative_path(rel));
+        }
+    }
+    Err(TrackerError::ValidationError(format!(
+        "Path '{}' is outside the active project root '{}'",
+        path.display(),
+        project_root.display()
+    )))
 }
 
 #[cfg(test)]
