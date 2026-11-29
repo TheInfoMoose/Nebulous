@@ -1029,7 +1029,7 @@ created_at = "2026-11-29T02:32:46Z"
 [[items.tasks]]
 id = "TASK-0151"
 title = "Enforce deny_unknown_fields (preserving orrery), strict enum validation, resolve_phase_alias, and active-phase item_id_from_orrery_step disambiguation across all 24 MCP tools (BUG-0021 / AUD-18, BUG-0045)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-11-29T02:32:47Z"
 
