@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0152"
 type = "task"
 title = "Lock multi-write component RMW paths under with_write_lock in MCP (upsert_component_manifest, record_rolling_update, record_verification_run, rollback_to_pinned_release) and CLI (ComponentCommand::Pin) (BUG-0034, BUG-0021 / AUD-18)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "inbox"
 created_at = "2026-11-29T02:32:47Z"
-updated_at = "2026-11-29T02:32:47Z"
+updated_at = "2026-11-29T03:18:21Z"
 source_ref = "STEP 49D"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 11
 iteration_count = 1
+last_timer_session = "TASK-0152@2026-11-29T03:06:55Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-11-29"
+commit = "4d284ba"
+summary = "STEP 49D: Lock multi-write component RMW paths in MCP and CLI (`BUG-0034`, `BUG-0021`) (phased check PASS)"
