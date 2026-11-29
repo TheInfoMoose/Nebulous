@@ -23,7 +23,7 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 - **Neon** never commits, never edits this file or the forbidden paths, and files bugs and scope lapses as **pending** neb items.
 - **Repeated failures** or a scope lapse defer the step. A step whose PRE_GATE then fails is deferred without running. Too many deferrals (`max(2, ceil(steps/3))`) stop the phase.
 
-**Phase goal (Phase 30):** Roll back dirty merge checkouts on reconcile failure (`BUG-0039`) and ensure single corrupt/future-schema files, multi-phase plans, and edge-case timers/paths never crash or corrupt core backend operations (`BUG-0024`, `BUG-0025`, `BUG-0026`, `TASK-0093`, `BUG-0030`, `BUG-0032`).
+**Phase goal (Phase 31):** Scope merge-pull rollback to merge-touched paths (`BUG-0044`) and harden MCP protocol framing, tool argument/enum/phase-alias validation, active-phase Orrery lookup (`BUG-0045`), multi-write component locks (`BUG-0034`), workspace-relative response paths, `git_fetch` `dry_run` defaults, and session-isolated `switch_project` (`BUG-0021`).
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = step ID); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -33,12 +33,11 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 48A** | `/goal` | Roll back working tree checkout in `pull_repo_with_auth` when post-merge `reconcile_indexes`, private staging, or commit fails (`BUG-0039`) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/git_safety.rs` | — |
-| 2 | **STEP 48B** | `/boost` | Skip-and-report bad `phase.toml`/`scope.toml`/`item.toml` in `reconcile_indexes` and `compute_metrics_at`, and guard non-finite pace metrics (`BUG-0024` / `AUD-21`) | `crates/backend_core/src/storage/reconcile.rs`, `crates/backend_core/src/workflow/metrics.rs`, `crates/backend_core/tests/storage_integration.rs`, `crates/backend_core/tests/workflow_integration.rs` | — |
-| 3 | **STEP 48C** | `/boost` | Fix `compat::unknown_keys` default-field re-injection, enforce per-tier `MAX_*_SCHEMA_VERSION` without downgrading on write, and remove uncalled `compat::migrate` (`BUG-0025` / `AUD-22`) | `crates/backend_core/src/storage/compat.rs`, `crates/backend_core/src/storage/mod.rs`, `crates/backend_core/tests/storage_integration.rs` | — |
-| 4 | **STEP 48D** | `/goal` | Harden `parse_roadmap` code-fence/escape handling, scope `import_plan` `source_ref` per phase, and skip malformed `item.toml` in `source_ref` scans (`BUG-0026` / `AUD-23`, `TASK-0093`) | `crates/backend_core/src/planning/mod.rs`, `crates/backend_core/src/planning/import.rs`, `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/plan_import.rs` | — |
-| 5 | **STEP 48E** | `/goal` | Share `TrackerIndex` in `predict_defaults`, saturate timer elapsed minutes, remove duplicate timer call in `start_work_item`, and fix `count_phase_items`/`suggest_next_stage` (`BUG-0030` / `AUD-27`) | `crates/backend_core/src/workflow/assist.rs`, `crates/backend_core/src/models/timer.rs`, `crates/backend_core/src/workflow/timer.rs`, `crates/backend_core/src/workflow/lifecycle.rs`, `crates/backend_core/tests/workflow_integration.rs` | — |
-| 6 | **STEP 48F** | `/goal` | Share path normalization in `registry.rs`/`storage/mod.rs`, narrow `is_temp_atomic_path`, skip auth retry doubling in `fetch_repo_with_auth`, fix `ingestion` symlink/parse/`ensure_items_dir` hygiene, and remove legacy `.gitignore` entry (`BUG-0032` / `AUD-32`) | `crates/backend_core/src/models/registry.rs`, `crates/backend_core/src/storage/mod.rs`, `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/src/ingestion/mod.rs`, `.gitignore`, `crates/backend_core/tests/storage_integration.rs`, `crates/backend_core/tests/git_safety.rs` | `STEP 48A`, `STEP 48C` |
+| 1 | **STEP 49A** | `/goal` | Scope `rollback_merge_checkout` to merge-touched and reconciled derived paths so unrelated unstaged tracked-file edits are preserved (`BUG-0044`) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/git_safety.rs` | — |
+| 2 | **STEP 49B** | `/goal` | Handle EOF before header terminator and truncated message bodies in `read_next_jsonrpc_message` so `serve_io` emits `-32600` instead of crashing (`BUG-0021` / `AUD-18`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
+| 3 | **STEP 49C** | `/boost` | Enforce `deny_unknown_fields` (preserving `orrery`), strict enum validation, `resolve_phase_alias`, and active-phase `item_id_from_orrery_step` disambiguation across all 24 MCP tools (`BUG-0021` / `AUD-18`, `BUG-0045`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs`, `crates/backend_core/tests/mcp_orrery_context.rs` | `STEP 49B` |
+| 4 | **STEP 49D** | `/boost` | Lock multi-write component RMW paths under `with_write_lock` in MCP (`upsert_component_manifest`, `record_rolling_update`, `record_verification_run`, `rollback_to_pinned_release`) and CLI (`ComponentCommand::Pin`) (`BUG-0034`, `BUG-0021` / `AUD-18`) | `crates/backend_core/src/mcp/mod.rs`, `crates/nebulous_cli/src/commands/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | `STEP 49C` |
+| 5 | **STEP 49E** | `/goal` | Return workspace-relative paths from `create_item`/`upsert_component_manifest`, align `git_fetch` `dry_run` default to `true`, and isolate `switch_project` to session by default (`BUG-0021` / `AUD-18`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs`, `crates/backend_core/tests/workflow_integration.rs` | `STEP 49D` |
 
 ### Completed
 
@@ -247,19 +246,17 @@ Rows 1–12 are recorded from git history; their `POST_GATE`s weren't re-run whe
 | **STEP 47D** | **COMPLETED** (`f7d61d8`) | `/boost` | Propagate merge-reconcile errors, block `git_push` on `duplicate_ids`, and fix `git_commit_documented` pre-amend window, reachable fix SHA, and `.git/index` stat metadata (`BUG-0014` / `AUD-07`; `TASK-0140` closed) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/git_safety.rs`, `crates/backend_core/tests/workflow_integration.rs`, `crates/nebulous_cli/tests/done_commit_safety.rs`, `crates/nebulous_cli/tests/cli_integration.rs` |
 | **STEP 47E** | **COMPLETED** (`0356f8e`) | `/goal` | Add opt-in `allow_empty_ok` (default `false`) to `DocumentedCommitInput`, `git_commit_documented`, and MCP `git_commit_documented` for idempotent Orrery reruns (`BUG-0004`; `TASK-0141` closed) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/src/mcp/mod.rs`, `crates/nebulous_cli/src/commands/mod.rs`, `crates/backend_core/tests/workflow_integration.rs` |
 | **STEP 47F** | **COMPLETED** (`b365ef8`) | `/boost` | Move `neb done -c` close+commit+rollback into `backend_core` under one `with_write_lock` and surface rollback failures (`BUG-0015` / `AUD-08`; `TASK-0142` closed) | `crates/backend_core/src/workflow/lifecycle.rs`, `crates/nebulous_cli/src/commands/mod.rs`, `crates/nebulous_cli/tests/done_commit_safety.rs` |
+| **STEP 48A** | **COMPLETED** (`92557d9`) | `/goal` | Roll back working tree checkout in `pull_repo_with_auth` when post-merge `reconcile_indexes`, private staging, or commit fails (`BUG-0039`; `TASK-0143` closed; follow-up `BUG-0044`) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/git_safety.rs` |
+| **STEP 48B** | **COMPLETED** (`a01f76f`) | `/boost` | Skip-and-report bad `phase.toml`/`scope.toml`/`item.toml` in `reconcile_indexes` and `compute_metrics_at`, and guard non-finite pace metrics (`BUG-0024` / `AUD-21`; `TASK-0144` closed) | `crates/backend_core/src/storage/reconcile.rs`, `crates/backend_core/src/workflow/metrics.rs`, `crates/backend_core/tests/storage_integration.rs`, `crates/backend_core/tests/workflow_integration.rs` |
+| **STEP 48C** | **COMPLETED** (`69d7289`) | `/boost` | Fix `compat::unknown_keys` default-field re-injection, enforce per-tier `MAX_*_SCHEMA_VERSION` without downgrading on write, and remove uncalled `compat::migrate` (`BUG-0025` / `AUD-22`; `TASK-0145` closed) | `crates/backend_core/src/storage/compat.rs`, `crates/backend_core/src/storage/mod.rs`, `crates/backend_core/tests/storage_integration.rs` |
+| **STEP 48D** | **COMPLETED** (`673d5b4`) | `/goal` | Harden `parse_roadmap` code-fence/escape handling, scope `import_plan` `source_ref` per phase, and skip malformed `item.toml` in `source_ref` scans (`BUG-0026` / `AUD-23`, `TASK-0093`; `TASK-0146` closed; follow-up `BUG-0045`) | `crates/backend_core/src/planning/mod.rs`, `crates/backend_core/src/planning/import.rs`, `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/plan_import.rs` |
+| **STEP 48E** | **COMPLETED** (`690183c`) | `/goal` | Share `TrackerIndex` in `predict_defaults`, saturate timer elapsed minutes, remove duplicate timer call in `start_work_item`, and fix `count_phase_items`/`suggest_next_stage` (`BUG-0030` / `AUD-27`; `TASK-0147` closed) | `crates/backend_core/src/workflow/assist.rs`, `crates/backend_core/src/models/timer.rs`, `crates/backend_core/src/workflow/timer.rs`, `crates/backend_core/src/workflow/lifecycle.rs`, `crates/backend_core/tests/workflow_integration.rs` |
+| **STEP 48F** | **COMPLETED** (`e0b84c0`) | `/goal` | Share path normalization in `registry.rs`/`storage/mod.rs`, narrow `is_temp_atomic_path`, skip auth retry doubling in `fetch_repo_with_auth`, fix `ingestion` symlink/parse/`ensure_items_dir` hygiene, and remove legacy `.gitignore` entry (`BUG-0032` / `AUD-32`; `TASK-0148` closed; follow-ups `BUG-0046`/`BUG-0047`) | `crates/backend_core/src/models/registry.rs`, `crates/backend_core/src/storage/mod.rs`, `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/src/ingestion/mod.rs`, `.gitignore`, `crates/backend_core/tests/storage_integration.rs`, `crates/backend_core/tests/git_safety.rs` |
 
 
 ### Future phases
 
 Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the contract step blocks just before each phase starts.
-
-- **Phase 31 — MCP Protocol & Tool Contract Hardening (Medium-Risk MCP)**
-  - **Goal:** Harden MCP framing, parameter validation, atomicity, path privacy, and session isolation without breaking valid existing clients or Orrery hooks.
-  - **Done when:** Truncated stdio frames return clean frame errors instead of crashing `serve_io`; all 24 tools enforce `deny_unknown_fields` (preserving `orrery` support), strict enum validation, and `resolve_phase_alias`; multi-step MCP writes are locked/atomic; responses emit workspace-relative paths; `git_fetch` `dry_run` matches docs/changelog; `switch_project` isolates session state unless persistence is requested.
-  - **Steps:**
-    - Fix `read_next_jsonrpc_message` EOF/terminator handling so truncated stdio frames never crash `serve_io` (`BUG-0021` / `AUD-18`)
-    - Enforce `deny_unknown_fields`, strict enum checks, and `resolve_phase_alias` across all MCP tools (`BUG-0021` / `AUD-18`)
-    - Atomize/lock multi-write MCP handlers (including `BUG-0034` sibling component RMW locks), return workspace-relative paths, align `git_fetch` `dry_run` contract, and isolate `switch_project` (`BUG-0021` / `AUD-18`, `BUG-0034`)
 
 - **Phase 32 — CLI & TUI Bug Fixes & Stability (Routine-to-Medium UI/CLI)**
   - **Goal:** Fix clipboard X11 hangs, CLI output/error-swallowing bugs, user-reported TUI input bugs, and TUI performance, layout, and panic-hook defects with headless regression tests.
@@ -311,6 +308,7 @@ Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the c
 
 **Recorded decisions (2026-11-28, user):**
 - **Phase 30 scope:** Fold medium-severity Phase 29 follow-up `BUG-0039` (`pull_repo_with_auth` dirty workdir rollback on reconcile failure) into Phase 30 alongside the 5 planned Core Resilience steps (`BUG-0024`, `BUG-0025`, `BUG-0026`+`TASK-0093`, `BUG-0030`, `BUG-0032`); keep low-severity Phase 29 follow-ups `BUG-0040`–`BUG-0043` parked.
+- **Phase 31 scope:** Fold both medium-severity Phase 30 follow-ups (`BUG-0044` scoped merge rollback + `BUG-0045` MCP active-phase `orrery` step disambiguation) into Phase 31 alongside MCP Protocol & Tool Contract Hardening (`BUG-0021`, `BUG-0034`); keep low-severity Phase 30 follow-ups `BUG-0046`/`BUG-0047` parked.
 
 **Open before future phases:**
 1. **Before Phase 34 (`AUD-11` / `TASK-0109` Suite-3 MCP tools):** Should the 4 Suite-3 release-pin MCP tools (`record_rolling_update`, `record_verification_run`, `pin_stable_release`, `rollback_to_pinned_release`) be neutralized in place (non-breaking) or feature-gated/removed?
@@ -1890,6 +1888,285 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'pub(crate) fn normalize_path_str' crates/backend_core/src/storage/mod.rs && grep -q 'fn is_temp_atomic_path_only_matches_atomic_temp_suffix' crates/backend_core/src/git_sync/mod.rs && grep -q 'fn ingestion_skips_symlinks_and_surfaces_malformed_component_manifest' crates/backend_core/tests/storage_integration.rs && grep -q 'fn fetch_repo_with_auth_does_not_double_retry_auth_failure' crates/backend_core/tests/git_safety.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+
+---
+
+## Phase 31 Step Contracts
+
+### STEP 49A: Scope `rollback_merge_checkout` to merge-touched and reconciled derived paths (`BUG-0044`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 49A: Scope `rollback_merge_checkout` to merge-touched and reconciled derived paths so unrelated unstaged tracked-file edits are preserved (`BUG-0044`)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/git_sync/mod.rs
+  - crates/backend_core/tests/git_safety.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/git_sync/mod.rs:1453-1580 (pull_repo_with_auth commit_result, rollback_merge_checkout)
+  - crates/backend_core/tests/git_safety.rs:640-776 (pull_rolls_back_workdir_when_merge_reconcile_fails)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not alter fast-forward pull behavior or weaken safe-checkout conflict checks.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: When `pull_repo_with_auth` rolls back a 3-way merge checkout after a post-checkout failure (reconcile, private staging, or commit), only paths touched by the merge (plus any derived `.tracker/` index paths reconciled during the attempt) are restored from `local_tree`; unrelated unstaged local edits to tracked files are preserved.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/git_sync/mod.rs`:
+     - Update `rollback_merge_checkout` (and its call site in `pull_repo_with_auth`) to compute the paths changed between `local_tree` and `merged_tree` via `changed_files_between(repo, Some(local_tree), merged_tree)?`.
+     - Partition those paths into:
+       - `added_paths`: paths absent from `local_tree` (`local_tree.get_path(Path::new(p)).is_err()`), removed from workdir (along with newly emptied parent directories) and from the Git index as before.
+       - `restore_paths`: paths present in `local_tree` (`local_tree.get_path(Path::new(p)).is_ok()`), plus—when `resolved_derived_index_conflict` was true—any dirty derived `.tracker/` index paths under `.tracker/` (`is_derived_tracker_index_path`) that exist in `local_tree` (deduplicated).
+     - Only invoke `repo.checkout_tree(local_tree.as_object(), Some(&mut checkout))` when `!restore_paths.is_empty()`. Configure `CheckoutBuilder` with `.force().remove_untracked(false).disable_pathspec_match(true)` and add each path in `restore_paths` via `.path(rel_path)`. Never invoke an unscoped `checkout_tree(..., force)` with zero pathspecs.
+
+Must still work:
+  - Existing `pull_rolls_back_workdir_when_merge_reconcile_fails` test in `git_safety.rs` (remote files removed, `.tracker/` restored, pre-existing untracked `NOTES.tmp` preserved, subsequent pull succeeds).
+  - All other `git_safety.rs` and `workflow_integration.rs` pull/merge/sync tests.
+
+Drops: none
+
+Tests:
+  - `pull_rollback_preserves_unrelated_unstaged_tracked_edits` in `crates/backend_core/tests/git_safety.rs`: in a remote pair with a committed tracked file `README.md`, make an unrelated unstaged local edit to `README.md` in workspace 2 (not modified by the remote commit), trigger a post-checkout reconcile failure during `pull_repo_with_auth` (corrupt `.tracker/project.toml`), and assert `pull_repo_with_auth` returns `Err`, remote merge-added files are removed, and `README.md` still contains the user's exact unstaged local edit.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'disable_pathspec_match' crates/backend_core/src/git_sync/mod.rs && grep -q 'fn pull_rollback_preserves_unrelated_unstaged_tracked_edits' crates/backend_core/tests/git_safety.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 49B: Fix `read_next_jsonrpc_message` truncated-frame EOF handling (`BUG-0021`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 49B: Handle EOF before header terminator and truncated message bodies in `read_next_jsonrpc_message` so `serve_io` emits `-32600` instead of crashing (`BUG-0021` / `AUD-18`)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/mcp/mod.rs
+  - crates/backend_core/tests/mcp_protocol.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/mcp/mod.rs:217-262,2512-2620 (serve_io, read_next_jsonrpc_message)
+  - crates/backend_core/tests/mcp_protocol.rs:1-120 (framed stdio helpers and framing tests)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change JSON-RPC response formatting or `MAX_MCP_MESSAGE_BYTES`.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Truncated `Content-Length` stdio frames (EOF before the blank header-terminator line, or EOF mid-body before `Content-Length` bytes arrive) produce a framed JSON-RPC `-32600` Invalid Request response and allow `serve_io` to exit cleanly (`Ok(())`) instead of crashing with `UnexpectedEof`.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/mcp/mod.rs` (`read_next_jsonrpc_message`):
+     - Track whether the blank header-terminator line (`hdr_trimmed.is_empty()`) was observed before the header `while` loop ends.
+     - If EOF is reached in the header loop before seeing the blank terminator line, return `Ok(Some(IncomingFrame::Rejected { reason, framed: true }))` with a descriptive reason mentioning truncated/EOF header instead of falling through to `read_exact`.
+     - When reading the `len`-byte body via `reader.read_exact(&mut buf)`, catch `io::ErrorKind::UnexpectedEof` and return `Ok(Some(IncomingFrame::Rejected { reason, framed: true }))` with a descriptive reason mentioning truncated/EOF body. Propagate all non-EOF `io::Error` kinds as `Err`.
+
+Must still work:
+  - Valid `Content-Length`-framed and line-delimited JSON-RPC requests, multi-header order, oversized `Content-Length`, invalid `Content-Length`, and overlong line recovery in `mcp_protocol.rs`.
+  - Clean EOF at frame boundary still returns `Ok(None)` so `serve_io` exits cleanly with no spurious error reply.
+
+Drops: none
+
+Tests:
+  - `truncated_header_without_terminator_emits_invalid_request_and_does_not_crash` in `crates/backend_core/tests/mcp_protocol.rs`: feed `b"Content-Length: 42\r\n"` (no blank line) into `serve_io` -> `serve_io` returns `Ok(())` and emits 1 framed `-32600` error reply with `id: null`.
+  - `truncated_body_emits_invalid_request_and_does_not_crash` in `crates/backend_core/tests/mcp_protocol.rs`: feed `b"Content-Length: 50\r\n\r\n{\"jsonrpc\":\"2.0\""` into `serve_io` -> `serve_io` returns `Ok(())` and emits 1 framed `-32600` error reply with `id: null`.
+  - `valid_message_followed_by_truncated_frame_serves_first_and_rejects_second` in `crates/backend_core/tests/mcp_protocol.rs`: feed a valid framed `ping` followed by a truncated body into `serve_io` -> `serve_io` returns `Ok(())` and emits 2 framed replies (reply 0 is valid `id: 7` ping response; reply 1 is `-32600` error with `id: null`).
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn truncated_header_without_terminator_emits_invalid_request_and_does_not_crash' crates/backend_core/tests/mcp_protocol.rs && grep -q 'fn truncated_body_emits_invalid_request_and_does_not_crash' crates/backend_core/tests/mcp_protocol.rs && grep -q 'fn valid_message_followed_by_truncated_frame_serves_first_and_rejects_second' crates/backend_core/tests/mcp_protocol.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 49C: Enforce `deny_unknown_fields`, strict enums, `resolve_phase_alias`, and active-phase Orrery lookup across all 24 MCP tools (`BUG-0021`, `BUG-0045`)
+
+* **Recommended Command:** `/boost`
+
+```text
+[STEP_ID]
+STEP 49C: Enforce `deny_unknown_fields` (preserving `orrery`), strict enum validation, `resolve_phase_alias`, and active-phase `item_id_from_orrery_step` disambiguation across all 24 MCP tools (`BUG-0021` / `AUD-18`, `BUG-0045`)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/mcp/mod.rs
+  - crates/backend_core/tests/mcp_protocol.rs
+  - crates/backend_core/tests/mcp_orrery_context.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/mcp/mod.rs:889-2450,2639-2693 (call_tool, all 24 tool_* handlers, select_best_active_item, item_id_from_orrery_step)
+  - crates/backend_core/src/models/phase.rs:23-60 (resolve_phase_alias)
+  - crates/backend_core/tests/mcp_orrery_context.rs:1-144 (existing Orrery step tests)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not rename any MCP tool or remove existing field aliases.
+
+[PRE_GATE]
+grep -q 'fn truncated_body_emits_invalid_request_and_does_not_crash' crates/backend_core/tests/mcp_protocol.rs
+
+[MUTATION_SPEC]
+Goal: All 24 MCP tools reject misspelled or unknown parameters (while accepting the reserved `orrery` context object), reject invalid enum values instead of silently defaulting, honor phase aliases consistently, and disambiguate duplicate `source_ref` across phases by active phase in `item_id_from_orrery_step`.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/mcp/mod.rs` — `deny_unknown_fields` + reserved `orrery` on all 24 tools:
+     - In `call_tool`, normalize `Value::Null` arguments to `json!({})` before dispatching so parameterless or all-default tools still accept omitted/`null` arguments.
+     - Add `#[serde(deny_unknown_fields)]` and `#[serde(default, rename = "orrery")] _orrery: Option<Value>` (or `orrery: Option<Value>` where read) to every one of the 24 `tool_*` `Args` structs, including `tool_list_projects` and `tool_git_status` (which must deserialize an `Args` struct instead of ignoring `_args: Value`).
+     - Reject any unknown field with `TrackerError::ValidationError`.
+  2. `crates/backend_core/src/mcp/mod.rs` — strict enum validation:
+     - `tool_upsert_component_manifest`: validate `component_type` (when provided) via `ComponentType::from_str(ctype)?` before creating/mutating the manifest; return `TrackerError::ValidationError` on unrecognized values instead of falling back to the raw string.
+     - `tool_record_rolling_update`: validate `item_type` via `ItemType::from_str(&parsed.item_type)?` and `severity` via `Severity::from_str(&parsed.severity)?` before mutating any manifest or item on disk; return `TrackerError::ValidationError` on unrecognized values instead of silently defaulting.
+  3. `crates/backend_core/src/mcp/mod.rs` — `resolve_phase_alias` consistency:
+     - Apply `resolve_phase_alias` to user-supplied phase filters/targets and `active_phase` in `tool_list_items`, `tool_list_crate_boundaries`, `select_best_active_item`, `tool_promote_component_to_scope`, and `tool_record_rolling_update`.
+  4. `crates/backend_core/src/mcp/mod.rs` — active-phase disambiguation in `item_id_from_orrery_step` (`BUG-0045`):
+     - Collect matching `(loc.phase_id, manifest.item.id)` pairs across `index.all_items()` (continuing to skip `TomlDeserialize` / `UnsupportedSchema` items).
+     - If 0 total matches -> `ValidationError("no item has source_ref 'STEP <ID>'")`.
+     - If 1 total match -> return that item ID.
+     - If >1 total matches -> filter to matches whose `resolve_phase_alias(&phase_id) == resolve_phase_alias(&index.project.project.active_phase)`. If exactly 1 active-phase match exists, return it; otherwise return `ValidationError("{n} items have source_ref 'STEP <ID>': ...")`.
+
+Must still work:
+  - All existing tests in `mcp_orrery_context.rs` (including `duplicate_source_ref_is_an_error` when two duplicates exist in the active phase), `plan_import.rs`, `mcp_protocol.rs`, `workflow_integration.rs`, and `cli_integration.rs`.
+  - Existing parameter aliases (`id`, `phase`, `scope`, `type`, `kind`, `desc`, `notes`, `summary`, etc.) on all 24 tools.
+
+Drops:
+  - Unrecognized/misspelled parameters on the 23 MCP tools that previously ignored them now return `ValidationError` (reserved `orrery` remains accepted on all 24 tools).
+  - Invalid `component_type` on `upsert_component_manifest` and invalid `item_type`/`severity` on `record_rolling_update` now return `ValidationError` instead of silently accepting raw strings or defaulting.
+
+Tests:
+  - `all_mcp_tools_reject_unknown_fields_and_accept_orrery` in `crates/backend_core/tests/mcp_protocol.rs`: iterate over all 24 tools from `McpServer::list_tools()` and assert that calling each with `{"__unknown_param__": 1}` returns `Err(TrackerError::ValidationError(_))`, and that `list_projects` and `git_status` accept both `json!({})` and `json!({"orrery": {"event": "step_start"}})`.
+  - `mcp_strict_enum_and_phase_alias_validation` in `crates/backend_core/tests/mcp_protocol.rs`: assert `upsert_component_manifest` rejects `component_type: "not_a_type"`, `record_rolling_update` rejects invalid `item_type`/`severity` without creating an item or mutating the manifest, and `list_items` / `list_crate_boundaries` / `get_active_task` resolve phase aliases (e.g. `"prod"` -> `"production"`, `"pre"` -> `"pre_production"`).
+  - `orrery_step_resolution_disambiguates_duplicate_source_ref_by_active_phase` in `crates/backend_core/tests/mcp_orrery_context.rs`: create two tasks with `source_ref = "STEP 1"`, one in `pre_production` and one in `production` (active phase), call `update_item_status` with `orrery.step_title = "1: Init"`, and assert it resolves and updates the `production` task rather than failing with an ambiguity error.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn all_mcp_tools_reject_unknown_fields_and_accept_orrery' crates/backend_core/tests/mcp_protocol.rs && grep -q 'fn mcp_strict_enum_and_phase_alias_validation' crates/backend_core/tests/mcp_protocol.rs && grep -q 'fn orrery_step_resolution_disambiguates_duplicate_source_ref_by_active_phase' crates/backend_core/tests/mcp_orrery_context.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 49D: Lock multi-write component RMW paths in MCP and CLI (`BUG-0034`, `BUG-0021`)
+
+* **Recommended Command:** `/boost`
+
+```text
+[STEP_ID]
+STEP 49D: Lock multi-write component read-modify-write paths under `with_write_lock` in MCP and CLI `ComponentCommand::Pin` (`BUG-0034`, `BUG-0021` / `AUD-18`)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/mcp/mod.rs
+  - crates/nebulous_cli/src/commands/mod.rs
+  - crates/backend_core/tests/mcp_protocol.rs
+  - crates/nebulous_cli/tests/cli_integration.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/mcp/mod.rs:1587-2152 (tool_upsert_component_manifest, tool_record_rolling_update, tool_record_verification_run, tool_pin_stable_release, tool_rollback_to_pinned_release)
+  - crates/nebulous_cli/src/commands/mod.rs:2637-2705 (ComponentCommand::Pin)
+  - crates/backend_core/src/storage/mod.rs:345-395 (with_write_lock reentrancy)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change CLI flags, JSON output schemas, or `TrackerStorage::with_write_lock` semantics.
+
+[PRE_GATE]
+grep -q 'fn mcp_strict_enum_and_phase_alias_validation' crates/backend_core/tests/mcp_protocol.rs
+
+[MUTATION_SPEC]
+Goal: Multi-step component read-modify-write paths in MCP (`upsert_component_manifest`, `record_rolling_update`, `record_verification_run`, `rollback_to_pinned_release`) and CLI (`ComponentCommand::Pin`) validate inputs before writing and execute their entire read-modify-write sequence inside a single `storage.with_write_lock` critical section so concurrent writers cannot lose updates or interleave partial state.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/mcp/mod.rs`:
+     - `tool_upsert_component_manifest`: run the `read_component_manifest` -> mutate -> `write_component_manifest` -> reload sequence inside a single `storage.with_write_lock(|storage| { ... })`.
+     - `tool_record_rolling_update`: validate all inputs (`dependency_name`, `new_version`, `item_type`, `severity`) before acquiring the write lock or writing anything, then run the entire sequence (`read_component_manifest`, adding missing dependency if needed, updating/creating the tracking item, and `record_component_rolling_update`) inside a single `storage.with_write_lock(|storage| { ... })`.
+     - `tool_record_verification_run`: run `record_component_verification` and the optional linked-item `desc.md` update inside a single `storage.with_write_lock(|storage| { ... })`.
+     - `tool_rollback_to_pinned_release`: when `!parsed.dry_run`, run the component read, optional `rollback_component_to_pinned`, and `record_regression` inside a single `storage.with_write_lock(|storage| { ... })`. (When `parsed.dry_run` is true, take no write lock.)
+  2. `crates/nebulous_cli/src/commands/mod.rs` (`ComponentCommand::Pin`):
+     - Parse and validate all `--dep NAME=VERSION` pairs upfront before taking the lock or mutating disk, so an invalid `--dep` (even after a valid one) leaves the component manifest completely untouched.
+     - Wrap the `read_component_manifest` -> apply `--dep` updates -> `write_component_manifest` -> `pin_component_release` sequence inside a single `storage.with_write_lock(|storage| { ... })`.
+
+Must still work:
+  - Reentrant `with_write_lock` calls inside `write_component_manifest`, `create_item`, `record_component_rolling_update`, `record_component_verification`, `pin_component_release`, `rollback_component_to_pinned`, and `record_regression` (same thread holds lock cleanly without deadlocking).
+  - Existing `mcp_protocol.rs` dry-run tests and `cli_integration.rs` component/MCP session tests.
+
+Drops: none
+
+Tests:
+  - `mcp_component_mutations_serialize_under_write_lock` in `crates/backend_core/tests/mcp_protocol.rs`: acquire `.tracker/.lock` via `storage.with_write_lock` on a holder thread (signaling via channel/barrier and holding briefly), invoke `upsert_component_manifest` and `record_rolling_update` from worker threads while the lock is held, and assert they wait for lock release rather than racing and that all updates (component tags/deps and rolling update entries) are preserved on disk.
+  - `cli_component_pin_rejects_invalid_dep_without_mutating_manifest` in `crates/nebulous_cli/tests/cli_integration.rs`: run `neb component pin <id> --dep good=1.0 --dep badpair` against an initialized component and assert the command exits non-zero and `nebulous.component.toml` on disk is byte-for-byte unchanged (neither `good=1.0` nor a pinned release was written).
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn mcp_component_mutations_serialize_under_write_lock' crates/backend_core/tests/mcp_protocol.rs && grep -q 'fn cli_component_pin_rejects_invalid_dep_without_mutating_manifest' crates/nebulous_cli/tests/cli_integration.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 49E: Workspace-relative MCP response paths, `git_fetch` `dry_run` default, and session-isolated `switch_project` (`BUG-0021`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 49E: Return workspace-relative paths from `create_item`/`upsert_component_manifest`, align `git_fetch` `dry_run` default to `true`, and isolate `switch_project` to session by default (`BUG-0021` / `AUD-18`)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/mcp/mod.rs
+  - crates/backend_core/tests/mcp_protocol.rs
+  - crates/backend_core/tests/workflow_integration.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/mcp/mod.rs:670-685,822-833,1294-1346,1460-1500,1587-1679,2160-2189 (switch_project, git_fetch, create_item, upsert_component_manifest)
+  - crates/backend_core/src/storage/mod.rs:1590-1635 (normalize_relative_path)
+  - crates/backend_core/tests/workflow_integration.rs:3021-3051 (mcp_git_fetch_dry_run_reports_status_without_a_remote)
+  - crates/backend_core/tests/mcp_protocol.rs:308-348 (switch_project_dry_run_leaves_registry)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change `projects.toml` file format or `list_projects` read-only behavior.
+
+[PRE_GATE]
+grep -q 'fn mcp_component_mutations_serialize_under_write_lock' crates/backend_core/tests/mcp_protocol.rs
+
+[MUTATION_SPEC]
+Goal: MCP write tools stop leaking absolute host paths, `git_fetch` defaults `dry_run` to `true` (matching `CHANGELOG.md:18` and all other network/write MCP tools), and `switch_project` isolates project switching to the current MCP session unless `persist: true` is explicitly passed.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/mcp/mod.rs` — workspace-relative paths:
+     - `tool_create_item`: strip `storage.project_root()` from `item_toml_path` and `item_desc_path` and normalize with `normalize_relative_path` so `item_toml` and `desc_md` in the JSON result are workspace-relative POSIX paths (e.g. `.tracker/phases/.../item.toml`), never absolute host paths.
+     - `tool_upsert_component_manifest`: strip `storage.project_root()` from `written_path` and normalize with `normalize_relative_path` so `manifest_path` in the JSON result is a workspace-relative POSIX path (e.g. `crates/demo/nebulous.component.toml` or `nebulous.component.toml`), never an absolute host path.
+  2. `crates/backend_core/src/mcp/mod.rs` — `git_fetch` `dry_run` default:
+     - Change `tool_git_fetch` `Args::dry_run` to `#[serde(default = "default_true")]` so omitting `dry_run` runs in dry-run mode (no network I/O).
+     - Update `git_fetch`'s `McpToolDefinition` description and `input_schema.properties.dry_run.default` to `true`, matching `git_pull`/`git_push`/`git_sync` and `CHANGELOG.md:18`.
+  3. `crates/backend_core/src/mcp/mod.rs` — session-isolated `switch_project`:
+     - Add optional `#[serde(default)] persist: bool` (default `false`) to `tool_switch_project`'s `Args` struct and to `switch_project`'s `input_schema` and description.
+     - When `parsed.dry_run` is true (default): return `{"dry_run": true, "would_switch_to": project, "persist": parsed.persist}` without modifying session storage or `projects.toml`.
+     - When `parsed.dry_run` is false and `parsed.persist` is false (default): resolve the target project from `self.load_registry()?`, bind `self.storage` to that project's workspace for this `McpServer` session, do NOT write to `projects.toml`, and return `{"active_project_id": active.id, "project": active, "persisted": false}`.
+     - When `parsed.dry_run` is false and `parsed.persist` is true: call `self.switch_in_registry(q)?`, bind `self.storage`, and return `{"active_project_id": active.id, "project": active, "persisted": true}`.
+  4. `crates/backend_core/tests/workflow_integration.rs`:
+     - Update `mcp_git_fetch_dry_run_reports_status_without_a_remote`: assert `server.call_tool("git_fetch", json!({}))` returns `Ok` with `dry_run: true`, and `server.call_tool("git_fetch", json!({"dry_run": false}))` returns `Err` when no remote is configured.
+
+Must still work:
+  - `switch_project_dry_run_leaves_registry` in `mcp_protocol.rs` and the MCP session test in `cli_integration.rs` (which calls `switch_project` with `dry_run: false` and switches back within the session).
+  - `credential_hygiene.rs` PAT-rejection test on `git_fetch` (`mcp_auth_request` still runs before the `dry_run` early return).
+
+Drops:
+  - `git_fetch` with omitted `dry_run` now defaults to `dry_run: true` instead of contacting the remote (callers must pass `dry_run: false` to fetch, aligning with `CHANGELOG.md:18`).
+  - `switch_project` with `dry_run: false` no longer mutates machine-wide `projects.toml` unless `persist: true` is passed.
+  - `create_item` (`item_toml`, `desc_md`) and `upsert_component_manifest` (`manifest_path`) return workspace-relative paths instead of absolute host paths.
+
+Tests:
+  - `mcp_create_item_and_upsert_component_return_relative_paths` in `crates/backend_core/tests/mcp_protocol.rs`: call `create_item` and `upsert_component_manifest` on a temp workspace; assert `item_toml`, `desc_md`, and `manifest_path` are relative paths (`Path::new(p).is_relative()`), do not start with `/`, do not contain the temp directory path, and resolve to the written files when joined with `storage.project_root()`.
+  - `mcp_switch_project_is_session_only_by_default_and_persists_when_requested` in `crates/backend_core/tests/mcp_protocol.rs`: register `ProjOne` (active) and `ProjTwo` in an isolated registry; call `switch_project` with `{"id_or_name": "ProjTwo", "dry_run": false}` -> assert `persisted == false`, subsequent `list_items` reflects `ProjTwo`, and `projects.toml` on disk still has `active_project_id = "projone"`; then call `switch_project` with `{"id_or_name": "ProjTwo", "dry_run": false, "persist": true}` -> assert `persisted == true` and `projects.toml` on disk now has `active_project_id = "projtwo"`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn mcp_create_item_and_upsert_component_return_relative_paths' crates/backend_core/tests/mcp_protocol.rs && grep -q 'fn mcp_switch_project_is_session_only_by_default_and_persists_when_requested' crates/backend_core/tests/mcp_protocol.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

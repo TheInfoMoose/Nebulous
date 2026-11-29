@@ -1,0 +1,20 @@
+schema_version = 2
+
+[item]
+id = "TASK-0152"
+type = "task"
+title = "Lock multi-write component RMW paths under with_write_lock in MCP (upsert_component_manifest, record_rolling_update, record_verification_run, rollback_to_pinned_release) and CLI (ComponentCommand::Pin) (BUG-0034, BUG-0021 / AUD-18)"
+status = "open"
+severity = "medium"
+scope_ref = "inbox"
+created_at = "2026-11-29T02:32:47Z"
+updated_at = "2026-11-29T02:32:47Z"
+source_ref = "STEP 49D"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []

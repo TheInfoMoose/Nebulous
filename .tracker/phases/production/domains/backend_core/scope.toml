@@ -1011,3 +1011,31 @@ title = "Share path normalization in registry.rs/storage/mod.rs, narrow is_temp_
 status = "closed"
 severity = "medium"
 created_at = "2026-11-28T15:23:29Z"
+
+[[items.tasks]]
+id = "TASK-0149"
+title = "Scope rollback_merge_checkout to merge-touched and reconciled derived paths so unrelated unstaged tracked-file edits are preserved (BUG-0044)"
+status = "open"
+severity = "medium"
+created_at = "2026-11-29T02:32:46Z"
+
+[[items.tasks]]
+id = "TASK-0150"
+title = "Handle EOF before header terminator and truncated message bodies in read_next_jsonrpc_message so serve_io emits -32600 instead of crashing (BUG-0021 / AUD-18)"
+status = "open"
+severity = "medium"
+created_at = "2026-11-29T02:32:46Z"
+
+[[items.tasks]]
+id = "TASK-0151"
+title = "Enforce deny_unknown_fields (preserving orrery), strict enum validation, resolve_phase_alias, and active-phase item_id_from_orrery_step disambiguation across all 24 MCP tools (BUG-0021 / AUD-18, BUG-0045)"
+status = "open"
+severity = "medium"
+created_at = "2026-11-29T02:32:47Z"
+
+[[items.tasks]]
+id = "TASK-0153"
+title = "Return workspace-relative paths from create_item/upsert_component_manifest, align git_fetch dry_run default to true, and isolate switch_project to session by default (BUG-0021 / AUD-18)"
+status = "open"
+severity = "medium"
+created_at = "2026-11-29T02:32:47Z"
