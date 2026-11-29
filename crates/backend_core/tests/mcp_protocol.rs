@@ -2,8 +2,8 @@ use std::fs;
 use std::io::Cursor;
 
 use backend_core::{
-    register_project_in, McpServer, TrackerError, TrackerStorage, DEFAULT_MCP_PROTOCOL_VERSION,
-    MAX_MCP_MESSAGE_BYTES, SUPPORTED_MCP_PROTOCOL_VERSIONS,
+    register_project_in, CreateItemInput, ItemType, McpServer, TrackerError, TrackerStorage,
+    DEFAULT_MCP_PROTOCOL_VERSION, MAX_MCP_MESSAGE_BYTES, SUPPORTED_MCP_PROTOCOL_VERSIONS,
 };
 use serde_json::Value;
 
@@ -478,4 +478,180 @@ fn rollback_defaults_to_dry_run() {
     assert_eq!(out["would_restore"], true);
     let after = fs::read(&manifest_path).expect("read component manifest after");
     assert_eq!(after, before);
+}
+
+#[test]
+fn all_mcp_tools_reject_unknown_fields_and_accept_orrery() {
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let proj_root = temp.path().join("proj");
+    let storage = TrackerStorage::init_standard(&proj_root, "ProjOne").expect("init storage");
+    git2::Repository::init(&proj_root).expect("init git repo");
+    let cfg_dir = temp.path().join("cfg");
+
+    let mut server = McpServer::from_storage(storage).with_registry_path(&cfg_dir);
+    let tools = McpServer::tools_list();
+    assert_eq!(tools.len(), 24, "expected all 24 MCP tools");
+
+    for tool in &tools {
+        let err = server
+            .call_tool(&tool.name, serde_json::json!({ "__unknown_param__": 1 }))
+            .expect_err(&format!("tool '{}' must reject unknown fields", tool.name));
+        assert!(
+            matches!(err, TrackerError::ValidationError(_)),
+            "tool '{}' expected ValidationError for unknown field, got: {err:?}",
+            tool.name
+        );
+    }
+
+    for tool_name in ["list_projects", "git_status"] {
+        server
+            .call_tool(tool_name, serde_json::json!({}))
+            .unwrap_or_else(|e| panic!("{tool_name} must accept empty object: {e}"));
+        server
+            .call_tool(tool_name, Value::Null)
+            .unwrap_or_else(|e| panic!("{tool_name} must accept null arguments: {e}"));
+        server
+            .call_tool(
+                tool_name,
+                serde_json::json!({ "orrery": { "event": "step_start" } }),
+            )
+            .unwrap_or_else(|e| panic!("{tool_name} must accept reserved orrery object: {e}"));
+    }
+}
+
+#[test]
+fn mcp_strict_enum_and_phase_alias_validation() {
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let proj_root = temp.path().join("proj");
+    let storage = TrackerStorage::init_standard(&proj_root, "ProjOne").expect("init storage");
+
+    let scripts_dir = proj_root.join("scripts");
+    fs::create_dir_all(&scripts_dir).expect("create scripts");
+    fs::write(scripts_dir.join("deploy.sh"), "#!/bin/sh\necho ok\n").expect("write deploy.sh");
+
+    let (_, pre_item) = storage
+        .create_item(
+            CreateItemInput::new(ItemType::Task, "Pre-prod task").with_phase("pre_production"),
+        )
+        .expect("create pre_production item");
+    let (_, prod_item) = storage
+        .create_item(CreateItemInput::new(ItemType::Task, "Prod task").with_phase("production"))
+        .expect("create production item");
+
+    let mut server = McpServer::from_storage(storage);
+
+    // 1. upsert_component_manifest rejects unrecognized component_type without writing a manifest.
+    let err = server
+        .call_tool(
+            "upsert_component_manifest",
+            serde_json::json!({
+                "id": "bad_comp",
+                "name": "Bad Component",
+                "relative_path": "scripts",
+                "component_type": "not_a_type"
+            }),
+        )
+        .expect_err("invalid component_type must fail");
+    assert!(
+        matches!(err, TrackerError::ValidationError(_)),
+        "expected ValidationError for invalid component_type, got: {err:?}"
+    );
+    let manifest_path = scripts_dir.join("nebulous.component.toml");
+    assert!(
+        !manifest_path.exists(),
+        "invalid component_type must not write manifest"
+    );
+
+    // Create a valid component for rolling update validation tests.
+    server
+        .call_tool(
+            "upsert_component_manifest",
+            serde_json::json!({
+                "id": "deploy_scripts",
+                "name": "Deploy Scripts",
+                "relative_path": "scripts",
+                "component_type": "build_scripts"
+            }),
+        )
+        .expect("valid component upsert should succeed");
+    let manifest_before = fs::read(&manifest_path).expect("read component manifest before");
+    let items_before = server
+        .call_tool("list_items", serde_json::json!({}))
+        .expect("list_items before")["total"]
+        .as_u64()
+        .expect("total u64");
+
+    // 2. record_rolling_update rejects invalid item_type and severity before mutating disk.
+    for (field, bad_val) in [("item_type", "not_a_kind"), ("severity", "not_a_sev")] {
+        let mut args = serde_json::json!({
+            "component_id": "deploy_scripts",
+            "dependency_name": "tool-a",
+            "new_version": "2.0.0"
+        });
+        args[field] = serde_json::json!(bad_val);
+        let err = server
+            .call_tool("record_rolling_update", args)
+            .expect_err(&format!("invalid {field} must fail"));
+        assert!(
+            matches!(err, TrackerError::ValidationError(_)),
+            "expected ValidationError for invalid {field}, got: {err:?}"
+        );
+        let manifest_after = fs::read(&manifest_path).expect("read component manifest after");
+        assert_eq!(
+            manifest_after, manifest_before,
+            "invalid {field} must not mutate component manifest"
+        );
+        let items_after = server
+            .call_tool("list_items", serde_json::json!({}))
+            .expect("list_items after")["total"]
+            .as_u64()
+            .expect("total u64");
+        assert_eq!(
+            items_after, items_before,
+            "invalid {field} must not create a tracking item"
+        );
+    }
+
+    // 3. list_items, list_crate_boundaries, and get_active_task resolve phase aliases.
+    let pre_list = server
+        .call_tool("list_items", serde_json::json!({ "phase": "pre" }))
+        .expect("list_items with 'pre' alias");
+    assert_eq!(pre_list["total"], 1);
+    assert_eq!(pre_list["items"][0]["id"], pre_item.manifest.item.id);
+
+    let prod_list = server
+        .call_tool("list_items", serde_json::json!({ "phase": "prod" }))
+        .expect("list_items with 'prod' alias");
+    assert_eq!(prod_list["total"], 1);
+    assert_eq!(prod_list["items"][0]["id"], prod_item.manifest.item.id);
+
+    let pre_bounds = server
+        .call_tool(
+            "list_crate_boundaries",
+            serde_json::json!({ "phase": "pre" }),
+        )
+        .expect("list_crate_boundaries with 'pre' alias");
+    assert_eq!(pre_bounds["phase_id"], "pre_production");
+
+    let prod_bounds = server
+        .call_tool(
+            "list_crate_boundaries",
+            serde_json::json!({ "phase": "prod" }),
+        )
+        .expect("list_crate_boundaries with 'prod' alias");
+    assert_eq!(prod_bounds["phase_id"], "production");
+
+    let pre_active = server
+        .call_tool("get_active_task", serde_json::json!({ "phase": "pre" }))
+        .expect("get_active_task with 'pre' alias");
+    assert_eq!(pre_active["active"], true);
+    assert_eq!(pre_active["id"], pre_item.manifest.item.id);
+    assert_eq!(pre_active["phase_id"], "pre_production");
+
+    let prod_active = server
+        .call_tool("get_active_task", serde_json::json!({ "phase": "prod" }))
+        .expect("get_active_task with 'prod' alias");
+    assert_eq!(prod_active["active"], true);
+    assert_eq!(prod_active["id"], prod_item.manifest.item.id);
+    assert_eq!(prod_active["phase_id"], "production");
 }

@@ -142,3 +142,55 @@ fn duplicate_source_ref_is_an_error() {
         "unexpected: {msg}"
     );
 }
+
+#[test]
+fn orrery_step_resolution_disambiguates_duplicate_source_ref_by_active_phase() {
+    let dir = TempDir::new().expect("should create temp dir");
+    let storage =
+        TrackerStorage::init_standard(dir.path(), "OrbitTest").expect("should init tracker");
+    storage
+        .set_active_phase("production")
+        .expect("should set active phase to production");
+    assert_eq!(
+        storage
+            .read_project()
+            .expect("read project")
+            .project
+            .active_phase,
+        "production"
+    );
+
+    let (_, pre_detail) = storage
+        .create_item(
+            CreateItemInput::new(ItemType::Task, "Pre-prod init")
+                .with_phase("pre_production")
+                .with_source_ref("STEP 1"),
+        )
+        .expect("should create pre_production task");
+    let (_, prod_detail) = storage
+        .create_item(
+            CreateItemInput::new(ItemType::Task, "Prod init")
+                .with_phase("production")
+                .with_source_ref("STEP 1"),
+        )
+        .expect("should create production task");
+
+    let pre_id = pre_detail.manifest.item.id.clone();
+    let prod_id = prod_detail.manifest.item.id.clone();
+
+    let mut server = McpServer::new(Some(storage));
+    let res = server
+        .call_tool(
+            "update_item_status",
+            json!({ "status": "in_progress", "orrery": orrery("1: Init") }),
+        )
+        .expect("active phase should disambiguate duplicate source_ref");
+    assert_eq!(res["item_id"].as_str(), Some(prod_id.as_str()));
+    assert_eq!(res["phase_id"].as_str(), Some("production"));
+    assert_eq!(res["status"].as_str(), Some("in_progress"));
+
+    let pre_ctx = server
+        .call_tool("get_item_context", json!({ "item_id": pre_id }))
+        .expect("get_item_context for pre_production task");
+    assert_eq!(pre_ctx["item"]["status"].as_str(), Some("open"));
+}

@@ -11,10 +11,10 @@ use crate::git_sync::{DocumentedCommitInput, GitAuthRequest};
 use crate::ingestion::IngestionOptions;
 use crate::models::time::{now_timestamp_string, today_date_string};
 use crate::models::{
-    load_global_registry, load_global_registry_from, set_active_project, set_active_project_in,
-    ComponentDependency, ComponentManifest, ComponentType, GlobalProjectRegistry, ItemStatus,
-    ItemType, PinnedReleaseConfig, RegisteredProject, RollingUpdateEntry, Severity,
-    VerificationRecord,
+    load_global_registry, load_global_registry_from, resolve_phase_alias, set_active_project,
+    set_active_project_in, ComponentDependency, ComponentManifest, ComponentType,
+    GlobalProjectRegistry, ItemStatus, ItemType, PinnedReleaseConfig, RegisteredProject,
+    RollingUpdateEntry, Severity, VerificationRecord,
 };
 use crate::planning::{import_plan, parse_roadmap};
 use crate::storage::{contained_path, normalize_relative_path_str, ItemLocation, TrackerStorage};
@@ -888,6 +888,10 @@ impl McpServer {
 
     /// Invokes a named MCP tool with the given JSON arguments and returns the structured JSON result.
     pub fn call_tool(&mut self, name: &str, arguments: Value) -> Result<Value> {
+        let arguments = match arguments {
+            Value::Null => json!({}),
+            other => other,
+        };
         match Self::tool_handler(name) {
             Some(handler) => handler(self, arguments),
             None => Err(TrackerError::ValidationError(format!(
@@ -967,6 +971,7 @@ impl McpServer {
 
     fn tool_get_active_task(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Default, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(default, alias = "id")]
             item_id: Option<String>,
@@ -974,6 +979,9 @@ impl McpServer {
             phase_id: Option<String>,
             #[serde(default, alias = "scope")]
             scope_id: Option<String>,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args).map_err(|e| {
@@ -1048,6 +1056,7 @@ impl McpServer {
 
     fn tool_list_items(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Default, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(default, alias = "phase")]
             phase_id: Option<String>,
@@ -1061,6 +1070,9 @@ impl McpServer {
             stagnant: bool,
             #[serde(default, alias = "recurring_only")]
             recurring: bool,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args)
@@ -1099,13 +1111,13 @@ impl McpServer {
             HashMap::new()
         };
 
-        let phase_filter = non_empty(parsed.phase_id.as_deref());
+        let phase_filter = non_empty(parsed.phase_id.as_deref()).map(resolve_phase_alias);
         let scope_filter = non_empty(parsed.scope_id.as_deref());
 
         let mut items = Vec::new();
         for loc in index.all_items() {
             if let Some(p) = phase_filter {
-                if loc.phase_id != p {
+                if resolve_phase_alias(&loc.phase_id) != p {
                     continue;
                 }
             }
@@ -1155,11 +1167,15 @@ impl McpServer {
 
     fn tool_get_item_context(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(alias = "id")]
             item_id: String,
             #[serde(default)]
             refs_only: bool,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args).map_err(|e| {
@@ -1201,9 +1217,13 @@ impl McpServer {
 
     fn tool_list_crate_boundaries(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Default, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(default, alias = "phase")]
             phase_id: Option<String>,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args).map_err(|e| {
@@ -1212,9 +1232,10 @@ impl McpServer {
         let storage = self.resolve_active_storage()?;
         let index = storage.load_index()?;
 
-        let resolved_phase = non_empty(parsed.phase_id.as_deref())
-            .unwrap_or(&index.project.project.active_phase)
-            .to_string();
+        let resolved_phase = resolve_phase_alias(
+            non_empty(parsed.phase_id.as_deref()).unwrap_or(&index.project.project.active_phase),
+        )
+        .to_string();
 
         let phase_idx = index
             .phase(&resolved_phase)
@@ -1293,6 +1314,7 @@ impl McpServer {
 
     fn tool_create_item(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(default = "default_item_type_str", alias = "type", alias = "kind")]
             item_type: String,
@@ -1305,6 +1327,9 @@ impl McpServer {
             severity: String,
             #[serde(default, alias = "desc")]
             description: Option<String>,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args)
@@ -1346,10 +1371,14 @@ impl McpServer {
 
     fn tool_update_item_status(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(default, alias = "id")]
             item_id: Option<String>,
             status: String,
+            /// Orrery's reserved per-call context object; read via `item_id_from_orrery_step`.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args.clone()).map_err(|e| {
@@ -1380,6 +1409,7 @@ impl McpServer {
 
     fn tool_close_item_with_fix(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(default, alias = "id")]
             item_id: Option<String>,
@@ -1389,6 +1419,9 @@ impl McpServer {
             commit: Option<String>,
             #[serde(default)]
             merged: bool,
+            /// Orrery's reserved per-call context object; read via `item_id_from_orrery_step`.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args.clone()).map_err(|e| {
@@ -1422,11 +1455,15 @@ impl McpServer {
 
     fn tool_record_regression(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(alias = "id")]
             item_id: String,
             #[serde(default, alias = "note", alias = "summary")]
             reason: Option<String>,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args).map_err(|e| {
@@ -1448,7 +1485,18 @@ impl McpServer {
     }
 
     /// Read-only: reports `projects.toml` as stored and never registers or activates anything.
-    fn tool_list_projects(&mut self, _args: Value) -> Result<Value> {
+    fn tool_list_projects(&mut self, args: Value) -> Result<Value> {
+        #[derive(Debug, Default, Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Args {
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
+        }
+
+        let _parsed: Args = serde_json::from_value(args).map_err(|e| {
+            TrackerError::ValidationError(format!("Invalid list_projects args: {e}"))
+        })?;
         let registry = self.load_registry()?;
         Ok(json!({
             "active_project_id": registry.active_project_id,
@@ -1459,11 +1507,15 @@ impl McpServer {
 
     fn tool_switch_project(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(alias = "id", alias = "name", alias = "project")]
             id_or_name: String,
             #[serde(default = "default_true")]
             dry_run: bool,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args).map_err(|e| {
@@ -1500,6 +1552,7 @@ impl McpServer {
 
     fn tool_ingest_project_directory(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(default, alias = "path")]
             subpath: Option<String>,
@@ -1511,6 +1564,9 @@ impl McpServer {
             promote_phase_id: Option<String>,
             #[serde(default = "default_true")]
             dry_run: bool,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args).map_err(|e| {
@@ -1586,6 +1642,7 @@ impl McpServer {
 
     fn tool_upsert_component_manifest(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(alias = "component_id")]
             id: String,
@@ -1607,11 +1664,22 @@ impl McpServer {
             files: Option<Vec<String>>,
             #[serde(default)]
             dependencies: Option<Vec<ComponentDependency>>,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args).map_err(|e| {
             TrackerError::ValidationError(format!("Invalid upsert_component_manifest args: {e}"))
         })?;
+        let validated_component_type = match non_empty(parsed.component_type.as_deref()) {
+            Some(ctype) => Some(
+                ComponentType::from_str(ctype)
+                    .map_err(|e| TrackerError::ValidationError(e.to_string()))?
+                    .to_string(),
+            ),
+            None => None,
+        };
         let storage = self.resolve_active_storage()?;
         let comp_id = parsed.id.trim();
 
@@ -1629,8 +1697,7 @@ impl McpServer {
                 .relative_path
                 .clone()
                 .unwrap_or_else(|| ".".to_string()),
-            component_type: parsed
-                .component_type
+            component_type: validated_component_type
                 .clone()
                 .unwrap_or_else(|| ComponentType::Custom.to_string()),
             ..ComponentManifest::default()
@@ -1643,11 +1710,8 @@ impl McpServer {
         if let Some(rel) = non_empty(parsed.relative_path.as_deref()) {
             manifest.relative_path = normalize_relative_path_str(rel);
         }
-        if let Some(ctype) = non_empty(parsed.component_type.as_deref()) {
-            let validated = ComponentType::from_str(ctype)
-                .map(|c| c.to_string())
-                .unwrap_or_else(|_| ctype.to_string());
-            manifest.component_type = validated;
+        if let Some(ctype) = validated_component_type {
+            manifest.component_type = ctype;
         }
         if let Some(desc) = parsed.description {
             manifest.description = non_empty(Some(&desc)).map(str::to_string);
@@ -1679,6 +1743,7 @@ impl McpServer {
 
     fn tool_promote_component_to_scope(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(alias = "id", alias = "component")]
             component_id: String,
@@ -1688,6 +1753,9 @@ impl McpServer {
             scope_id: Option<String>,
             #[serde(default, alias = "files")]
             selected_files: Option<Vec<String>>,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args).map_err(|e| {
@@ -1695,9 +1763,10 @@ impl McpServer {
         })?;
         let storage = self.resolve_active_storage()?;
         let project = storage.read_project()?;
-        let resolved_phase = non_empty(parsed.phase_id.as_deref())
-            .unwrap_or(&project.project.active_phase)
-            .to_string();
+        let resolved_phase = resolve_phase_alias(
+            non_empty(parsed.phase_id.as_deref()).unwrap_or(&project.project.active_phase),
+        )
+        .to_string();
 
         let scope = storage.promote_component_to_scope(
             Some(&resolved_phase),
@@ -1718,6 +1787,7 @@ impl McpServer {
 
     fn tool_record_rolling_update(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(alias = "component", alias = "id")]
             component_id: String,
@@ -1747,11 +1817,18 @@ impl McpServer {
             phase_id: Option<String>,
             #[serde(default, alias = "scope")]
             scope_id: Option<String>,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args).map_err(|e| {
             TrackerError::ValidationError(format!("Invalid record_rolling_update args: {e}"))
         })?;
+        let item_type = ItemType::from_str(&parsed.item_type)
+            .map_err(|e| TrackerError::ValidationError(e.to_string()))?;
+        let severity = Severity::from_str(&parsed.severity)
+            .map_err(|e| TrackerError::ValidationError(e.to_string()))?;
         let storage = self.resolve_active_storage()?;
         let mut manifest = storage.read_component_manifest(parsed.component_id.trim())?;
         let comp_id = manifest.id.clone();
@@ -1812,9 +1889,11 @@ impl McpServer {
             }
         } else if parsed.create_tracking_item {
             let index = storage.load_index()?;
-            let target_phase = non_empty(parsed.phase_id.as_deref())
-                .unwrap_or(&index.project.project.active_phase)
-                .to_string();
+            let target_phase = resolve_phase_alias(
+                non_empty(parsed.phase_id.as_deref())
+                    .unwrap_or(&index.project.project.active_phase),
+            )
+            .to_string();
             let target_scope = non_empty(parsed.scope_id.as_deref())
                 .map(str::to_string)
                 .or_else(|| {
@@ -1830,8 +1909,6 @@ impl McpServer {
                     })
                 });
 
-            let kind = ItemType::from_str(&parsed.item_type).unwrap_or(ItemType::Feature);
-            let sev = Severity::from_str(&parsed.severity).unwrap_or(Severity::Medium);
             let from_str = prev_ver.as_deref().unwrap_or("unpinned");
             let title = format!("Rolling update: {dep_name} {from_str} -> {new_ver} ({comp_id})");
             let desc = format!(
@@ -1847,9 +1924,9 @@ impl McpServer {
             let (loc, _) = storage.create_item(CreateItemInput {
                 phase_id: Some(target_phase),
                 scope_id: target_scope,
-                severity: sev,
+                severity,
                 description: Some(desc),
-                ..CreateItemInput::new(kind, title)
+                ..CreateItemInput::new(item_type, title)
             })?;
             linked_item_id = Some(loc.stub.id);
         }
@@ -1883,6 +1960,7 @@ impl McpServer {
 
     fn tool_record_verification_run(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(alias = "component", alias = "id")]
             component_id: String,
@@ -1897,6 +1975,9 @@ impl McpServer {
             logs_excerpt: Option<String>,
             #[serde(default, alias = "tracked_item_id")]
             item_id: Option<String>,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args).map_err(|e| {
@@ -1971,6 +2052,7 @@ impl McpServer {
 
     fn tool_pin_stable_release(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(alias = "component", alias = "id")]
             component_id: String,
@@ -1982,6 +2064,9 @@ impl McpServer {
             build_flags: Vec<String>,
             #[serde(default, alias = "dependency_versions")]
             dependency_pins: Option<BTreeMap<String, String>>,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args).map_err(|e| {
@@ -2060,6 +2145,7 @@ impl McpServer {
 
     fn tool_rollback_to_pinned_release(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(alias = "component", alias = "id")]
             component_id: String,
@@ -2071,6 +2157,9 @@ impl McpServer {
             reason: Option<String>,
             #[serde(default = "default_true")]
             dry_run: bool,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args).map_err(|e| {
@@ -2151,7 +2240,17 @@ impl McpServer {
         }))
     }
 
-    fn tool_git_status(&mut self, _args: Value) -> Result<Value> {
+    fn tool_git_status(&mut self, args: Value) -> Result<Value> {
+        #[derive(Debug, Default, Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Args {
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
+        }
+
+        let _parsed: Args = serde_json::from_value(args)
+            .map_err(|e| TrackerError::ValidationError(format!("Invalid git_status args: {e}")))?;
         let storage = self.resolve_active_storage()?;
         let status = storage.git_status()?;
         serde_json::to_value(status).map_err(|e| TrackerError::ValidationError(e.to_string()))
@@ -2159,6 +2258,7 @@ impl McpServer {
 
     fn tool_git_fetch(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Default, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(default)]
             auth_override: Option<String>,
@@ -2166,6 +2266,9 @@ impl McpServer {
             pat: Option<Value>,
             #[serde(default)]
             dry_run: bool,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args)
@@ -2189,6 +2292,7 @@ impl McpServer {
 
     fn tool_git_pull(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Default, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(default)]
             auth_override: Option<String>,
@@ -2196,6 +2300,9 @@ impl McpServer {
             pat: Option<Value>,
             #[serde(default = "default_true")]
             dry_run: bool,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args)
@@ -2228,6 +2335,7 @@ impl McpServer {
 
     fn tool_git_push(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Default, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(default)]
             auth_override: Option<String>,
@@ -2235,6 +2343,9 @@ impl McpServer {
             pat: Option<Value>,
             #[serde(default = "default_true")]
             dry_run: bool,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args)
@@ -2264,6 +2375,7 @@ impl McpServer {
 
     fn tool_git_commit_documented(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Default, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(default, alias = "id")]
             item_id: Option<String>,
@@ -2281,6 +2393,9 @@ impl McpServer {
             allow_empty_ok: bool,
             #[serde(default = "default_true")]
             dry_run: bool,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
         fn default_tracker_only() -> bool {
             true
@@ -2325,6 +2440,7 @@ impl McpServer {
 
     fn tool_git_sync(&mut self, args: Value) -> Result<Value> {
         #[derive(Debug, Default, Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Args {
             #[serde(default, alias = "summary")]
             message: Option<String>,
@@ -2336,6 +2452,9 @@ impl McpServer {
             commit_only: bool,
             #[serde(default = "default_true")]
             dry_run: bool,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
         }
 
         let parsed: Args = serde_json::from_value(args)
@@ -2394,7 +2513,8 @@ fn select_best_active_item(
     scope_filter: Option<&str>,
 ) -> Result<Option<String>> {
     let index = storage.load_index()?;
-    let active_phase = index.project.project.active_phase.as_str();
+    let active_phase = resolve_phase_alias(&index.project.project.active_phase);
+    let resolved_phase_filter = phase_filter.map(resolve_phase_alias);
 
     let all = index.all_items();
     let filter_candidates = |restrict_to_active_phase: bool| -> Vec<ItemLocation> {
@@ -2403,11 +2523,13 @@ fn select_best_active_item(
                 if loc.stub.status.is_completed() {
                     return false;
                 }
-                if let Some(p) = phase_filter {
-                    if loc.phase_id != p {
+                if let Some(p) = resolved_phase_filter {
+                    if resolve_phase_alias(&loc.phase_id) != p {
                         return false;
                     }
-                } else if restrict_to_active_phase && loc.phase_id != active_phase {
+                } else if restrict_to_active_phase
+                    && resolve_phase_alias(&loc.phase_id) != active_phase
+                {
                     return false;
                 }
                 if let Some(s) = scope_filter {
@@ -2683,7 +2805,7 @@ fn item_id_from_orrery_step(storage: &TrackerStorage, args: &Value) -> Result<St
         })?;
     let source_ref = format!("STEP {step_id}");
     let index = storage.load_index()?;
-    let mut hits = Vec::new();
+    let mut hits: Vec<(String, String)> = Vec::new();
     for loc in index.all_items() {
         let manifest = match storage.read_item_manifest(&loc.phase_id, &loc.scope_id, &loc.stub.id)
         {
@@ -2694,18 +2816,30 @@ fn item_id_from_orrery_step(storage: &TrackerStorage, args: &Value) -> Result<St
             Err(err) => return Err(err),
         };
         if manifest.item.source_ref.as_deref().map(str::trim) == Some(source_ref.as_str()) {
-            hits.push(manifest.item.id);
+            hits.push((loc.phase_id, manifest.item.id));
         }
     }
     match hits.len() {
-        1 => Ok(hits.remove(0)),
         0 => Err(TrackerError::ValidationError(format!(
             "no item has source_ref '{source_ref}'"
         ))),
-        n => Err(TrackerError::ValidationError(format!(
-            "{n} items have source_ref '{source_ref}': {}",
-            hits.join(", ")
-        ))),
+        1 => Ok(hits.remove(0).1),
+        n => {
+            let active_phase = resolve_phase_alias(&index.project.project.active_phase);
+            let mut active_hits: Vec<String> = hits
+                .iter()
+                .filter(|(phase_id, _)| resolve_phase_alias(phase_id) == active_phase)
+                .map(|(_, id)| id.clone())
+                .collect();
+            if active_hits.len() == 1 {
+                return Ok(active_hits.remove(0));
+            }
+            let ids: Vec<&str> = hits.iter().map(|(_, id)| id.as_str()).collect();
+            Err(TrackerError::ValidationError(format!(
+                "{n} items have source_ref '{source_ref}': {}",
+                ids.join(", ")
+            )))
+        }
     }
 }
 
