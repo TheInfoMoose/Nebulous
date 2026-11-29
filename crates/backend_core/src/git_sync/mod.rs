@@ -1497,7 +1497,13 @@ pub fn pull_repo_with_auth(
         let (final_tree_id, reconciled_paths) = match commit_result {
             Ok(res) => res,
             Err(err) => {
-                if let Err(rollback_err) = rollback_merge_checkout(&repo, &local_tree, &tree) {
+                if let Err(rollback_err) = rollback_merge_checkout(
+                    &repo,
+                    &local_tree,
+                    &tree,
+                    &prefix,
+                    resolved_derived_index_conflict,
+                ) {
                     return Err(TrackerError::GitError(format!(
                         "{err}; rollback of merge checkout also failed: {rollback_err}"
                     )));
@@ -1515,23 +1521,54 @@ pub fn pull_repo_with_auth(
     Ok(false)
 }
 
-/// Restores the working tree to `local_tree` after a post-checkout failure during a 3-way merge
-/// pull, preserving pre-existing untracked files while removing files and newly emptied parent
-/// directories introduced by `merged_tree`.
+/// Restores merge-touched paths (and any reconciled derived `.tracker/` index paths) to
+/// `local_tree` after a post-checkout failure during a 3-way merge pull, preserving unrelated
+/// unstaged local edits and pre-existing untracked files while removing files and newly emptied
+/// parent directories introduced by `merged_tree`.
 fn rollback_merge_checkout(
     repo: &Repository,
     local_tree: &Tree<'_>,
     merged_tree: &Tree<'_>,
+    prefix: &str,
+    resolved_derived_index_conflict: bool,
 ) -> Result<()> {
     let workdir = repo_workdir(repo)?;
-    let added_paths: Vec<String> = changed_files_between(repo, Some(local_tree), merged_tree)?
-        .into_iter()
-        .filter(|p| local_tree.get_path(Path::new(p)).is_err())
-        .collect();
+    let merge_changed = changed_files_between(repo, Some(local_tree), merged_tree)?;
+    let mut added_paths = Vec::new();
+    let mut restore_paths = Vec::new();
+    for path in merge_changed {
+        if local_tree.get_path(Path::new(&path)).is_ok() {
+            restore_paths.push(path);
+        } else {
+            added_paths.push(path);
+        }
+    }
 
-    let mut checkout = CheckoutBuilder::default();
-    checkout.force().remove_untracked(false);
-    repo.checkout_tree(local_tree.as_object(), Some(&mut checkout))?;
+    if resolved_derived_index_conflict {
+        let tracker_spec = join_repo_path(prefix, ".tracker");
+        for path in changed_paths_under(repo, &tracker_spec)? {
+            if strip_repo_prefix(prefix, &path).is_some_and(is_derived_tracker_index_path)
+                && local_tree.get_path(Path::new(&path)).is_ok()
+            {
+                restore_paths.push(path);
+            }
+        }
+    }
+
+    restore_paths.sort();
+    restore_paths.dedup();
+
+    if !restore_paths.is_empty() {
+        let mut checkout = CheckoutBuilder::default();
+        checkout
+            .force()
+            .remove_untracked(false)
+            .disable_pathspec_match(true);
+        for rel_path in &restore_paths {
+            checkout.path(rel_path);
+        }
+        repo.checkout_tree(local_tree.as_object(), Some(&mut checkout))?;
+    }
 
     for rel_path in &added_paths {
         let abs = workdir.join(rel_path);

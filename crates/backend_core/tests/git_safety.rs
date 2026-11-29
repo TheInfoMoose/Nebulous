@@ -775,6 +775,119 @@ fn pull_rolls_back_workdir_when_merge_reconcile_fails() {
 }
 
 #[test]
+fn pull_rollback_preserves_unrelated_unstaged_tracked_edits() {
+    let pair = setup_remote_pair();
+    let repo1 = Repository::open(pair.storage1.project_root()).unwrap();
+
+    // Commit a tracked README.md in workspace 1, push, and pull into workspace 2 so both
+    // workspaces share it as a committed tracked file.
+    let ws1_readme = pair.storage1.project_root().join("README.md");
+    fs::write(&ws1_readme, "# Project\ninitial content\n").unwrap();
+    user_commit(&repo1, &["README.md"], "docs: add README");
+    pair.storage1
+        .git_push(&GitAuthRequest::default())
+        .expect("push README");
+    let synced = backend_core::git_sync::pull_repo_with_auth(
+        pair.ws2_dir.path(),
+        "origin",
+        &pair.branch,
+        backend_core::git_sync::GitAuthMaterial::default(),
+    )
+    .expect("pull README into workspace 2");
+    assert!(
+        synced,
+        "workspace 2 should fast-forward to include README.md"
+    );
+
+    // Workspace 1 adds FEAT-0001 and an unrelated remote file (not touching README.md) and pushes.
+    pair.storage1
+        .create_feature(
+            "Remote feature for scoped rollback",
+            Some("01_core_engine"),
+            Some("backend_core"),
+            Severity::Low,
+            None,
+        )
+        .unwrap();
+    let remote_file_rel = "remote_docs/guide.md";
+    let ws1_remote_file = pair.storage1.project_root().join(remote_file_rel);
+    fs::create_dir_all(ws1_remote_file.parent().unwrap()).unwrap();
+    fs::write(&ws1_remote_file, "# Remote guide\n").unwrap();
+    user_commit(&repo1, &[remote_file_rel], "docs: add remote guide");
+    pair.storage1
+        .git_commit_tracker(Some("feat: remote feature for scoped rollback"))
+        .unwrap()
+        .expect("remote feature commit");
+    pair.storage1
+        .git_push(&GitAuthRequest::default())
+        .expect("push remote changes");
+
+    // Workspace 2 creates a local divergent bug and commits a corrupt .tracker/project.toml so
+    // the 3-way merge fails during post-checkout reconcile_indexes.
+    let project_toml_path = pair.ws2_dir.path().join(".tracker/project.toml");
+    pair.storage2
+        .create_bug(
+            "Local bug for scoped rollback",
+            Some("01_core_engine"),
+            Some("backend_core"),
+            Severity::Low,
+            None,
+        )
+        .unwrap();
+    fs::write(&project_toml_path, "this is = [corrupt toml").unwrap();
+    pair.storage2
+        .git_commit_tracker(Some("chore: local bug with corrupt project.toml"))
+        .unwrap()
+        .expect("local divergent commit");
+
+    // Make an unrelated unstaged local edit to the tracked README.md in workspace 2.
+    let ws2_readme = pair.ws2_dir.path().join("README.md");
+    let local_edit = "# Project\ninitial content\nuncommitted local edit\n";
+    fs::write(&ws2_readme, local_edit).unwrap();
+
+    let head_before = pair.repo2.head().unwrap().target().unwrap();
+    let err = backend_core::git_sync::pull_repo_with_auth(
+        pair.ws2_dir.path(),
+        "origin",
+        &pair.branch,
+        backend_core::git_sync::GitAuthMaterial::default(),
+    )
+    .expect_err("pull_repo_with_auth must fail when reconcile_indexes fails");
+    assert!(
+        !err.to_string().is_empty(),
+        "expected non-empty error from failed reconcile"
+    );
+
+    assert_eq!(
+        pair.repo2.head().unwrap().target().unwrap(),
+        head_before,
+        "HEAD must remain unchanged after failed pull"
+    );
+    let remote_feat_dir = pair
+        .ws2_dir
+        .path()
+        .join(".tracker/phases/01_core_engine/domains/backend_core/items/FEAT-0001");
+    let ws2_remote_file = pair.ws2_dir.path().join(remote_file_rel);
+    assert!(
+        !remote_feat_dir.exists(),
+        "FEAT-0001 directory must be removed from disk on rollback"
+    );
+    assert!(
+        !ws2_remote_file.exists(),
+        "remote workspace file must be removed from disk on rollback"
+    );
+    assert!(
+        !ws2_remote_file.parent().unwrap().exists(),
+        "newly emptied parent directory created by remote file must be pruned on rollback"
+    );
+    assert_eq!(
+        fs::read_to_string(&ws2_readme).unwrap(),
+        local_edit,
+        "unrelated unstaged local edit to tracked README.md must be preserved on rollback"
+    );
+}
+
+#[test]
 fn fetch_repo_with_auth_does_not_double_retry_auth_failure() {
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
