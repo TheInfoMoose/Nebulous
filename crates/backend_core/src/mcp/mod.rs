@@ -1683,57 +1683,60 @@ impl McpServer {
         let storage = self.resolve_active_storage()?;
         let comp_id = parsed.id.trim();
 
-        let existing = storage.read_component_manifest(comp_id).ok().or_else(|| {
-            parsed
-                .relative_path
-                .as_deref()
-                .and_then(|p| storage.read_component_manifest(p).ok())
-        });
+        let (written_path, reloaded) = storage.with_write_lock(|storage| {
+            let existing = storage.read_component_manifest(comp_id).ok().or_else(|| {
+                parsed
+                    .relative_path
+                    .as_deref()
+                    .and_then(|p| storage.read_component_manifest(p).ok())
+            });
 
-        let mut manifest = existing.unwrap_or_else(|| ComponentManifest {
-            id: comp_id.to_string(),
-            name: parsed.name.clone().unwrap_or_else(|| comp_id.to_string()),
-            relative_path: parsed
-                .relative_path
-                .clone()
-                .unwrap_or_else(|| ".".to_string()),
-            component_type: validated_component_type
-                .clone()
-                .unwrap_or_else(|| ComponentType::Custom.to_string()),
-            ..ComponentManifest::default()
-        });
+            let mut manifest = existing.unwrap_or_else(|| ComponentManifest {
+                id: comp_id.to_string(),
+                name: parsed.name.clone().unwrap_or_else(|| comp_id.to_string()),
+                relative_path: parsed
+                    .relative_path
+                    .clone()
+                    .unwrap_or_else(|| ".".to_string()),
+                component_type: validated_component_type
+                    .clone()
+                    .unwrap_or_else(|| ComponentType::Custom.to_string()),
+                ..ComponentManifest::default()
+            });
 
-        manifest.id = comp_id.to_string();
-        if let Some(name) = non_empty(parsed.name.as_deref()) {
-            manifest.name = name.to_string();
-        }
-        if let Some(rel) = non_empty(parsed.relative_path.as_deref()) {
-            manifest.relative_path = normalize_relative_path_str(rel);
-        }
-        if let Some(ctype) = validated_component_type {
-            manifest.component_type = ctype;
-        }
-        if let Some(desc) = parsed.description {
-            manifest.description = non_empty(Some(&desc)).map(str::to_string);
-        }
-        if let Some(stack) = parsed.tech_stack {
-            manifest.tech_stack = stack;
-        }
-        if let Some(tags) = parsed.tags {
-            manifest.tags = tags;
-        }
-        if let Some(flags) = parsed.flags {
-            manifest.flags = flags;
-        }
-        if let Some(files) = parsed.files {
-            manifest.files = files;
-        }
-        if let Some(deps) = parsed.dependencies {
-            manifest.dependencies = deps;
-        }
+            manifest.id = comp_id.to_string();
+            if let Some(name) = non_empty(parsed.name.as_deref()) {
+                manifest.name = name.to_string();
+            }
+            if let Some(rel) = non_empty(parsed.relative_path.as_deref()) {
+                manifest.relative_path = normalize_relative_path_str(rel);
+            }
+            if let Some(ctype) = validated_component_type {
+                manifest.component_type = ctype;
+            }
+            if let Some(desc) = parsed.description {
+                manifest.description = non_empty(Some(&desc)).map(str::to_string);
+            }
+            if let Some(stack) = parsed.tech_stack {
+                manifest.tech_stack = stack;
+            }
+            if let Some(tags) = parsed.tags {
+                manifest.tags = tags;
+            }
+            if let Some(flags) = parsed.flags {
+                manifest.flags = flags;
+            }
+            if let Some(files) = parsed.files {
+                manifest.files = files;
+            }
+            if let Some(deps) = parsed.dependencies {
+                manifest.dependencies = deps;
+            }
 
-        let written_path = storage.write_component_manifest(&manifest)?;
-        let reloaded = storage.read_component_manifest(&manifest.id)?;
+            let written_path = storage.write_component_manifest(&manifest)?;
+            let reloaded = storage.read_component_manifest(&manifest.id)?;
+            Ok((written_path, reloaded))
+        })?;
 
         Ok(json!({
             "manifest_path": written_path.to_string_lossy().to_string(),
@@ -1829,10 +1832,6 @@ impl McpServer {
             .map_err(|e| TrackerError::ValidationError(e.to_string()))?;
         let severity = Severity::from_str(&parsed.severity)
             .map_err(|e| TrackerError::ValidationError(e.to_string()))?;
-        let storage = self.resolve_active_storage()?;
-        let mut manifest = storage.read_component_manifest(parsed.component_id.trim())?;
-        let comp_id = manifest.id.clone();
-
         let dep_name = parsed.dependency_name.trim().to_string();
         let new_ver = parsed.new_version.trim().to_string();
         if dep_name.is_empty() || new_ver.is_empty() {
@@ -1841,112 +1840,121 @@ impl McpServer {
             ));
         }
 
-        // Ensure dependency exists on the component manifest so `pin_stable_release` captures it
-        let prev_ver = non_empty(parsed.previous_version.as_deref())
-            .map(str::to_string)
-            .or_else(|| {
-                manifest
-                    .dependencies
-                    .iter()
-                    .find(|d| d.name == dep_name)
-                    .map(|d| d.current_version.clone())
-                    .filter(|v| !v.trim().is_empty())
-            });
+        let storage = self.resolve_active_storage()?;
+        let (linked_item_id, updated_manifest) = storage.with_write_lock(|storage| {
+            let mut manifest = storage.read_component_manifest(parsed.component_id.trim())?;
+            let comp_id = manifest.id.clone();
 
-        if !manifest.dependencies.iter().any(|d| d.name == dep_name) {
-            manifest.dependencies.push(ComponentDependency {
-                name: dep_name.clone(),
-                kind: parsed.kind.trim().to_string(),
-                version_constraint: "*".to_string(),
-                current_version: prev_ver.clone().unwrap_or_default(),
-                upstream_source: parsed.upstream_source.clone().unwrap_or_default(),
-            });
-            storage.write_component_manifest(&manifest)?;
-        }
-
-        let mut linked_item_id = non_empty(parsed.tracked_item_id.as_deref()).map(str::to_string);
-        if let Some(ref existing_id) = linked_item_id {
-            if let Ok((loc, mut detail)) = storage.load_item_detail_by_id(existing_id) {
-                let today = today_date_string();
-                let script_note = parsed
-                    .build_script_path
-                    .as_deref()
-                    .map(|p| format!(" (build script: `{p}`)"))
-                    .unwrap_or_default();
-                if !detail.description_markdown.ends_with('\n') {
-                    detail.description_markdown.push('\n');
-                }
-                detail.description_markdown.push_str(&format!(
-                    "- Rolling update ({today}): `{dep_name}` -> `{new_ver}` on `{comp_id}`{script_note}\n"
-                ));
-                storage.write_item_desc(
-                    &loc.phase_id,
-                    &loc.scope_id,
-                    &loc.stub.id,
-                    &detail.description_markdown,
-                )?;
-                linked_item_id = Some(loc.stub.id);
-            }
-        } else if parsed.create_tracking_item {
-            let index = storage.load_index()?;
-            let target_phase = resolve_phase_alias(
-                non_empty(parsed.phase_id.as_deref())
-                    .unwrap_or(&index.project.project.active_phase),
-            )
-            .to_string();
-            let target_scope = non_empty(parsed.scope_id.as_deref())
+            // Ensure dependency exists on the component manifest so `pin_stable_release` captures it
+            let prev_ver = non_empty(parsed.previous_version.as_deref())
                 .map(str::to_string)
                 .or_else(|| {
-                    index.phase(&target_phase).and_then(|p| {
-                        p.scopes
-                            .iter()
-                            .find(|s| {
-                                s.manifest.scope.bound_component.as_deref() == Some(&comp_id)
-                                    || s.scope_id == comp_id
-                                    || s.manifest.scope.target == manifest.relative_path
-                            })
-                            .map(|s| s.scope_id.clone())
-                    })
+                    manifest
+                        .dependencies
+                        .iter()
+                        .find(|d| d.name == dep_name)
+                        .map(|d| d.current_version.clone())
+                        .filter(|v| !v.trim().is_empty())
                 });
 
-            let from_str = prev_ver.as_deref().unwrap_or("unpinned");
-            let title = format!("Rolling update: {dep_name} {from_str} -> {new_ver} ({comp_id})");
-            let desc = format!(
-                "Upstream rolling update for `{dep_name}` (`{from_str}` -> `{new_ver}`) in component `{comp_id}` (`{}`).{}",
-                manifest.relative_path,
-                parsed
-                    .build_script_path
-                    .as_deref()
-                    .map(|s| format!("\n- Target build script: `{s}`"))
-                    .unwrap_or_default()
-            );
+            if !manifest.dependencies.iter().any(|d| d.name == dep_name) {
+                manifest.dependencies.push(ComponentDependency {
+                    name: dep_name.clone(),
+                    kind: parsed.kind.trim().to_string(),
+                    version_constraint: "*".to_string(),
+                    current_version: prev_ver.clone().unwrap_or_default(),
+                    upstream_source: parsed.upstream_source.clone().unwrap_or_default(),
+                });
+                storage.write_component_manifest(&manifest)?;
+            }
 
-            let (loc, _) = storage.create_item(CreateItemInput {
-                phase_id: Some(target_phase),
-                scope_id: target_scope,
-                severity,
-                description: Some(desc),
-                ..CreateItemInput::new(item_type, title)
-            })?;
-            linked_item_id = Some(loc.stub.id);
-        }
+            let mut linked_item_id =
+                non_empty(parsed.tracked_item_id.as_deref()).map(str::to_string);
+            if let Some(ref existing_id) = linked_item_id {
+                if let Ok((loc, mut detail)) = storage.load_item_detail_by_id(existing_id) {
+                    let today = today_date_string();
+                    let script_note = parsed
+                        .build_script_path
+                        .as_deref()
+                        .map(|p| format!(" (build script: `{p}`)"))
+                        .unwrap_or_default();
+                    if !detail.description_markdown.ends_with('\n') {
+                        detail.description_markdown.push('\n');
+                    }
+                    detail.description_markdown.push_str(&format!(
+                        "- Rolling update ({today}): `{dep_name}` -> `{new_ver}` on `{comp_id}`{script_note}\n"
+                    ));
+                    storage.write_item_desc(
+                        &loc.phase_id,
+                        &loc.scope_id,
+                        &loc.stub.id,
+                        &detail.description_markdown,
+                    )?;
+                    linked_item_id = Some(loc.stub.id);
+                }
+            } else if parsed.create_tracking_item {
+                let index = storage.load_index()?;
+                let target_phase = resolve_phase_alias(
+                    non_empty(parsed.phase_id.as_deref())
+                        .unwrap_or(&index.project.project.active_phase),
+                )
+                .to_string();
+                let target_scope = non_empty(parsed.scope_id.as_deref())
+                    .map(str::to_string)
+                    .or_else(|| {
+                        index.phase(&target_phase).and_then(|p| {
+                            p.scopes
+                                .iter()
+                                .find(|s| {
+                                    s.manifest.scope.bound_component.as_deref() == Some(&comp_id)
+                                        || s.scope_id == comp_id
+                                        || s.manifest.scope.target == manifest.relative_path
+                                })
+                                .map(|s| s.scope_id.clone())
+                        })
+                    });
 
-        let entry = RollingUpdateEntry {
-            dependency_name: dep_name,
-            kind: parsed.kind.trim().to_string(),
-            previous_version: prev_ver,
-            new_version: new_ver,
-            upstream_source: non_empty(parsed.upstream_source.as_deref()).map(str::to_string),
-            build_script_path: non_empty(parsed.build_script_path.as_deref())
-                .map(normalize_relative_path_str),
-            tracked_item_id: linked_item_id.clone(),
-            status: "pending".to_string(),
-            recorded_at: Some(now_timestamp_string()),
-            summary: non_empty(parsed.summary.as_deref()).map(str::to_string),
-            verification_run: None,
-        };
+                let from_str = prev_ver.as_deref().unwrap_or("unpinned");
+                let title =
+                    format!("Rolling update: {dep_name} {from_str} -> {new_ver} ({comp_id})");
+                let desc = format!(
+                    "Upstream rolling update for `{dep_name}` (`{from_str}` -> `{new_ver}`) in component `{comp_id}` (`{}`).{}",
+                    manifest.relative_path,
+                    parsed
+                        .build_script_path
+                        .as_deref()
+                        .map(|s| format!("\n- Target build script: `{s}`"))
+                        .unwrap_or_default()
+                );
 
-        let updated_manifest = storage.record_component_rolling_update(&comp_id, entry)?;
+                let (loc, _) = storage.create_item(CreateItemInput {
+                    phase_id: Some(target_phase),
+                    scope_id: target_scope,
+                    severity,
+                    description: Some(desc),
+                    ..CreateItemInput::new(item_type, title)
+                })?;
+                linked_item_id = Some(loc.stub.id);
+            }
+
+            let entry = RollingUpdateEntry {
+                dependency_name: dep_name,
+                kind: parsed.kind.trim().to_string(),
+                previous_version: prev_ver,
+                new_version: new_ver,
+                upstream_source: non_empty(parsed.upstream_source.as_deref()).map(str::to_string),
+                build_script_path: non_empty(parsed.build_script_path.as_deref())
+                    .map(normalize_relative_path_str),
+                tracked_item_id: linked_item_id.clone(),
+                status: "pending".to_string(),
+                recorded_at: Some(now_timestamp_string()),
+                summary: non_empty(parsed.summary.as_deref()).map(str::to_string),
+                verification_run: None,
+            };
+
+            let updated_manifest = storage.record_component_rolling_update(&comp_id, entry)?;
+            Ok((linked_item_id, updated_manifest))
+        })?;
         let recorded = updated_manifest.rolling_updates.last().cloned();
 
         Ok(json!({
@@ -2003,42 +2011,46 @@ impl McpServer {
             verified_at: Some(now_timestamp_string()),
         };
 
-        let updated_manifest =
-            storage.record_component_verification(parsed.component_id.trim(), record.clone())?;
+        let (updated_manifest, target_item_id) = storage.with_write_lock(|storage| {
+            let updated_manifest = storage
+                .record_component_verification(parsed.component_id.trim(), record.clone())?;
 
-        let target_item_id = non_empty(parsed.item_id.as_deref())
-            .map(str::to_string)
-            .or_else(|| {
-                updated_manifest
-                    .rolling_updates
-                    .iter()
-                    .rev()
-                    .find_map(|u| u.tracked_item_id.clone())
-            });
+            let target_item_id = non_empty(parsed.item_id.as_deref())
+                .map(str::to_string)
+                .or_else(|| {
+                    updated_manifest
+                        .rolling_updates
+                        .iter()
+                        .rev()
+                        .find_map(|u| u.tracked_item_id.clone())
+                });
 
-        if let Some(ref item_id) = target_item_id {
-            if let Ok((loc, mut detail)) = storage.load_item_detail_by_id(item_id) {
-                let badge = if record.passed { "PASSED" } else { "FAILED" };
-                if !detail.description_markdown.ends_with('\n') {
-                    detail.description_markdown.push('\n');
+            if let Some(ref item_id) = target_item_id {
+                if let Ok((loc, mut detail)) = storage.load_item_detail_by_id(item_id) {
+                    let badge = if record.passed { "PASSED" } else { "FAILED" };
+                    if !detail.description_markdown.ends_with('\n') {
+                        detail.description_markdown.push('\n');
+                    }
+                    detail.description_markdown.push_str(&format!(
+                        "- Verification [{badge}] (exit {}): `{}` — {}\n",
+                        record.exit_code, record.command, record.summary
+                    ));
+                    if let Some(ref logs) = record.logs_excerpt {
+                        detail
+                            .description_markdown
+                            .push_str(&format!("  - Logs excerpt: `{}`\n", logs.trim()));
+                    }
+                    storage.write_item_desc(
+                        &loc.phase_id,
+                        &loc.scope_id,
+                        &loc.stub.id,
+                        &detail.description_markdown,
+                    )?;
                 }
-                detail.description_markdown.push_str(&format!(
-                    "- Verification [{badge}] (exit {}): `{}` — {}\n",
-                    record.exit_code, record.command, record.summary
-                ));
-                if let Some(ref logs) = record.logs_excerpt {
-                    detail
-                        .description_markdown
-                        .push_str(&format!("  - Logs excerpt: `{}`\n", logs.trim()));
-                }
-                storage.write_item_desc(
-                    &loc.phase_id,
-                    &loc.scope_id,
-                    &loc.stub.id,
-                    &detail.description_markdown,
-                )?;
             }
-        }
+
+            Ok((updated_manifest, target_item_id))
+        })?;
 
         Ok(json!({
             "component_id": updated_manifest.id,
@@ -2166,33 +2178,33 @@ impl McpServer {
             TrackerError::ValidationError(format!("Invalid rollback_to_pinned_release args: {e}"))
         })?;
         let storage = self.resolve_active_storage()?;
-        let initial_manifest = storage.read_component_manifest(parsed.component_id.trim())?;
-        let Some(pinned) = initial_manifest.pinned_release.clone() else {
-            return Err(TrackerError::ValidationError(format!(
-                "Component '{}' does not have a pinned_release configuration to roll back to",
-                initial_manifest.id
-            )));
-        };
-
-        let target_item_id = non_empty(parsed.item_id.as_deref())
-            .map(str::to_string)
-            .or_else(|| {
-                initial_manifest
-                    .rolling_updates
-                    .iter()
-                    .rev()
-                    .find_map(|u| u.tracked_item_id.clone())
-            })
-            .or_else(|| {
-                storage
-                    .read_active_timer()
-                    .ok()
-                    .flatten()
-                    .map(|t| t.item_id)
-            })
-            .or_else(|| select_best_active_item(&storage, None, None).ok().flatten());
-
         if parsed.dry_run {
+            let initial_manifest = storage.read_component_manifest(parsed.component_id.trim())?;
+            let Some(pinned) = initial_manifest.pinned_release.clone() else {
+                return Err(TrackerError::ValidationError(format!(
+                    "Component '{}' does not have a pinned_release configuration to roll back to",
+                    initial_manifest.id
+                )));
+            };
+
+            let target_item_id = non_empty(parsed.item_id.as_deref())
+                .map(str::to_string)
+                .or_else(|| {
+                    initial_manifest
+                        .rolling_updates
+                        .iter()
+                        .rev()
+                        .find_map(|u| u.tracked_item_id.clone())
+                })
+                .or_else(|| {
+                    storage
+                        .read_active_timer()
+                        .ok()
+                        .flatten()
+                        .map(|t| t.item_id)
+                })
+                .or_else(|| select_best_active_item(&storage, None, None).ok().flatten());
+
             return Ok(json!({
                 "dry_run": true,
                 "component_id": initial_manifest.id,
@@ -2202,42 +2214,70 @@ impl McpServer {
             }));
         }
 
-        let final_manifest = if parsed.restore_manifest {
-            storage.rollback_component_to_pinned(&initial_manifest.id)?
-        } else {
-            initial_manifest
-        };
+        storage.with_write_lock(|storage| {
+            let initial_manifest = storage.read_component_manifest(parsed.component_id.trim())?;
+            let Some(pinned) = initial_manifest.pinned_release.clone() else {
+                return Err(TrackerError::ValidationError(format!(
+                    "Component '{}' does not have a pinned_release configuration to roll back to",
+                    initial_manifest.id
+                )));
+            };
 
-        let default_reason = format!(
-            "Rolled back component '{}' to pinned release commit {}",
-            final_manifest.id, pinned.commit_sha
-        );
-        let regression_reason = non_empty(parsed.reason.as_deref()).unwrap_or(&default_reason);
+            let target_item_id = non_empty(parsed.item_id.as_deref())
+                .map(str::to_string)
+                .or_else(|| {
+                    initial_manifest
+                        .rolling_updates
+                        .iter()
+                        .rev()
+                        .find_map(|u| u.tracked_item_id.clone())
+                })
+                .or_else(|| {
+                    storage
+                        .read_active_timer()
+                        .ok()
+                        .flatten()
+                        .map(|t| t.item_id)
+                })
+                .or_else(|| select_best_active_item(storage, None, None).ok().flatten());
 
-        let mut regression_recorded = false;
-        let mut recurrence_count = None;
-        let mut iteration_count = None;
+            let final_manifest = if parsed.restore_manifest {
+                storage.rollback_component_to_pinned(&initial_manifest.id)?
+            } else {
+                initial_manifest
+            };
 
-        if let Some(ref item_id) = target_item_id {
-            if let Ok(detail) = storage.record_regression(item_id, Some(regression_reason)) {
-                regression_recorded = true;
-                recurrence_count = Some(detail.manifest.history.recurrence_count);
-                iteration_count = Some(detail.manifest.effort.iteration_count);
+            let default_reason = format!(
+                "Rolled back component '{}' to pinned release commit {}",
+                final_manifest.id, pinned.commit_sha
+            );
+            let regression_reason = non_empty(parsed.reason.as_deref()).unwrap_or(&default_reason);
+
+            let mut regression_recorded = false;
+            let mut recurrence_count = None;
+            let mut iteration_count = None;
+
+            if let Some(ref item_id) = target_item_id {
+                if let Ok(detail) = storage.record_regression(item_id, Some(regression_reason)) {
+                    regression_recorded = true;
+                    recurrence_count = Some(detail.manifest.history.recurrence_count);
+                    iteration_count = Some(detail.manifest.effort.iteration_count);
+                }
             }
-        }
 
-        Ok(json!({
-            "dry_run": false,
-            "component_id": final_manifest.id,
-            "restored": parsed.restore_manifest,
-            "last_known_good": pinned,
-            "pinned_release": final_manifest.pinned_release,
-            "regression_recorded": regression_recorded,
-            "item_id": target_item_id,
-            "recurrence_count": recurrence_count,
-            "iteration_count": iteration_count,
-            "component": final_manifest
-        }))
+            Ok(json!({
+                "dry_run": false,
+                "component_id": final_manifest.id,
+                "restored": parsed.restore_manifest,
+                "last_known_good": pinned,
+                "pinned_release": final_manifest.pinned_release,
+                "regression_recorded": regression_recorded,
+                "item_id": target_item_id,
+                "recurrence_count": recurrence_count,
+                "iteration_count": iteration_count,
+                "component": final_manifest
+            }))
+        })
     }
 
     fn tool_git_status(&mut self, args: Value) -> Result<Value> {

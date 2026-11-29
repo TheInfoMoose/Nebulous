@@ -2641,38 +2641,21 @@ fn handle_component(
             flags,
             deps,
         } => {
-            if !deps.is_empty() {
-                let mut manifest = storage.read_component_manifest(id)?;
-                for raw_pair in deps {
-                    let Some((dep_name, dep_ver)) = raw_pair.split_once('=') else {
-                        return Err(TrackerError::ValidationError(format!(
-                            "Invalid --dep '{raw_pair}': expected NAME=VERSION"
-                        )));
-                    };
-                    let dep_name = dep_name.trim();
-                    let dep_ver = dep_ver.trim();
-                    if dep_name.is_empty() || dep_ver.is_empty() {
-                        return Err(TrackerError::ValidationError(format!(
-                            "Invalid --dep '{raw_pair}': name and version must not be empty"
-                        )));
-                    }
-                    if let Some(existing) = manifest
-                        .dependencies
-                        .iter_mut()
-                        .find(|d| d.name == dep_name)
-                    {
-                        existing.current_version = dep_ver.to_string();
-                    } else {
-                        manifest.dependencies.push(ComponentDependency {
-                            name: dep_name.to_string(),
-                            kind: "custom".to_string(),
-                            version_constraint: "*".to_string(),
-                            current_version: dep_ver.to_string(),
-                            upstream_source: String::new(),
-                        });
-                    }
+            let mut parsed_deps: Vec<(String, String)> = Vec::with_capacity(deps.len());
+            for raw_pair in deps {
+                let Some((dep_name, dep_ver)) = raw_pair.split_once('=') else {
+                    return Err(TrackerError::ValidationError(format!(
+                        "Invalid --dep '{raw_pair}': expected NAME=VERSION"
+                    )));
+                };
+                let dep_name = dep_name.trim();
+                let dep_ver = dep_ver.trim();
+                if dep_name.is_empty() || dep_ver.is_empty() {
+                    return Err(TrackerError::ValidationError(format!(
+                        "Invalid --dep '{raw_pair}': name and version must not be empty"
+                    )));
                 }
-                storage.write_component_manifest(&manifest)?;
+                parsed_deps.push((dep_name.to_string(), dep_ver.to_string()));
             }
 
             let cleaned_flags: Vec<String> = flags
@@ -2681,13 +2664,37 @@ fn handle_component(
                 .filter(|f| !f.is_empty())
                 .collect();
 
-            let pinned_manifest = storage.pin_component_release(
-                id,
-                commit.as_deref(),
-                build_script.clone(),
-                cleaned_flags,
-                None,
-            )?;
+            let pinned_manifest = storage.with_write_lock(|storage| {
+                let mut manifest = storage.read_component_manifest(id)?;
+                if !parsed_deps.is_empty() {
+                    for (dep_name, dep_ver) in parsed_deps {
+                        if let Some(existing) = manifest
+                            .dependencies
+                            .iter_mut()
+                            .find(|d| d.name == dep_name)
+                        {
+                            existing.current_version = dep_ver;
+                        } else {
+                            manifest.dependencies.push(ComponentDependency {
+                                name: dep_name,
+                                kind: "custom".to_string(),
+                                version_constraint: "*".to_string(),
+                                current_version: dep_ver,
+                                upstream_source: String::new(),
+                            });
+                        }
+                    }
+                    storage.write_component_manifest(&manifest)?;
+                }
+
+                storage.pin_component_release(
+                    &manifest.id,
+                    commit.as_deref(),
+                    build_script.clone(),
+                    cleaned_flags,
+                    None,
+                )
+            })?;
             let pin = pinned_manifest.pinned_release.clone();
 
             if json {

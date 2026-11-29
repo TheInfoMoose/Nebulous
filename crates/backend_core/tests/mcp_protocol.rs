@@ -655,3 +655,128 @@ fn mcp_strict_enum_and_phase_alias_validation() {
     assert_eq!(prod_active["id"], prod_item.manifest.item.id);
     assert_eq!(prod_active["phase_id"], "production");
 }
+
+#[test]
+fn mcp_component_mutations_serialize_under_write_lock() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{mpsc, Arc};
+    use std::thread;
+    use std::time::Duration;
+
+    let temp = tempfile::TempDir::new().expect("create temp dir");
+    let root = temp.path().to_path_buf();
+    let storage =
+        TrackerStorage::init_standard(&root, "LockSerializeTest").expect("init standard tracker");
+
+    fs::create_dir_all(root.join("deploy")).expect("create deploy dir");
+    let mut setup_server = McpServer::new(Some(storage.clone()));
+    setup_server
+        .call_tool(
+            "upsert_component_manifest",
+            serde_json::json!({
+                "id": "deploy",
+                "name": "Deploy Scripts",
+                "relative_path": "deploy",
+                "component_type": "build_scripts"
+            }),
+        )
+        .expect("initial component upsert should succeed");
+
+    let lock_released = Arc::new(AtomicBool::new(false));
+    let (locked_tx, locked_rx) = mpsc::channel();
+
+    let holder_storage = storage.clone();
+    let holder_released = Arc::clone(&lock_released);
+    let holder = thread::spawn(move || {
+        holder_storage
+            .with_write_lock(|_| {
+                locked_tx.send(()).expect("signal lock acquired");
+                thread::sleep(Duration::from_millis(180));
+                holder_released.store(true, Ordering::SeqCst);
+                Ok(())
+            })
+            .expect("holder with_write_lock should succeed");
+    });
+
+    locked_rx.recv().expect("wait for holder to acquire lock");
+
+    let upsert_storage = storage.clone();
+    let upsert_released = Arc::clone(&lock_released);
+    let upsert_worker = thread::spawn(move || {
+        let mut server = McpServer::new(Some(upsert_storage));
+        let out = server
+            .call_tool(
+                "upsert_component_manifest",
+                serde_json::json!({
+                    "id": "deploy",
+                    "tags": ["serialized", "locked"]
+                }),
+            )
+            .expect("upsert_component_manifest should succeed after lock release");
+        assert!(
+            upsert_released.load(Ordering::SeqCst),
+            "upsert_component_manifest must wait for .tracker/.lock release"
+        );
+        out
+    });
+
+    let rolling_storage = storage.clone();
+    let rolling_released = Arc::clone(&lock_released);
+    let rolling_worker = thread::spawn(move || {
+        let mut server = McpServer::new(Some(rolling_storage));
+        let out = server
+            .call_tool(
+                "record_rolling_update",
+                serde_json::json!({
+                    "component_id": "deploy",
+                    "dependency_name": "tool-lock",
+                    "new_version": "3.1.0",
+                    "create_tracking_item": true
+                }),
+            )
+            .expect("record_rolling_update should succeed after lock release");
+        assert!(
+            rolling_released.load(Ordering::SeqCst),
+            "record_rolling_update must wait for .tracker/.lock release"
+        );
+        out
+    });
+
+    holder.join().expect("holder thread should not panic");
+    let _upsert_out = upsert_worker
+        .join()
+        .expect("upsert worker should not panic");
+    let rolling_out = rolling_worker
+        .join()
+        .expect("rolling worker should not panic");
+
+    let final_manifest = storage
+        .read_component_manifest("deploy")
+        .expect("read final component manifest");
+    assert_eq!(
+        final_manifest.tags,
+        vec!["serialized".to_string(), "locked".to_string()],
+        "tags written by upsert_component_manifest must be preserved"
+    );
+    assert!(
+        final_manifest
+            .dependencies
+            .iter()
+            .any(|d| d.name == "tool-lock"),
+        "dependency added by record_rolling_update must be preserved"
+    );
+    assert_eq!(
+        final_manifest.rolling_updates.len(),
+        1,
+        "rolling update entry must be preserved"
+    );
+    assert_eq!(
+        final_manifest.rolling_updates[0].dependency_name,
+        "tool-lock"
+    );
+    assert_eq!(final_manifest.rolling_updates[0].new_version, "3.1.0");
+    assert!(
+        rolling_out["tracked_item_id"].as_str().is_some(),
+        "record_rolling_update should have created a tracking item"
+    );
+}

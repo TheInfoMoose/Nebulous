@@ -2792,3 +2792,63 @@ fn quarantined_timer_note_on_next() {
         "expected stdout not to contain '.timer.toml.bak', got: {stdout}"
     );
 }
+
+#[test]
+fn cli_component_pin_rejects_invalid_dep_without_mutating_manifest() {
+    let temp = TempDir::new().expect("create temp dir for component pin validation test");
+    let root_str = temp.path().to_str().unwrap();
+
+    TrackerStorage::init_standard(temp.path(), "PinValidationTest").unwrap();
+    let comp_dir = temp.path().join("pkg");
+    fs::create_dir_all(&comp_dir).expect("create component subdir");
+
+    let init_out = run_neb(
+        &[
+            "--root",
+            root_str,
+            "component",
+            "init",
+            "pkg",
+            "--id",
+            "pkg",
+            "--name",
+            "Package Component",
+            "--type",
+            "custom",
+        ],
+        None,
+    );
+    assert!(
+        init_out.status.success(),
+        "component init should succeed: {}",
+        String::from_utf8_lossy(&init_out.stderr)
+    );
+
+    let manifest_path = comp_dir.join("nebulous.component.toml");
+    let manifest_before = fs::read(&manifest_path).expect("read manifest before pin");
+
+    let pin_out = run_neb(
+        &[
+            "--root",
+            root_str,
+            "component",
+            "pin",
+            "pkg",
+            "--dep",
+            "good=1.0",
+            "--dep",
+            "badpair",
+        ],
+        None,
+    );
+    assert!(
+        !pin_out.status.success(),
+        "component pin with invalid --dep must exit non-zero"
+    );
+
+    let manifest_after = fs::read(&manifest_path).expect("read manifest after failed pin");
+    assert_eq!(
+        manifest_after, manifest_before,
+        "nebulous.component.toml must remain byte-for-byte unchanged on invalid --dep"
+    );
+}
