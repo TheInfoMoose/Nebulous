@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0150"
 type = "task"
 title = "Handle EOF before header terminator and truncated message bodies in read_next_jsonrpc_message so serve_io emits -32600 instead of crashing (BUG-0021 / AUD-18)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-11-29T02:32:46Z"
-updated_at = "2026-11-29T02:32:46Z"
+updated_at = "2026-11-29T02:53:33Z"
 source_ref = "STEP 49B"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 6
 iteration_count = 1
+last_timer_session = "TASK-0150@2026-11-29T02:46:38Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-11-29"
+commit = "2f22a68"
+summary = "STEP 49B: Fix `read_next_jsonrpc_message` truncated-frame EOF handling (`BUG-0021`) (phased check PASS)"

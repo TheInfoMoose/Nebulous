@@ -1022,7 +1022,7 @@ created_at = "2026-11-29T02:32:46Z"
 [[items.tasks]]
 id = "TASK-0150"
 title = "Handle EOF before header terminator and truncated message bodies in read_next_jsonrpc_message so serve_io emits -32600 instead of crashing (BUG-0021 / AUD-18)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-11-29T02:32:46Z"
 
