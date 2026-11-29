@@ -140,7 +140,7 @@ created_at = "2026-11-25T03:28:23Z"
 [[items.bugs]]
 id = "BUG-0021"
 title = "[AUD-18] MCP protocol & tool gaps: git_fetch dry_run, missing deny_unknown_fields, EOF frame crash, non-atomic writes, path leaks"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-11-25T03:28:23Z"
 
@@ -196,7 +196,7 @@ created_at = "2026-11-26T16:39:35Z"
 [[items.bugs]]
 id = "BUG-0034"
 title = "Sibling component read-modify-write paths lack outer with_write_lock (CLI ComponentCommand::Pin, MCP upsert_component_manifest and record_rolling_update)"
-status = "pending"
+status = "closed"
 severity = "medium"
 created_at = "2026-11-26T16:39:35Z"
 
@@ -266,14 +266,14 @@ created_at = "2026-11-28T03:42:03Z"
 [[items.bugs]]
 id = "BUG-0044"
 title = "rollback_merge_checkout uses unscoped force checkout, clobbering unrelated unstaged tracked-file edits"
-status = "pending"
+status = "closed"
 severity = "medium"
 created_at = "2026-11-28T16:35:56Z"
 
 [[items.bugs]]
 id = "BUG-0045"
 title = "MCP item_id_from_orrery_step fails with ambiguity error when two phases reuse the same source_ref"
-status = "pending"
+status = "closed"
 severity = "medium"
 created_at = "2026-11-28T16:35:56Z"
 
@@ -290,6 +290,20 @@ title = "infer_scope_from_git_status still uses broad .tmp. substring check inst
 status = "pending"
 severity = "low"
 created_at = "2026-11-28T16:35:56Z"
+
+[[items.bugs]]
+id = "BUG-0048"
+title = "mcp_auth_request and resolve_credential_account reject valid vault accounts matching CWD paths"
+status = "pending"
+severity = "medium"
+created_at = "2026-11-29T16:38:09Z"
+
+[[items.bugs]]
+id = "BUG-0049"
+title = "MCP record_rolling_update persists new dependency before create_item succeeds"
+status = "pending"
+severity = "low"
+created_at = "2026-11-29T16:38:12Z"
 
 [[items.features]]
 id = "FEAT-0001"
