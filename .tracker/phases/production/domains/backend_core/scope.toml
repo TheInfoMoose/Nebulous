@@ -1036,6 +1036,6 @@ created_at = "2026-11-29T02:32:47Z"
 [[items.tasks]]
 id = "TASK-0153"
 title = "Return workspace-relative paths from create_item/upsert_component_manifest, align git_fetch dry_run default to true, and isolate switch_project to session by default (BUG-0021 / AUD-18)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-11-29T02:32:47Z"

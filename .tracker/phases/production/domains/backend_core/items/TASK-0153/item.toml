@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0153"
 type = "task"
 title = "Return workspace-relative paths from create_item/upsert_component_manifest, align git_fetch dry_run default to true, and isolate switch_project to session by default (BUG-0021 / AUD-18)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-11-29T02:32:47Z"
-updated_at = "2026-11-29T02:32:47Z"
+updated_at = "2026-11-29T03:32:53Z"
 source_ref = "STEP 49E"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 14
 iteration_count = 1
+last_timer_session = "TASK-0153@2026-11-29T03:18:21Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-11-29"
+commit = "c2ee3e2"
+summary = "STEP 49E: Workspace-relative MCP response paths, `git_fetch` `dry_run` default, and session-isolated `switch_project` (`BUG-0021`) (phased check PASS)"
