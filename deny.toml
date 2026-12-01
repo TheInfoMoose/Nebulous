@@ -1,4 +1,4 @@
-# cargo-deny configuration. CI gate: `cargo deny check advisories bans`.
+# cargo-deny configuration. CI gate: `cargo deny check advisories bans licenses sources`.
 # Permanent constraint: zero open RustSec/GHSA advisories against locked crates.
 
 [graph]
