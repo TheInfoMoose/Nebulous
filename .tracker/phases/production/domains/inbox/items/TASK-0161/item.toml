@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0161"
 type = "task"
 title = "Validate explicit --item/item_id before mutating nebulous.component.toml in CLI ComponentCommand::Rollback and propagate explicit item_id errors in MCP tool_rollback_to_pinned_release (BUG-0051)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "inbox"
 created_at = "2026-12-01T11:49:50Z"
-updated_at = "2026-12-01T11:49:50Z"
+updated_at = "2026-12-01T12:03:15Z"
 source_ref = "STEP 51B"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 4
 iteration_count = 1
+last_timer_session = "TASK-0161@2026-12-01T11:58:39Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "eb8d308"
+summary = "STEP 51B: Validate explicit `--item` / `item_id` before mutating manifest in CLI and MCP component rollback (`BUG-0051`) (phased check PASS)"
