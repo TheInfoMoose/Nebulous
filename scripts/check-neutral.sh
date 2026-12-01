@@ -3,12 +3,13 @@ set -euo pipefail
 
 # Neutrality ratchet for Nebulous: enforces that tracked files do not reference
 # NovOS or distro-specific tokens (novos, debian, dpkg, squashfs, xorriso,
-# calamares, xanmod, qemu).
+# calamares, xanmod, qemu, orbit_image, apt_sid, kernel_custom, libcosmic,
+# build_iso).
 # The allowlist only shrinks; when you remove hits, lower or delete the entry in the same change.
 
 cd "$(git rev-parse --show-toplevel)"
 
-PATTERN='novos|debian|dpkg|squashfs|xorriso|calamares|xanmod|qemu'
+PATTERN='novos|debian|dpkg|squashfs|xorriso|calamares|xanmod|qemu|orbit_image|apt_sid|kernel_custom|libcosmic|build_iso'
 
 declare -A ALLOWLIST=()
 declare -A SEEN_TRACKED=()

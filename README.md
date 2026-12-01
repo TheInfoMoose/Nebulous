@@ -4,7 +4,7 @@
 [![Release](https://github.com/theinfomoose/Nebulous/actions/workflows/release.yml/badge.svg)](https://github.com/theinfomoose/Nebulous/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Nebulous** is a CLI-first, local-first, Git-backed 4-tier project, bug, and release-engineering tracker built in Rust for developers, rolling-release OS builders, and AI-assisted coding workflows. It combines an ergonomic zero-ID command-line interface (`neb`), a retro Amber-on-Black CRT phosphor terminal dashboard (`neb` / `neb tui`), and a built-in Model Context Protocol server (`neb mcp`), storing all project state in human-readable TOML manifests and Markdown files inside `.tracker/`.
+**Nebulous** is a CLI-first, local-first, Git-backed 4-tier project, bug, and release-engineering tracker built in Rust for developers, multi-component engineering teams, and AI-assisted coding workflows. It combines an ergonomic zero-ID command-line interface (`neb`), a retro Amber-on-Black CRT phosphor terminal dashboard (`neb` / `neb tui`), and a built-in Model Context Protocol server (`neb mcp`), storing all project state in human-readable TOML manifests and Markdown files inside `.tracker/`.
 
 ---
 
@@ -19,7 +19,7 @@
     1. `pre_production` (`pre` / `1` — Planning & Design)
     2. `production` (`prod` / `2` — Active Implementation)
     3. `post_production` (`post` / `3` — Verification, Polish & Release)
-  - Domain scopes (crates, packages, OS build modules) are automatically mirrored across all registered stages and items move cleanly between stages via `neb move <stage>` or the TUI `[m]` modal.
+  - Domain scopes (crates, packages, build modules) are automatically mirrored across all registered stages and items move cleanly between stages via `neb move <stage>` or the TUI `[m]` modal.
 - **Predictive Assist ("What's Next") & Zero-ID Workflow Shortcuts**:
   - Automatically infers the target domain `scope` from your active working directory, modified Git files, or active timer when `--scope` is omitted.
   - Zero-ID commands: `neb start` falls back to the top `neb next` item (`neb start --dry-run` previews which item it would pick without starting a timer or changing status); `neb done`, `neb show`, `neb context`, and `neb move` use the active timer or the single `in_progress` item, else stop and suggest the top item.

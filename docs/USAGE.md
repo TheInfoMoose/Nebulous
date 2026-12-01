@@ -121,30 +121,30 @@ neb ingest --path crates --write-manifests --promote-all
 neb component list
 
 # Inspect a component's files, dependencies, and pinned_release snapshot
-neb component show iso
+neb component show packaging
 
 # Initialize or update a nebulous.component.toml in an un-manifested directory
-neb component init iso \
-  --id orbit_image \
-  --name "Orbit Live Image" \
-  --type os_image \
-  --stack rolling-base,custom-kernel,image-builder \
-  --tags boot,iso \
-  --flags "--arch=amd64,--flavour=rt"
+neb component init packaging \
+  --id app_bundle \
+  --name "App Release Bundle" \
+  --type build_scripts \
+  --stack rust,shell,packaging \
+  --tags release,packaging \
+  --flags "--profile=release,--target=x86_64"
 
 # Pin the current known-good Git commit, build script, flags, and package versions
-neb component pin orbit_image \
-  --script scripts/build_iso.sh \
-  --flags "--arch=amd64,--flavour=rt" \
-  --dep linux-image-rt=6.11.6-rt1,systemd=256.7-1
+neb component pin app_bundle \
+  --script scripts/build.sh \
+  --flags "--profile=release,--target=x86_64" \
+  --dep openssl=3.3.2,serde=1.0.215
 
-# Roll back to the last_known_good pin when an upstream rolling update breaks the build
-neb component rollback orbit_image \
+# Roll back to the last_known_good pin when an upstream dependency update breaks the build
+neb component rollback app_bundle \
   --item BUG-0001 \
-  --reason "Kernel 6.12-rc1 broke initramfs ZFS module compile in the VM boot check"
+  --reason "Upstream dependency upgrade broke release packaging integration check"
 
 # Promote an ingested component into a Tier 3 Domain Scope (automatically mirrored across stages)
-neb component promote orbit_image --scope orbit_image
+neb component promote app_bundle --scope app_bundle
 ```
 
 ---
