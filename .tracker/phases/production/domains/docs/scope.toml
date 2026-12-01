@@ -99,6 +99,6 @@ created_at = "2026-12-01T11:49:50Z"
 [[items.tasks]]
 id = "TASK-0178"
 title = "Update CHANGELOG.md, README.md, and docs/USAGE.md for Phase 34–35 changes and v0.2.0 .mcpb/MCP Registry release (TASK-0106 / deferred STEP 43F)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-01T21:29:14Z"
