@@ -16,8 +16,11 @@ fn main() -> ExitCode {
             });
             eprintln!(
                 "{}",
-                serde_json::to_string_pretty(&payload)
-                    .unwrap_or_else(|_| format!("{{\"error\":\"{err}\"}}"))
+                serde_json::to_string_pretty(&payload).unwrap_or_else(|_| {
+                    let escaped = serde_json::to_string(&err.to_string())
+                        .unwrap_or_else(|_| "\"internal error\"".to_string());
+                    format!("{{\"status\":\"error\",\"error\":{escaped}}}")
+                })
             );
         } else {
             eprintln!("Error: {err}");

@@ -15,7 +15,7 @@ name = "neb"
 path = "src/main.rs"
 
 [dependencies]
-arboard = { version = "3", features = ["wayland-data-control"] }
+arboard = "3"
 backend_core.workspace = true
 base64 = "0.22"
 jiff.workspace = true
@@ -24,6 +24,9 @@ crossterm.workspace = true
 ratatui.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+arboard = { version = "3", features = ["wayland-data-control"] }
 
 [dev-dependencies]
 git2 = { version = "0.21", default-features = false }

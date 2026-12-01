@@ -3029,3 +3029,114 @@ fn cli_start_uses_root_cwd_and_warns_capped_timer() {
         "expected stderr to contain capped-session warning for BUG-0001, got: {stderr}"
     );
 }
+
+#[test]
+fn cli_timer_stop_and_status_accept_lowercase_id() {
+    let temp = TempDir::new().expect("create temp dir for lowercase timer ID test");
+    let root_str = temp.path().to_str().unwrap();
+
+    let storage = TrackerStorage::init_standard(temp.path(), "LowercaseTimerIdTest").unwrap();
+    let (_loc, bug) = storage
+        .create_bug("Timer bug", None, None, Severity::Medium, None)
+        .unwrap();
+    assert_eq!(bug.manifest.item.id, "BUG-0001");
+
+    run_neb_ok(&["--root", root_str, "timer", "start", "BUG-0001"], None);
+
+    let status_out = run_neb_ok(
+        &["--root", root_str, "timer", "status", "bug-0001", "--json"],
+        None,
+    );
+    let status_json: Value =
+        serde_json::from_str(&status_out).expect("timer status output should be valid JSON");
+    assert_eq!(status_json["active"], true);
+    assert_eq!(status_json["item_id"], "BUG-0001");
+
+    let stop_out = run_neb_ok(
+        &["--root", root_str, "timer", "stop", "bug-0001", "--json"],
+        None,
+    );
+    let stop_json: Value =
+        serde_json::from_str(&stop_out).expect("timer stop output should be valid JSON");
+    assert_eq!(stop_json["action"], "stop");
+    assert_eq!(stop_json["active"], false);
+    assert_eq!(stop_json["item_id"], "BUG-0001");
+
+    let after_stop = run_neb_json(&["--root", root_str, "timer", "status"], None);
+    assert_eq!(after_stop["active"], false);
+}
+
+#[test]
+fn cli_component_init_rejects_invalid_type() {
+    let temp = TempDir::new().expect("create temp dir for invalid component type test");
+    let root_str = temp.path().to_str().unwrap();
+
+    TrackerStorage::init_standard(temp.path(), "InvalidComponentTypeTest").unwrap();
+    fs::create_dir_all(temp.path().join("pkg")).expect("create pkg directory");
+
+    let output = run_neb(
+        &[
+            "--root",
+            root_str,
+            "component",
+            "init",
+            "pkg",
+            "--type",
+            "not_a_real_type",
+        ],
+        None,
+    );
+    assert!(
+        !output.status.success(),
+        "component init with invalid --type should fail"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("Validation error") || stderr.contains("not_a_real_type"),
+        "expected validation error mentioning invalid type, got: {stderr}"
+    );
+    assert!(
+        !temp.path().join("pkg/nebulous.component.toml").exists(),
+        "invalid component init must not write pkg/nebulous.component.toml"
+    );
+}
+
+#[test]
+fn cli_json_mode_suppresses_stderr_timer_notes() {
+    let temp = TempDir::new().expect("create temp dir for json stderr suppression test");
+    let root_str = temp.path().to_str().unwrap();
+
+    TrackerStorage::init_standard(temp.path(), "JsonStderrSuppressionTest").unwrap();
+    fs::write(temp.path().join(".tracker/.timer.toml"), "garbage = [")
+        .expect("seed corrupt .timer.toml");
+
+    let next_out = run_neb(&["--root", root_str, "--json", "next"], None);
+    assert!(
+        next_out.status.success(),
+        "neb --json next should succeed with corrupt timer: {}",
+        String::from_utf8_lossy(&next_out.stderr)
+    );
+    let next_stdout = String::from_utf8_lossy(&next_out.stdout);
+    let next_stderr = String::from_utf8_lossy(&next_out.stderr);
+    let _: Value =
+        serde_json::from_str(&next_stdout).expect("neb --json next stdout should be valid JSON");
+    assert!(
+        next_stderr.is_empty(),
+        "expected empty stderr for `neb --json next`, got: {next_stderr}"
+    );
+
+    let status_out = run_neb(&["--root", root_str, "--json", "timer", "status"], None);
+    assert!(
+        status_out.status.success(),
+        "neb --json timer status should succeed: {}",
+        String::from_utf8_lossy(&status_out.stderr)
+    );
+    let status_stdout = String::from_utf8_lossy(&status_out.stdout);
+    let status_stderr = String::from_utf8_lossy(&status_out.stderr);
+    let _: Value = serde_json::from_str(&status_stdout)
+        .expect("neb --json timer status stdout should be valid JSON");
+    assert!(
+        status_stderr.is_empty(),
+        "expected empty stderr for `neb --json timer status`, got: {status_stderr}"
+    );
+}

@@ -1001,7 +1001,10 @@ struct StartDryRunOutputJson {
     title: String,
 }
 
-fn warn_if_capped(stopped: Option<&StoppedTimerSession>) {
+fn warn_if_capped(stopped: Option<&StoppedTimerSession>, json: bool) {
+    if json {
+        return;
+    }
     if let Some(s) = stopped {
         if let Some(n) = s.capped_from {
             let item = &s.timer.item_id;
@@ -1013,7 +1016,10 @@ fn warn_if_capped(stopped: Option<&StoppedTimerSession>) {
     }
 }
 
-fn note_quarantined_timer(storage: &TrackerStorage) {
+fn note_quarantined_timer(storage: &TrackerStorage, json: bool) {
+    if json {
+        return;
+    }
     if let Some(p) = storage.quarantined_timer_path() {
         let root = storage.project_root();
         let rel = p.strip_prefix(&root).unwrap_or(&p);
@@ -1044,10 +1050,10 @@ fn handle_start(
                 scope_id: loc.scope_id,
                 title: loc.stub.title,
             })?;
-            note_quarantined_timer(storage);
+            note_quarantined_timer(storage, json);
             return Ok(out);
         }
-        note_quarantined_timer(storage);
+        note_quarantined_timer(storage, json);
         return Ok(format!(
             "Would start {} ({}/{}): {}",
             loc.stub.id, loc.phase_id, loc.scope_id, loc.stub.title
@@ -1055,7 +1061,7 @@ fn handle_start(
     }
 
     let started = storage.start_work_item(id, note, cwd)?;
-    warn_if_capped(started.stopped_previous.as_ref());
+    warn_if_capped(started.stopped_previous.as_ref(), json);
     let copied_to_clipboard = if copy {
         try_copy_to_clipboard(&started.context.bounded_prompt)
     } else {
@@ -1078,7 +1084,7 @@ fn handle_start(
             copied_to_clipboard,
             agent_context: started.context,
         })?;
-        note_quarantined_timer(storage);
+        note_quarantined_timer(storage, json);
         return Ok(out);
     }
 
@@ -1109,7 +1115,7 @@ fn handle_start(
         out,
         "Next Suggested Action: Implement the fix/feature, then run `neb done -m \"<summary>\"` (or `neb move prod` to advance stage)."
     );
-    note_quarantined_timer(storage);
+    note_quarantined_timer(storage, json);
     Ok(out)
 }
 
@@ -1117,7 +1123,7 @@ fn handle_next(storage: &TrackerStorage, cwd: Option<&Path>, json: bool) -> Resu
     let report = storage.compute_whats_next(cwd)?;
     if json {
         let out = to_json_pretty(&report)?;
-        note_quarantined_timer(storage);
+        note_quarantined_timer(storage, json);
         return Ok(out);
     }
 
@@ -1175,7 +1181,7 @@ fn handle_next(storage: &TrackerStorage, cwd: Option<&Path>, json: bool) -> Resu
         .map(|r| r.suggested_command.as_str())
         .unwrap_or("neb feat \"<title>\"");
     let _ = write!(out, "\nNext Suggested Action: Run `{top_cmd}`");
-    note_quarantined_timer(storage);
+    note_quarantined_timer(storage, json);
     Ok(out)
 }
 
@@ -1276,7 +1282,7 @@ fn handle_status(
 ) -> Result<String> {
     let loc = storage.locate_item(id)?;
     let change = storage.update_item_status_reporting(id, status)?;
-    warn_if_capped(change.stopped_timer.as_ref());
+    warn_if_capped(change.stopped_timer.as_ref(), json);
     let detail = change.detail;
 
     if json {
@@ -1326,14 +1332,14 @@ fn handle_close(
 
     if !commit_changes {
         let change = storage.close_item_reporting(&resolved_id, summary, commit, merged)?;
-        warn_if_capped(change.stopped_timer.as_ref());
+        warn_if_capped(change.stopped_timer.as_ref(), json);
         let detail = change.detail;
         return render_close(detail, None, summary, json);
     }
 
     let (change, commit_outcome) =
         storage.close_item_and_commit(&resolved_id, summary, commit, merged, paths)?;
-    warn_if_capped(change.stopped_timer.as_ref());
+    warn_if_capped(change.stopped_timer.as_ref(), json);
     render_close(
         change.detail,
         Some(commit_outcome.commit_sha),
@@ -1443,6 +1449,7 @@ fn handle_timer(storage: &TrackerStorage, action: &TimerCommand, json: bool) -> 
     match action {
         TimerCommand::Start { id, note } => {
             let timer = storage.start_timer(id, note.clone())?;
+            note_quarantined_timer(storage, json);
             if json {
                 return to_json_pretty(&TimerActionOutputJson {
                     action: "start",
@@ -1466,7 +1473,7 @@ fn handle_timer(storage: &TrackerStorage, action: &TimerCommand, json: bool) -> 
         TimerCommand::Stop { id } => {
             if let Some(expected_id) = id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
                 if let Some(active) = storage.read_active_timer()? {
-                    if active.item_id != expected_id {
+                    if !active.item_id.eq_ignore_ascii_case(expected_id) {
                         return Err(TrackerError::ValidationError(format!(
                             "Active timer is running for '{}', not '{}'",
                             active.item_id, expected_id
@@ -1474,7 +1481,14 @@ fn handle_timer(storage: &TrackerStorage, action: &TimerCommand, json: bool) -> 
                     }
                 }
             }
-            let session = storage.stop_timer()?;
+            let session = match storage.stop_timer() {
+                Ok(session) => session,
+                Err(err) => {
+                    note_quarantined_timer(storage, json);
+                    return Err(err);
+                }
+            };
+            note_quarantined_timer(storage, json);
             if json {
                 return to_json_pretty(&TimerActionOutputJson {
                     action: "stop",
@@ -1508,7 +1522,9 @@ fn handle_timer(storage: &TrackerStorage, action: &TimerCommand, json: bool) -> 
                 status_opt,
                 id.as_deref().map(str::trim).filter(|s| !s.is_empty()),
             ) {
-                (Some(st), Some(expected)) if st.timer.item_id != expected => None,
+                (Some(st), Some(expected)) if !st.timer.item_id.eq_ignore_ascii_case(expected) => {
+                    None
+                }
                 (other, _) => other,
             };
 
@@ -1558,7 +1574,7 @@ fn handle_timer(storage: &TrackerStorage, action: &TimerCommand, json: bool) -> 
                     }
                 }
             };
-            note_quarantined_timer(storage);
+            note_quarantined_timer(storage, json);
             Ok(out)
         }
     }
@@ -1771,24 +1787,37 @@ pub fn read_pat_input(
     env_pat: Option<String>,
     mut reader: impl std::io::BufRead,
 ) -> Result<Option<Zeroizing<String>>> {
+    let env_pat = env_pat.map(Zeroizing::new);
     if pat_stdin {
         let mut line = Zeroizing::new(String::new());
         reader.read_line(&mut line)?;
-        let token = line.trim();
-        if token.is_empty() {
+        let trimmed_end = line.trim_end().len();
+        line.truncate(trimmed_end);
+        let leading_ws = line.len() - line.trim_start().len();
+        if leading_ws > 0 {
+            line.drain(..leading_ws);
+        }
+        if line.is_empty() {
             return Err(TrackerError::ValidationError(
                 "--pat-stdin was given but no Personal Access Token was read from stdin"
                     .to_string(),
             ));
         }
-        return Ok(Some(Zeroizing::new(token.to_string())));
+        return Ok(Some(line));
     }
-    let env_pat = env_pat.map(Zeroizing::new);
-    Ok(env_pat
-        .as_ref()
-        .map(|t| t.trim())
-        .filter(|t| !t.is_empty())
-        .map(|t| Zeroizing::new(t.to_string())))
+    let Some(mut pat) = env_pat else {
+        return Ok(None);
+    };
+    let trimmed_end = pat.trim_end().len();
+    pat.truncate(trimmed_end);
+    let leading_ws = pat.len() - pat.trim_start().len();
+    if leading_ws > 0 {
+        pat.drain(..leading_ws);
+    }
+    if pat.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(pat))
 }
 
 fn handle_sync(
@@ -2599,17 +2628,19 @@ fn handle_component(
                         .collect()
                 });
 
-            let resolved_type = component_type
+            let resolved_type = match component_type
                 .as_deref()
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .map(|raw| {
-                    ComponentType::from_str(raw)
-                        .map(|t| t.to_string())
-                        .unwrap_or_else(|_| raw.to_string())
-                })
-                .or_else(|| existing.as_ref().map(|c| c.component_type.clone()))
-                .unwrap_or_else(|| ComponentType::Custom.to_string());
+            {
+                Some(raw) => ComponentType::from_str(raw)
+                    .map(|t| t.to_string())
+                    .map_err(|err| TrackerError::ValidationError(err.to_string()))?,
+                None => existing
+                    .as_ref()
+                    .map(|c| c.component_type.clone())
+                    .unwrap_or_else(|| ComponentType::Custom.to_string()),
+            };
 
             let mut manifest = existing.unwrap_or_else(|| {
                 ComponentManifest::new(&inferred_id, &inferred_name, &norm_dir, &resolved_type)
