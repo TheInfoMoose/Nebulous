@@ -2,11 +2,11 @@
 id = "BUG-0022"
 type = "bug"
 title = "[AUD-19] arboard blocks indefinitely on stalled X11 sockets (neb start --copy, neb context --copy, TUI s/c)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "nebulous_cli"
 created_at = "2026-11-25T03:28:23Z"
-updated_at = "2026-11-25T03:28:23Z"
+updated_at = "2026-12-01T04:45:32Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "c543756"
+summary = "Resolved in STEP 50B (Phase 32): bounded arboard clipboard calls with worker-thread timeout and OSC 52 fallback"

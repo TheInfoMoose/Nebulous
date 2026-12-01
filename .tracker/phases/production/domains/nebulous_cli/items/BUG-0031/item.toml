@@ -2,11 +2,11 @@
 id = "BUG-0031"
 type = "bug"
 title = "[AUD-31] Minor CLI hygiene & input validation (NEB_GIT_PAT zeroization, --json stderr warnings, case-sensitive timer IDs, invalid --type, Wayland feature)"
-status = "open"
+status = "closed"
 severity = "low"
 scope_ref = "nebulous_cli"
 created_at = "2026-11-25T03:28:23Z"
-updated_at = "2026-11-25T03:28:23Z"
+updated_at = "2026-12-01T04:45:32Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "975812c"
+summary = "Resolved in STEP 50D (Phase 32): fixed CLI hygiene (NEB_GIT_PAT zeroize, --json stderr suppression, case-insensitive timer IDs, strict component --type, Linux-gated wayland feature, main.rs JSON escaping)"
