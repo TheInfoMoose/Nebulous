@@ -559,6 +559,64 @@ fn render_footer_bar(frame: &mut Frame, app: &TuiApp, area: Rect) {
     frame.render_widget(para, area);
 }
 
+/// Counts how many visual rows `text` occupies when word-wrapped to `max_width`
+/// columns with `Wrap { trim: false }` while preserving explicit `'\n'` breaks.
+fn wrapped_line_count(text: &str, max_width: usize) -> usize {
+    if max_width == 0 {
+        return text.split('\n').count();
+    }
+    let mut total_lines = 0usize;
+    for raw_line in text.split('\n') {
+        if raw_line.is_empty() {
+            total_lines += 1;
+            continue;
+        }
+        let mut lines = 1usize;
+        let mut col = 0usize;
+        let mut chars = raw_line.chars().peekable();
+        while let Some(&ch) = chars.peek() {
+            if ch.is_whitespace() {
+                chars.next();
+                let mut buf = [0u8; 4];
+                let ch_str: &str = ch.encode_utf8(&mut buf);
+                let w = Span::raw(ch_str).width().max(1);
+                if col + w > max_width {
+                    lines += 1;
+                    col = w.min(max_width);
+                } else {
+                    col += w;
+                }
+            } else {
+                let mut word = String::new();
+                while let Some(&c) = chars.peek() {
+                    if c.is_whitespace() {
+                        break;
+                    }
+                    word.push(c);
+                    chars.next();
+                }
+                let word_w = Span::raw(word.as_str()).width();
+                if col > 0 && col + word_w > max_width {
+                    lines += 1;
+                    col = 0;
+                }
+                if word_w > max_width {
+                    let mut rem = word_w;
+                    while rem > max_width {
+                        lines += 1;
+                        rem -= max_width;
+                    }
+                    col = rem;
+                } else {
+                    col += word_w;
+                }
+            }
+        }
+        total_lines += lines;
+    }
+    total_lines
+}
+
 /// Renders the `New Bug` / `New Feature` creation modal with dedicated locked rows
 /// (`Constraint::Length(3)` per single-line field, `Constraint::Min(4)` for description),
 /// horizontal cursor-window scrolling, and inline `[REQUIRED FIELD LOCK]` validation alerts.
@@ -621,42 +679,32 @@ pub fn render_create_modal(frame: &mut Frame, create: &CreateModalState, area: R
         let is_focused = create.focused_field == *field;
         let is_locked = create.required_lock_field == Some(*field);
 
-        let (label, raw_value) = match field {
-            CreateField::Title => (
+        let label = match field {
+            CreateField::Title => {
                 if is_locked {
                     " [1] Title *REQUIRED* [REQUIRED FIELD LOCK] "
                 } else {
                     " [1] Title *REQUIRED* "
-                },
-                create.title.clone(),
-            ),
-            CreateField::Scope => (
+                }
+            }
+            CreateField::Scope => {
                 if is_locked {
                     " [2] Scope *REQUIRED* [REQUIRED FIELD LOCK] "
                 } else {
                     " [2] Scope *REQUIRED* (←/→ or type) "
-                },
-                create.scope.clone(),
-            ),
-            CreateField::Stage => (
+                }
+            }
+            CreateField::Stage => {
                 if is_locked {
                     " [3] Stage *REQUIRED* [REQUIRED FIELD LOCK] "
                 } else {
                     " [3] Stage *REQUIRED* (←/→ or type) "
-                },
-                create.stage.clone(),
-            ),
-            CreateField::Severity => (
-                " [4] Severity *REQUIRED* (←/→ or 1-4) ",
-                format!(
-                    "{}  ( [1] low  [2] medium  [3] high  [4] critical )",
-                    create.severity
-                ),
-            ),
-            CreateField::Description => (
-                " [5] Description (optional Markdown) ",
-                create.description.clone(),
-            ),
+                }
+            }
+            CreateField::Severity => " [4] Severity *REQUIRED* (←/→ or 1-4) ",
+            CreateField::Description => {
+                " [5] Description (optional Markdown, Shift+Enter newline) "
+            }
         };
 
         let border_style = if is_locked {
@@ -668,20 +716,6 @@ pub fn render_create_modal(frame: &mut Frame, create: &CreateModalState, area: R
                 .add_modifier(Modifier::BOLD)
         } else {
             Style::default().fg(AMBER_DIM).bg(PANEL_BG)
-        };
-
-        let (scrolled_val, offset) =
-            input_scroll_window(&raw_value, field_inner_width.saturating_sub(2));
-        let display_val = if is_locked && raw_value.trim().is_empty() {
-            "[REQUIRED FIELD LOCK] Enter non-empty value".to_string()
-        } else if is_focused {
-            if offset > 0 {
-                format!("«{scrolled_val}█")
-            } else {
-                format!("{scrolled_val}█")
-            }
-        } else {
-            scrolled_val
         };
 
         let val_style = if is_locked {
@@ -701,14 +735,93 @@ pub fn render_create_modal(frame: &mut Frame, create: &CreateModalState, area: R
             .border_style(border_style)
             .style(Style::default().fg(AMBER_PRIMARY).bg(PANEL_BG));
 
-        let field_para =
-            Paragraph::new(Line::from(Span::styled(display_val, val_style))).block(field_block);
-        frame.render_widget(field_para, chunks[idx]);
+        match field {
+            CreateField::Severity => {
+                const SEVERITY_OPTIONS: [(Severity, &str); 4] = [
+                    (Severity::Low, "[1] low"),
+                    (Severity::Medium, "[2] medium"),
+                    (Severity::High, "[3] high"),
+                    (Severity::Critical, "[4] critical"),
+                ];
+                let active_sev_style = if is_focused {
+                    Style::default()
+                        .fg(BG_BLACK)
+                        .bg(AMBER_BRIGHT)
+                        .add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default()
+                        .fg(BG_BLACK)
+                        .bg(AMBER_PRIMARY)
+                        .add_modifier(Modifier::BOLD)
+                };
+                let inactive_sev_style = Style::default().fg(AMBER_DIM).bg(PANEL_BG);
+                let sep_style = Style::default().fg(AMBER_DIM).bg(PANEL_BG);
+                let mut spans = Vec::with_capacity(SEVERITY_OPTIONS.len() * 2);
+                for (opt_idx, (sev, opt_label)) in SEVERITY_OPTIONS.iter().enumerate() {
+                    if opt_idx > 0 {
+                        spans.push(Span::styled(" ", sep_style));
+                    }
+                    let opt_style = if create.severity == *sev {
+                        active_sev_style
+                    } else {
+                        inactive_sev_style
+                    };
+                    spans.push(Span::styled(format!(" {opt_label} "), opt_style));
+                }
+                let field_para = Paragraph::new(Line::from(spans)).block(field_block);
+                frame.render_widget(field_para, chunks[idx]);
+            }
+            CreateField::Description => {
+                let desc_text = if is_focused {
+                    format!("{}█", create.description)
+                } else {
+                    create.description.clone()
+                };
+                let desc_lines: Vec<Line<'static>> = desc_text
+                    .split('\n')
+                    .map(|line| Line::from(Span::styled(line.to_string(), val_style)))
+                    .collect();
+                let desc_inner = field_block.inner(chunks[idx]);
+                let total_visual_lines = wrapped_line_count(&desc_text, desc_inner.width as usize);
+                let scroll_y = total_visual_lines
+                    .saturating_sub(desc_inner.height as usize)
+                    .min(u16::MAX as usize) as u16;
+                let field_para = Paragraph::new(desc_lines)
+                    .block(field_block)
+                    .wrap(Wrap { trim: false })
+                    .scroll((scroll_y, 0));
+                frame.render_widget(field_para, chunks[idx]);
+            }
+            CreateField::Title | CreateField::Scope | CreateField::Stage => {
+                let raw_value = match field {
+                    CreateField::Title => create.title.as_str(),
+                    CreateField::Scope => create.scope.as_str(),
+                    CreateField::Stage => create.stage.as_str(),
+                    CreateField::Severity | CreateField::Description => unreachable!(),
+                };
+                let (scrolled_val, offset) =
+                    input_scroll_window(raw_value, field_inner_width.saturating_sub(2));
+                let display_val = if is_locked && raw_value.trim().is_empty() {
+                    "[REQUIRED FIELD LOCK] Enter non-empty value".to_string()
+                } else if is_focused {
+                    if offset > 0 {
+                        format!("«{scrolled_val}█")
+                    } else {
+                        format!("{scrolled_val}█")
+                    }
+                } else {
+                    scrolled_val
+                };
+                let field_para = Paragraph::new(Line::from(Span::styled(display_val, val_style)))
+                    .block(field_block);
+                frame.render_widget(field_para, chunks[idx]);
+            }
+        }
     }
 
     let footer_chunk = chunks[visible_fields.len()];
-    let footer_line = if create.required_lock_field.is_some() {
-        Line::from(vec![
+    let footer_lines = if create.required_lock_field.is_some() {
+        vec![Line::from(vec![
             Span::styled(
                 " [REQUIRED FIELD LOCK] ",
                 Style::default()
@@ -720,15 +833,21 @@ pub fn render_create_modal(frame: &mut Frame, create: &CreateModalState, area: R
                 "Complete required field before pressing [Enter] │ [Esc] Cancel",
                 Style::default().fg(AMBER_BRIGHT).bg(PANEL_BG),
             ),
-        ])
+        ])]
     } else {
-        Line::from(vec![Span::styled(
-            " [Tab/↑/↓] Field  [←/→] Cycle Scope/Stage/Sev  [Enter] Create  [Esc] Cancel",
-            Style::default().fg(AMBER_DIM).bg(PANEL_BG),
-        )])
+        vec![
+            Line::from(vec![Span::styled(
+                " [Tab/↑/↓] Field  [←/→] Cycle  [Shift+Enter/Ctrl+J] Newline",
+                Style::default().fg(AMBER_DIM).bg(PANEL_BG),
+            )]),
+            Line::from(vec![Span::styled(
+                " [Enter] Create  [Esc] Cancel",
+                Style::default().fg(AMBER_DIM).bg(PANEL_BG),
+            )]),
+        ]
     };
     frame.render_widget(
-        Paragraph::new(footer_line).style(Style::default().fg(AMBER_PRIMARY).bg(PANEL_BG)),
+        Paragraph::new(footer_lines).style(Style::default().fg(AMBER_PRIMARY).bg(PANEL_BG)),
         footer_chunk,
     );
 }

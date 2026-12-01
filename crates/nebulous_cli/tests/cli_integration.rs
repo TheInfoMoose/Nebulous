@@ -3140,3 +3140,236 @@ fn cli_json_mode_suppresses_stderr_timer_notes() {
         "expected empty stderr for `neb --json timer status`, got: {status_stderr}"
     );
 }
+
+#[test]
+fn tui_create_modal_description_wraps_and_supports_newlines() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use nebulous_cli::tui::{render_to_buffer, CreateField, TuiApp};
+
+    let temp = TempDir::new().expect("create temp dir for TUI description wrap test");
+    let root = temp.path();
+
+    let storage = TrackerStorage::init_standard(root, "TuiDescWrapTest").unwrap();
+    let crate_dir = root.join("crates/ui_core");
+    fs::create_dir_all(&crate_dir).unwrap();
+    storage
+        .create_scope(
+            Some("pre_production"),
+            "ui_core",
+            "crates/ui_core",
+            vec!["rust".to_string()],
+            Some("UI core scope".to_string()),
+        )
+        .unwrap();
+
+    let mut app = TuiApp::new(storage.clone(), Some(crate_dir)).unwrap();
+    app.press_char('b').unwrap(); // Open CreateModal (Bug)
+    app.type_text("Multiline description wrap regression")
+        .unwrap();
+
+    // Tab through Scope, Stage, Severity -> Description
+    app.press_key(KeyCode::Tab).unwrap();
+    app.press_key(KeyCode::Tab).unwrap();
+    app.press_key(KeyCode::Tab).unwrap();
+    app.press_key(KeyCode::Tab).unwrap();
+    if let Some(nebulous_cli::tui::ActiveModal::Create(ref c)) = app.modal {
+        assert_eq!(c.focused_field, CreateField::Description);
+    } else {
+        panic!("Expected CreateModal to be open");
+    }
+
+    let long_first_line = "First paragraph line that is intentionally longer than ninety characters so it wraps across multiple rows inside the 80x24 modal";
+    assert!(long_first_line.len() > 90);
+    app.type_text(long_first_line).unwrap();
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT))
+        .unwrap();
+    app.type_text("Second paragraph line").unwrap();
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT))
+        .unwrap();
+    app.type_text("Third line").unwrap();
+
+    assert!(
+        app.modal.is_some(),
+        "Shift+Enter and Alt+Enter in Description must insert newlines without submitting modal"
+    );
+
+    let buf = render_to_buffer(&mut app, 80, 24);
+    let rows: Vec<String> = (0..24)
+        .map(|y| {
+            (0..80)
+                .map(|x| buf.cell((x, y)).unwrap().symbol())
+                .collect::<String>()
+        })
+        .collect();
+
+    let second_row = rows
+        .iter()
+        .position(|r| r.contains("Second paragraph line"))
+        .expect("expected 'Second paragraph line' to be visible in 80x24 modal buffer");
+    let third_row = rows
+        .iter()
+        .position(|r| r.contains("Third line"))
+        .expect("expected 'Third line' to be visible in 80x24 modal buffer");
+    assert_ne!(
+        second_row, third_row,
+        "Second paragraph line and Third line must render on distinct rows"
+    );
+    assert!(
+        third_row > second_row,
+        "Third line (row {third_row}) must appear below Second paragraph line (row {second_row})"
+    );
+    assert!(
+        rows[..second_row]
+            .iter()
+            .any(|r| r.contains("wraps across multiple rows") || r.contains("80x24 modal")),
+        "Wrapped tail of the long first line must remain visible above the second paragraph"
+    );
+
+    // Also verify Ctrl+J inserts a newline and vertically scrolls so the bottom line stays visible
+    app.handle_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::CONTROL))
+        .unwrap();
+    app.type_text("Fourth line via Ctrl+J").unwrap();
+    assert!(
+        app.modal.is_some(),
+        "Ctrl+J in Description must insert a newline without submitting modal"
+    );
+    let scrolled_buf = render_to_buffer(&mut app, 80, 24);
+    let scrolled_rows: Vec<String> = (0..24)
+        .map(|y| {
+            (0..80)
+                .map(|x| scrolled_buf.cell((x, y)).unwrap().symbol())
+                .collect::<String>()
+        })
+        .collect();
+    assert!(
+        scrolled_rows
+            .iter()
+            .any(|r| r.contains("Fourth line via Ctrl+J")),
+        "Description box must scroll vertically so the newest bottom line stays visible"
+    );
+
+    // Plain Enter submits the modal and persists newlines to desc.md
+    app.press_key(KeyCode::Enter).unwrap();
+    assert!(
+        app.modal.is_none(),
+        "Plain Enter must submit the CreateModal"
+    );
+    let created = app
+        .items
+        .iter()
+        .find(|i| i.title == "Multiline description wrap regression")
+        .expect("created bug must appear in TUI item list");
+    let desc_path = root
+        .join(".tracker/phases")
+        .join(&created.phase_id)
+        .join("domains")
+        .join(&created.scope_id)
+        .join("items")
+        .join(&created.id)
+        .join("desc.md");
+    let desc_content = fs::read_to_string(&desc_path).expect("desc.md should be written");
+    assert!(
+        desc_content.contains(&format!(
+            "{long_first_line}\nSecond paragraph line\nThird line\nFourth line via Ctrl+J"
+        )),
+        "saved desc.md must preserve explicit '\\n' line breaks, got:\n{desc_content}"
+    );
+}
+
+#[test]
+fn tui_create_modal_severity_highlights_without_shifting() {
+    use crossterm::event::KeyCode;
+    use nebulous_cli::tui::{render_to_buffer, CreateField, TuiApp};
+
+    let temp = TempDir::new().expect("create temp dir for TUI severity highlight test");
+    let root = temp.path();
+
+    let storage = TrackerStorage::init_standard(root, "TuiSeverityHighlightTest").unwrap();
+    let crate_dir = root.join("crates/ui_core");
+    fs::create_dir_all(&crate_dir).unwrap();
+    storage
+        .create_scope(
+            Some("pre_production"),
+            "ui_core",
+            "crates/ui_core",
+            vec!["rust".to_string()],
+            Some("UI core scope".to_string()),
+        )
+        .unwrap();
+
+    let mut app = TuiApp::new(storage, Some(crate_dir)).unwrap();
+    app.press_char('b').unwrap(); // Open CreateModal
+    app.press_key(KeyCode::Tab).unwrap(); // Scope
+    app.press_key(KeyCode::Tab).unwrap(); // Stage
+    app.press_key(KeyCode::Tab).unwrap(); // Severity
+    if let Some(nebulous_cli::tui::ActiveModal::Create(ref c)) = app.modal {
+        assert_eq!(c.focused_field, CreateField::Severity);
+    } else {
+        panic!("Expected CreateModal to be open");
+    }
+
+    let labels = ["[1] low", "[2] medium", "[3] high", "[4] critical"];
+
+    let inspect = |app: &mut TuiApp, active_idx: usize| -> [(u16, u16); 4] {
+        let buf = render_to_buffer(app, 80, 24);
+        let mut positions = [(0u16, 0u16); 4];
+        let mut styles = Vec::with_capacity(4);
+        for (i, label) in labels.iter().enumerate() {
+            let mut found = None;
+            for y in 0..24u16 {
+                let row: String = (0..80u16)
+                    .map(|x| buf.cell((x, y)).unwrap().symbol())
+                    .collect();
+                if let Some(byte_col) = row.find(label) {
+                    let x = row[..byte_col].chars().count() as u16;
+                    found = Some((x, y));
+                    break;
+                }
+            }
+            let (x, y) = found.unwrap_or_else(|| {
+                panic!("Expected severity option '{label}' in 80x24 buffer");
+            });
+            positions[i] = (x, y);
+            let cell = buf.cell((x, y)).unwrap();
+            styles.push((cell.fg, cell.bg, cell.modifier));
+        }
+
+        let active_style = styles[active_idx];
+        for (i, st) in styles.iter().enumerate() {
+            if i != active_idx {
+                assert_ne!(
+                    active_style, *st,
+                    "Active severity '{}' style {:?} must differ from inactive '{}' style {:?}",
+                    labels[active_idx], active_style, labels[i], st
+                );
+            }
+        }
+        positions
+    };
+
+    // Select 1..4 directly via number keys
+    app.press_char('1').unwrap();
+    let baseline = inspect(&mut app, 0);
+
+    app.press_char('2').unwrap();
+    assert_eq!(inspect(&mut app, 1), baseline);
+
+    app.press_char('3').unwrap();
+    assert_eq!(inspect(&mut app, 2), baseline);
+
+    app.press_char('4').unwrap();
+    assert_eq!(inspect(&mut app, 3), baseline);
+
+    // Cycle via KeyCode::Right (Critical -> Low -> Medium -> High -> Critical)
+    app.press_key(KeyCode::Right).unwrap();
+    assert_eq!(inspect(&mut app, 0), baseline);
+
+    app.press_key(KeyCode::Right).unwrap();
+    assert_eq!(inspect(&mut app, 1), baseline);
+
+    app.press_key(KeyCode::Right).unwrap();
+    assert_eq!(inspect(&mut app, 2), baseline);
+
+    app.press_key(KeyCode::Right).unwrap();
+    assert_eq!(inspect(&mut app, 3), baseline);
+}

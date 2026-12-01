@@ -901,6 +901,19 @@ impl TuiApp {
             return Ok(());
         }
         if key.code == KeyCode::Enter {
+            if (key.modifiers.contains(KeyModifiers::SHIFT)
+                || key.modifiers.contains(KeyModifiers::ALT))
+                && matches!(
+                    self.modal,
+                    Some(ActiveModal::Create(ref create))
+                        if create.focused_field == CreateField::Description
+                )
+            {
+                if let Some(ActiveModal::Create(ref mut create)) = self.modal {
+                    create.description.push('\n');
+                }
+                return Ok(());
+            }
             return self.submit_active_modal();
         }
 
@@ -1054,7 +1067,12 @@ impl TuiApp {
                         _ => {}
                     },
                     CreateField::Description => {
-                        create.description.push(ch);
+                        if key.modifiers.contains(KeyModifiers::CONTROL) && matches!(ch, 'j' | 'J')
+                        {
+                            create.description.push('\n');
+                        } else if !key.modifiers.contains(KeyModifiers::CONTROL) {
+                            create.description.push(ch);
+                        }
                     }
                 },
                 _ => {}
