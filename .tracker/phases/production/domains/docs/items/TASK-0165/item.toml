@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0165"
 type = "task"
 title = "Reconcile docs/USAGE.md (missing core CLI commands, neb task scope inference, New Task modal) and docs/ARCHITECTURE.md (planning, storage::compat, clipboard, TASK-0001, id_scheme, .lock/.gitignore/.timer.toml.bak) (TASK-0114 part 2 / AUD-29)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "docs"
 created_at = "2026-12-01T11:49:50Z"
-updated_at = "2026-12-01T11:49:50Z"
+updated_at = "2026-12-01T12:16:55Z"
 source_ref = "STEP 51F"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 3
 iteration_count = 1
+last_timer_session = "TASK-0165@2026-12-01T12:13:17Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "d88ac03"
+summary = "STEP 51F: Reconcile `docs/USAGE.md` and `docs/ARCHITECTURE.md` (`TASK-0114` part 2 / `AUD-29`) (phased check PASS)"
