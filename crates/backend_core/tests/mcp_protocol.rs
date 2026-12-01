@@ -1112,3 +1112,145 @@ fn mcp_rollback_explicit_missing_item_returns_error_without_mutating_manifest() 
         "nebulous.component.toml must remain unmodified when explicit item_id is missing"
     );
 }
+
+#[test]
+fn rollback_to_pinned_release_dry_run_rejects_nonexistent_explicit_item_id() {
+    let temp = tempfile::TempDir::new().expect("create temp dir");
+    let root = temp.path().to_path_buf();
+    let storage = TrackerStorage::init_standard(&root, "McpRollbackDryRunExplicitItemTest")
+        .expect("init standard tracker");
+
+    let comp_dir = root.join("pkg");
+    fs::create_dir_all(&comp_dir).expect("create pkg dir");
+    let mut server = McpServer::from_storage(storage);
+    server
+        .call_tool(
+            "upsert_component_manifest",
+            serde_json::json!({
+                "id": "pkg",
+                "name": "Package Component",
+                "relative_path": "pkg",
+                "component_type": "custom"
+            }),
+        )
+        .expect("upsert component");
+    server
+        .call_tool(
+            "pin_stable_release",
+            serde_json::json!({
+                "component_id": "pkg",
+                "commit_sha": "good1234",
+                "dependency_pins": { "tool-a": "1.0.0" }
+            }),
+        )
+        .expect("pin stable release");
+    server
+        .call_tool(
+            "record_rolling_update",
+            serde_json::json!({
+                "component_id": "pkg",
+                "dependency_name": "tool-a",
+                "new_version": "2.0.0"
+            }),
+        )
+        .expect("record rolling update");
+
+    let created = server
+        .call_tool(
+            "create_item",
+            serde_json::json!({
+                "type": "bug",
+                "title": "Existing item for rollback preview"
+            }),
+        )
+        .expect("create_item should succeed");
+    let valid_id = created["id"]
+        .as_str()
+        .expect("created item id must be a string")
+        .to_string();
+
+    let manifest_path = comp_dir.join("nebulous.component.toml");
+    let before = fs::read(&manifest_path).expect("read component manifest before");
+
+    let default_dry_run_raw = server
+        .handle_raw_message(
+            r#"{"jsonrpc":"2.0","id":43,"method":"tools/call","params":{"name":"rollback_to_pinned_release","arguments":{"component_id":"pkg","item_id":"BUG-9999"}}}"#,
+        )
+        .expect("tools/call must return a JSON-RPC reply");
+    let default_dry_run_reply: Value =
+        serde_json::from_str(&default_dry_run_raw).expect("parse JSON-RPC reply");
+    assert_eq!(
+        default_dry_run_reply["result"]["isError"], true,
+        "expected isError: true for omitted dry_run with missing explicit item_id, got: {default_dry_run_reply}"
+    );
+    assert!(
+        default_dry_run_reply["result"]
+            .to_string()
+            .contains("BUG-9999"),
+        "expected error response to reference BUG-9999, got: {default_dry_run_reply}"
+    );
+    assert_eq!(
+        fs::read(&manifest_path).expect("read component manifest after default dry_run"),
+        before,
+        "nebulous.component.toml must remain unmodified after default dry_run error"
+    );
+
+    let explicit_dry_run_raw = server
+        .handle_raw_message(
+            r#"{"jsonrpc":"2.0","id":44,"method":"tools/call","params":{"name":"rollback_to_pinned_release","arguments":{"component_id":"pkg","dry_run":true,"item_id":"BUG-9999"}}}"#,
+        )
+        .expect("tools/call must return a JSON-RPC reply");
+    let explicit_dry_run_reply: Value =
+        serde_json::from_str(&explicit_dry_run_raw).expect("parse JSON-RPC reply");
+    assert_eq!(
+        explicit_dry_run_reply["result"]["isError"], true,
+        "expected isError: true for dry_run: true with missing explicit item_id, got: {explicit_dry_run_reply}"
+    );
+    assert!(
+        explicit_dry_run_reply["result"]
+            .to_string()
+            .contains("BUG-9999"),
+        "expected error response to reference BUG-9999, got: {explicit_dry_run_reply}"
+    );
+    assert_eq!(
+        fs::read(&manifest_path).expect("read component manifest after explicit dry_run"),
+        before,
+        "nebulous.component.toml must remain unmodified after explicit dry_run error"
+    );
+
+    let valid_request = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 45,
+        "method": "tools/call",
+        "params": {
+            "name": "rollback_to_pinned_release",
+            "arguments": {
+                "component_id": "pkg",
+                "dry_run": true,
+                "item_id": valid_id
+            }
+        }
+    })
+    .to_string();
+    let valid_raw = server
+        .handle_raw_message(&valid_request)
+        .expect("tools/call must return a JSON-RPC reply");
+    let valid_reply: Value = serde_json::from_str(&valid_raw).expect("parse JSON-RPC reply");
+    assert_ne!(
+        valid_reply["result"]["isError"], true,
+        "expected non-error reply for dry_run: true with valid explicit item_id, got: {valid_reply}"
+    );
+    assert_eq!(
+        valid_reply["result"]["structuredContent"]["dry_run"], true,
+        "expected structuredContent.dry_run == true, got: {valid_reply}"
+    );
+    assert_eq!(
+        valid_reply["result"]["structuredContent"]["would_record_regression_on"], valid_id,
+        "expected would_record_regression_on == {valid_id}, got: {valid_reply}"
+    );
+    assert_eq!(
+        fs::read(&manifest_path).expect("read component manifest after valid dry_run"),
+        before,
+        "nebulous.component.toml must remain unmodified after valid dry_run preview"
+    );
+}

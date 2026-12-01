@@ -2211,8 +2211,12 @@ impl McpServer {
                 )));
             };
 
-            let target_item_id = non_empty(parsed.item_id.as_deref())
-                .map(str::to_string)
+            let explicit_item_id = non_empty(parsed.item_id.as_deref()).map(str::to_string);
+            if let Some(ref item_id) = explicit_item_id {
+                storage.load_item_detail_by_id(item_id)?;
+            }
+
+            let target_item_id = explicit_item_id
                 .or_else(|| {
                     initial_manifest
                         .rolling_updates
