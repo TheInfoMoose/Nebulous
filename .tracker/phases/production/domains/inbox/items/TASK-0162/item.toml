@@ -4,11 +4,11 @@ schema_version = 2
 id = "TASK-0162"
 type = "task"
 title = "Harden CI/release workflows and deny.toml: SHA-pin GitHub Actions, add permissions: contents: read and --locked, enforce cargo deny check advisories bans licenses sources, and package only docs/USAGE.md and docs/ARCHITECTURE.md (TASK-0112 part 1 / AUD-16)"
-status = "open"
+status = "pending"
 severity = "medium"
 scope_ref = "inbox"
 created_at = "2026-12-01T11:49:50Z"
-updated_at = "2026-12-01T11:49:50Z"
+updated_at = "2026-12-01T12:06:14Z"
 source_ref = "STEP 51C"
 
 [effort]
