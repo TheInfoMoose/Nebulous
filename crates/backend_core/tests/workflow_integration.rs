@@ -848,7 +848,7 @@ fn test_phase_and_scope_management_and_metadata_updates() {
             None,
             "cosmic_interface",
             "crates/cosmic_interface",
-            vec!["rust".to_string(), "libcosmic".to_string()],
+            vec!["rust".to_string(), "ratatui".to_string()],
             None,
         )
         .expect("should create cosmic_interface scope in active phase");

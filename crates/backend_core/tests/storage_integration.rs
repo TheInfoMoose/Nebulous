@@ -155,7 +155,7 @@ fn seed_dogfood_tracker(root: &Path) -> TrackerStorage {
 
     storage
         .create_feature(
-            "Native libcosmic desktop GUI (`nebulous`)",
+            "Terminal dashboard UI (`nebulous_cli`)",
             Some("01_core_engine"),
             Some("cosmic_interface"),
             Severity::High,
@@ -1239,14 +1239,14 @@ fn test_orbit_component_manifest_pinning_rolling_updates_and_rollback() {
     orbit_iso.dependencies = vec![
         ComponentDependency::new(
             "linux-image-6.11-custom1",
-            "kernel_custom",
+            "package",
             ">=6.11.0",
             "6.11.4-custom1",
             "https://packages.example.com/kernel",
         ),
         ComponentDependency::new(
             "systemd",
-            "apt_sid",
+            "package",
             ">=256",
             "256.7-1",
             "http://packages.example.com/base rolling",
@@ -1302,7 +1302,7 @@ fn test_orbit_component_manifest_pinning_rolling_updates_and_rollback() {
             "orbit_iso",
             RollingUpdateEntry {
                 dependency_name: "linux-image-6.11-custom1".to_string(),
-                kind: "kernel_custom".to_string(),
+                kind: "package".to_string(),
                 previous_version: None,
                 new_version: "6.11.8-custom1".to_string(),
                 upstream_source: Some("https://packages.example.com/kernel".to_string()),
@@ -1497,7 +1497,7 @@ files = ["kernel/Kconfig", "kernel/Makefile"]
 
 [[dependencies]]
 name = "linux-source-6.11-custom1"
-kind = "kernel_custom"
+kind = "package"
 version_constraint = ">=6.11.0"
 current_version = "6.11.4-custom1"
 upstream_source = "https://packages.example.com/kernel"
@@ -1513,7 +1513,7 @@ linux-source-6.11-custom1 = "6.11.4-custom1"
 
 [[rolling_updates]]
 name = "linux-source-6.11-custom1"
-kind = "kernel_custom"
+kind = "package"
 from_version = "6.11.4-custom1"
 to_version = "6.11.8-custom1"
 status = "passed"
@@ -1795,7 +1795,7 @@ type = "os_image"
 
 [[dependencies]]
 package = "linux-image-custom"
-channel = "kernel_custom"
+channel = "package"
 constraint = ">=6.11"
 version = "6.11.4-custom1"
 source = "https://packages.example.com/kernel"
@@ -1817,7 +1817,7 @@ verified_at = 2026-11-03T14:29:00Z
 
 [[rolling_updates]]
 package = "linux-image-custom"
-kind = "kernel_custom"
+kind = "package"
 from_version = "6.11.2-custom1"
 to_version = "6.11.4-custom1"
 status = "passed"

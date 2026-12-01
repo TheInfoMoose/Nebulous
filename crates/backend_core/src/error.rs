@@ -87,7 +87,7 @@ pub enum TrackerError {
     LockTimeout { path: PathBuf, waited_ms: u64 },
 
     #[error(
-        "{path} has schema_version {found}; this neb supports up to {supported}. Upgrade neb."
+        "{path} has schema_version {found}; this Nebulous build supports up to {supported}. Upgrade Nebulous."
     )]
     UnsupportedSchema {
         path: PathBuf,
@@ -135,5 +135,22 @@ mod tests {
             TrackerError::TomlDeserialize { path: None, .. }
         ));
         assert!(err.to_string().starts_with("TOML deserialization error: "));
+    }
+
+    #[test]
+    fn unsupported_schema_display_mentions_nebulous_not_cli_binary() {
+        let err = TrackerError::UnsupportedSchema {
+            path: PathBuf::from(".tracker/project.toml"),
+            found: 9,
+            supported: 1,
+        };
+        let msg = err.to_string();
+        assert!(msg.contains(".tracker/project.toml"), "msg: {msg}");
+        assert!(msg.contains("schema_version 9"), "msg: {msg}");
+        assert!(msg.contains("up to 1"), "msg: {msg}");
+        assert!(msg.contains("Nebulous"), "msg: {msg}");
+        assert!(msg.contains("Upgrade Nebulous."), "msg: {msg}");
+        assert!(!msg.contains("this neb"), "msg: {msg}");
+        assert!(!msg.contains("neb"), "msg: {msg}");
     }
 }
