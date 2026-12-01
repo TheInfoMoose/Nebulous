@@ -3,11 +3,12 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
+use backend_core::models::item::is_hash_item_id;
 use backend_core::planning::{import_plan, parse_roadmap, ImportEntry};
 use backend_core::{
-    load_global_registry, normalize_relative_path_str, register_project, remove_project,
-    set_active_project, AgentContextBundle, ComponentDependency, ComponentManifest, ComponentType,
-    CreateItemInput, DocumentedCommitInput, GitAuthRequest, GlobalProjectRegistry,
+    load_global_registry, normalize_relative_path_str, parse_item_id_number, register_project,
+    remove_project, set_active_project, AgentContextBundle, ComponentDependency, ComponentManifest,
+    ComponentType, CreateItemInput, DocumentedCommitInput, GitAuthRequest, GlobalProjectRegistry,
     IngestionOptions, ItemDetail, ItemStatus, ItemType, McpServer, PhaseStatus,
     PinnedReleaseConfig, PreviousFix, ProjectCounters, RegisteredProject, Result, ScopeManifest,
     Severity, StoppedTimerSession, TrackerError, TrackerStorage, Zeroizing,
@@ -167,12 +168,14 @@ pub fn execute_to_string(cli: &Cli) -> Result<String> {
             dry_run,
         }) => {
             let storage = resolve_storage(cli.root.as_deref())?;
+            let cwd = resolve_context_cwd(&storage, cli.root.as_deref());
             handle_start(
                 &storage,
                 id.as_deref(),
                 note.clone(),
                 *copy,
                 *dry_run,
+                cwd.as_deref(),
                 cli.json,
             )
         }
@@ -564,6 +567,8 @@ struct InitOutputJson {
     components_ingested: usize,
     promoted_scopes: Vec<String>,
     registered_in_global_registry: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    warnings: Vec<String>,
 }
 
 fn handle_init(
@@ -590,23 +595,32 @@ fn handle_init(
         .unwrap_or_else(|| infer_project_name(&target_root));
 
     let storage = TrackerStorage::init(&target_root, &project_name, phase_id, phase_title)?;
+    let mut warnings = Vec::new();
     let (components_ingested, promoted_scopes) = if !no_ingest {
         match storage.ingest_project_directory(IngestionOptions::new().with_promote_all(true)) {
             Ok(report) => (report.components.len(), report.promoted_scopes),
-            Err(_) => (0, Vec::new()),
+            Err(err) => {
+                warnings.push(format!("project directory ingestion failed: {err}"));
+                (0, Vec::new())
+            }
         }
     } else {
         (0, Vec::new())
     };
 
     let registered_in_global_registry = if !no_register {
-        register_project(
+        match register_project(
             storage.project_root(),
             Some(&project_name),
             Vec::new(),
             true,
-        )
-        .is_ok()
+        ) {
+            Ok(_) => true,
+            Err(err) => {
+                warnings.push(format!("global project registration failed: {err}"));
+                false
+            }
+        }
     } else {
         false
     };
@@ -631,7 +645,12 @@ fn handle_init(
             components_ingested,
             promoted_scopes,
             registered_in_global_registry,
+            warnings,
         });
+    }
+
+    for warning in &warnings {
+        eprintln!("Warning: {warning}");
     }
 
     Ok(format!(
@@ -1011,11 +1030,11 @@ fn handle_start(
     note: Option<String>,
     copy: bool,
     dry_run: bool,
+    cwd: Option<&Path>,
     json: bool,
 ) -> Result<String> {
-    let cwd = std::env::current_dir().ok();
     if dry_run {
-        let resolved_id = storage.resolve_start_target(id, cwd.as_deref())?;
+        let resolved_id = storage.resolve_start_target(id, cwd)?;
         let loc = storage.locate_item(&resolved_id)?;
         if json {
             let out = to_json_pretty(&StartDryRunOutputJson {
@@ -1035,7 +1054,8 @@ fn handle_start(
         ));
     }
 
-    let started = storage.start_work_item(id, note, cwd.as_deref())?;
+    let started = storage.start_work_item(id, note, cwd)?;
+    warn_if_capped(started.stopped_previous.as_ref());
     let copied_to_clipboard = if copy {
         try_copy_to_clipboard(&started.context.bounded_prompt)
     } else {
@@ -1193,10 +1213,18 @@ fn handle_move(
             target.to_string(),
         ),
         (None, Some(explicit_id), Some(target)) => (explicit_id.to_string(), target.to_string()),
-        (None, Some(only_arg), None) => (
-            storage.resolve_active_or_inferred_item_id(None)?,
-            only_arg.to_string(),
-        ),
+        (None, Some(only_arg), None) => {
+            let upper = only_arg.to_ascii_uppercase();
+            if parse_item_id_number(&upper).is_some() || is_hash_item_id(&upper) {
+                return Err(TrackerError::ValidationError(format!(
+                    "Target stage is required after item ID '{only_arg}' (e.g. `neb move {only_arg} prod`)"
+                )));
+            }
+            (
+                storage.resolve_active_or_inferred_item_id(None)?,
+                only_arg.to_string(),
+            )
+        }
         (None, None, Some(target)) => (
             storage.resolve_active_or_inferred_item_id(None)?,
             target.to_string(),
@@ -1789,9 +1817,12 @@ fn handle_sync(
             allow_empty_ok: false,
         })?;
         if !commit_only {
-            duplicate_ids = storage.git_sync_with_report(message, auth)?.duplicate_ids;
+            let sync_outcome = storage.git_sync_with_report(message, auth)?;
+            duplicate_ids = sync_outcome.duplicate_ids;
+            sync_outcome.sha.or(Some(outcome.commit_sha))
+        } else {
+            Some(outcome.commit_sha)
         }
-        Some(outcome.commit_sha)
     } else if commit_only {
         storage.git_commit_tracker(message)?
     } else {
@@ -1846,13 +1877,14 @@ fn handle_sync_index(storage: &TrackerStorage, json: bool) -> Result<String> {
     }
 
     let mut out = format!(
-        "Reconciled .tracker/ indexes: {} phase(s), {} scope(s), {} item(s) ({} completed), counters: bug={}, feature={}",
+        "Reconciled .tracker/ indexes: {} phase(s), {} scope(s), {} item(s) ({} completed), counters: bug={}, feature={}, task={}",
         report.phases_reconciled,
         report.scopes_reconciled,
         report.total_items,
         report.completed_items,
         report.counters.bug,
-        report.counters.feature
+        report.counters.feature,
+        report.counters.task
     );
     out.push_str(&duplicate_id_warnings(&report.duplicate_ids));
     Ok(out)
@@ -2731,18 +2763,19 @@ fn handle_component(
                 )));
             };
 
-            let target_item_id = item
+            let explicit_item_id = item
                 .as_deref()
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .map(str::to_string)
-                .or_else(|| {
-                    initial
-                        .rolling_updates
-                        .iter()
-                        .rev()
-                        .find_map(|u| u.tracked_item_id.clone())
-                });
+                .map(str::to_string);
+            let explicit_item_provided = explicit_item_id.is_some();
+            let target_item_id = explicit_item_id.or_else(|| {
+                initial
+                    .rolling_updates
+                    .iter()
+                    .rev()
+                    .find_map(|u| u.tracked_item_id.clone())
+            });
 
             let final_manifest = if *no_restore {
                 initial
@@ -2764,7 +2797,13 @@ fn handle_component(
             let mut recurrence_count = None;
             let mut iteration_count = None;
             if let Some(ref item_id) = target_item_id {
-                if let Ok(detail) = storage.record_regression(item_id, Some(resolved_reason)) {
+                if explicit_item_provided {
+                    let detail = storage.record_regression(item_id, Some(resolved_reason))?;
+                    regression_recorded = true;
+                    recurrence_count = Some(detail.manifest.history.recurrence_count);
+                    iteration_count = Some(detail.manifest.effort.iteration_count);
+                } else if let Ok(detail) = storage.record_regression(item_id, Some(resolved_reason))
+                {
                     regression_recorded = true;
                     recurrence_count = Some(detail.manifest.history.recurrence_count);
                     iteration_count = Some(detail.manifest.effort.iteration_count);

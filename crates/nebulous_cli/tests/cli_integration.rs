@@ -2852,3 +2852,180 @@ fn cli_component_pin_rejects_invalid_dep_without_mutating_manifest() {
         "nebulous.component.toml must remain byte-for-byte unchanged on invalid --dep"
     );
 }
+
+#[test]
+fn cli_move_single_item_id_arg_is_rejected() {
+    let temp = TempDir::new().expect("create temp dir for single-arg move guard test");
+    let root_str = temp.path().to_str().unwrap();
+
+    let storage = TrackerStorage::init_standard(temp.path(), "MoveGuardTest").unwrap();
+    let (_loc, created) = storage
+        .create_bug("Guard single-arg move", None, None, Severity::Medium, None)
+        .unwrap();
+    assert_eq!(created.manifest.item.id, "BUG-0001");
+    let before_loc = storage.locate_item("BUG-0001").unwrap();
+
+    let output = run_neb(&["--root", root_str, "move", "BUG-0001"], None);
+    assert!(
+        !output.status.success(),
+        "neb move BUG-0001 without target stage must exit non-zero"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.to_ascii_lowercase().contains("target stage"),
+        "expected stderr to mention target stage, got: {stderr}"
+    );
+
+    let after_loc = storage.locate_item("BUG-0001").unwrap();
+    assert_eq!(
+        after_loc.phase_id, before_loc.phase_id,
+        "BUG-0001 must not move when target stage is omitted"
+    );
+}
+
+#[test]
+fn cli_sync_index_prints_task_counter() {
+    let temp = TempDir::new().expect("create temp dir for sync-index task counter test");
+    let root_str = temp.path().to_str().unwrap();
+
+    TrackerStorage::init_standard(temp.path(), "SyncIndexTaskTest").unwrap();
+    let created = run_neb_ok(
+        &["--root", root_str, "task", "Verify task counter output"],
+        None,
+    );
+    assert!(
+        created.contains("TASK-0001"),
+        "expected created task output to contain TASK-0001, got: {created}"
+    );
+
+    let stdout = run_neb_ok(&["--root", root_str, "sync-index"], None);
+    assert!(
+        stdout.contains("task=1"),
+        "expected sync-index output to contain 'task=1', got: {stdout}"
+    );
+}
+
+#[test]
+fn cli_rollback_explicit_item_propagates_error() {
+    let temp = TempDir::new().expect("create temp dir for explicit rollback item test");
+    let root_str = temp.path().to_str().unwrap();
+
+    TrackerStorage::init_standard(temp.path(), "RollbackExplicitItemTest").unwrap();
+    let comp_dir = temp.path().join("pkg");
+    fs::create_dir_all(&comp_dir).expect("create component subdir");
+
+    let init_out = run_neb(
+        &[
+            "--root",
+            root_str,
+            "component",
+            "init",
+            "pkg",
+            "--id",
+            "pkg",
+            "--name",
+            "Package Component",
+            "--type",
+            "custom",
+        ],
+        None,
+    );
+    assert!(
+        init_out.status.success(),
+        "component init should succeed: {}",
+        String::from_utf8_lossy(&init_out.stderr)
+    );
+
+    let pin_out = run_neb(
+        &[
+            "--root",
+            root_str,
+            "component",
+            "pin",
+            "pkg",
+            "--commit",
+            "good1234",
+        ],
+        None,
+    );
+    assert!(
+        pin_out.status.success(),
+        "component pin should succeed: {}",
+        String::from_utf8_lossy(&pin_out.stderr)
+    );
+
+    let rollback_out = run_neb(
+        &[
+            "--root",
+            root_str,
+            "component",
+            "rollback",
+            "pkg",
+            "--no-restore",
+            "--item",
+            "BUG-9999",
+        ],
+        None,
+    );
+    assert!(
+        !rollback_out.status.success(),
+        "component rollback with missing explicit --item must exit non-zero"
+    );
+    let stderr = String::from_utf8_lossy(&rollback_out.stderr);
+    assert!(
+        stderr.contains("BUG-9999"),
+        "expected stderr to reference BUG-9999, got: {stderr}"
+    );
+}
+
+#[test]
+fn cli_start_uses_root_cwd_and_warns_capped_timer() {
+    use backend_core::ActiveTimer;
+
+    let temp = TempDir::new().expect("create temp dir for start capped timer test");
+    let other_cwd = TempDir::new().expect("create separate cwd dir");
+    let root_str = temp.path().to_str().unwrap();
+
+    let storage = TrackerStorage::init_standard(temp.path(), "StartCappedTimerTest").unwrap();
+    let mut project = storage.read_project().unwrap();
+    project.metrics.max_session_minutes = 1;
+    storage.write_project(&project).unwrap();
+
+    let (_loc1, bug1) = storage
+        .create_bug("First bug", None, None, Severity::Medium, None)
+        .unwrap();
+    let (_loc2, bug2) = storage
+        .create_bug("Second bug", None, None, Severity::Medium, None)
+        .unwrap();
+    assert_eq!(bug1.manifest.item.id, "BUG-0001");
+    assert_eq!(bug2.manifest.item.id, "BUG-0002");
+
+    let bug1_loc = storage.locate_item("BUG-0001").unwrap();
+    let five_mins_ago = (jiff::Timestamp::now() - jiff::SignedDuration::from_mins(5)).to_string();
+    let timer = ActiveTimer::new(
+        "BUG-0001",
+        Some(bug1_loc.phase_id),
+        Some(bug1_loc.scope_id),
+        five_mins_ago,
+    );
+    fs::write(
+        temp.path().join(".tracker/.timer.toml"),
+        timer.to_toml_string().unwrap(),
+    )
+    .expect("seed active timer on BUG-0001");
+
+    let output = run_neb(
+        &["--root", root_str, "start", "BUG-0002", "--copy=false"],
+        Some(other_cwd.path()),
+    );
+    assert!(
+        output.status.success(),
+        "neb start BUG-0002 should succeed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("Warning: BUG-0001 session ran") && stderr.contains("logged 1m"),
+        "expected stderr to contain capped-session warning for BUG-0001, got: {stderr}"
+    );
+}
