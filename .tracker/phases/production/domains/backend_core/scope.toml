@@ -1057,6 +1057,6 @@ created_at = "2026-11-29T02:32:47Z"
 [[items.tasks]]
 id = "TASK-0154"
 title = "Remove CWD Path::exists() probe in mcp_auth_request/select_credential_account (BUG-0048) and defer write_component_manifest until after create_item in tool_record_rolling_update (BUG-0049)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-01T03:47:19Z"
