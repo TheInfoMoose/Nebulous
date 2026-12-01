@@ -1,0 +1,20 @@
+schema_version = 2
+
+[item]
+id = "TASK-0165"
+type = "task"
+title = "Reconcile docs/USAGE.md (missing core CLI commands, neb task scope inference, New Task modal) and docs/ARCHITECTURE.md (planning, storage::compat, clipboard, TASK-0001, id_scheme, .lock/.gitignore/.timer.toml.bak) (TASK-0114 part 2 / AUD-29)"
+status = "open"
+severity = "medium"
+scope_ref = "docs"
+created_at = "2026-12-01T11:49:50Z"
+updated_at = "2026-12-01T11:49:50Z"
+source_ref = "STEP 51F"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []

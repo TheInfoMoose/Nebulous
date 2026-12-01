@@ -231,3 +231,17 @@ title = "Fix TUI performance, dynamic phases, error surfacing, panic-hook restor
 status = "closed"
 severity = "medium"
 created_at = "2026-12-01T03:47:19Z"
+
+[[items.tasks]]
+id = "TASK-0160"
+title = "Fix TUI PanicHookGuard::drop unwind abort (BUG-0050), stage/timer bar tight fallback (BUG-0052), MoveModal dynamic stage key hint (BUG-0053), and footer [r] Reload legend (TASK-0114 TUI slice)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-01T11:49:50Z"
+
+[[items.tasks]]
+id = "TASK-0164"
+title = "Reconcile args.rs List --type help (task/chore), README.md (viewed-stage 1/2/3, t/r, TASK-XXXX, id_scheme), and CHANGELOG.md [Unreleased] entries (TASK-0114 part 1 / AUD-29)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-01T11:49:50Z"

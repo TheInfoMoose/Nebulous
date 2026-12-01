@@ -23,7 +23,7 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 - **Neon** never commits, never edits this file or the forbidden paths, and files bugs and scope lapses as **pending** neb items.
 - **Repeated failures** or a scope lapse defer the step. A step whose PRE_GATE then fails is deferred without running. Too many deferrals (`max(2, ceil(steps/3))`) stop the phase.
 
-**Phase goal (Phase 32):** Close Phase 31 review follow-ups (`BUG-0048`, `BUG-0049`) and resolve CLI/TUI stability, hygiene, and usability defects: bounded `arboard` clipboard timeout with OSC 52 fallback (`BUG-0022`), CLI command correctness and error propagation (`BUG-0027`, `BUG-0031`), TUI `CreateModal` description wrapping/newlines and severity highlighting (`BUG-0005`, `BUG-0006`, `BUG-0007`), and TUI performance, dynamic phases, error surfacing, panic-hook restoration, dynamic hash-ID column width, and `CloseModal` Unicode width truncation (`BUG-0028`, `BUG-0029`).
+**Phase goal (Phase 33):** Resolve Phase 32 review follow-ups (`BUG-0050`, `BUG-0051`, `BUG-0052`, `BUG-0053`), harden CI/release workflows and packaging scripts (`TASK-0112` / `AUD-16`), and reconcile CLI/TUI help and documentation parity (`TASK-0114` / `AUD-29`).
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = step ID); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -33,12 +33,12 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 50A** | `/goal` | Remove CWD `Path::exists()` probe in `mcp_auth_request`/`select_credential_account` (`BUG-0048`) and defer `write_component_manifest` until after `create_item` in `tool_record_rolling_update` (`BUG-0049`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/credential_hygiene.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
-| 2 | **STEP 50B** | `/goal` | Bound `arboard` clipboard calls in `clipboard.rs` with a worker-thread timeout and OSC 52 fallback (`BUG-0022` / `AUD-19`) | `crates/nebulous_cli/src/clipboard.rs` | — |
-| 3 | **STEP 50C** | `/goal` | Fix CLI correctness and error-swallowing bugs in `handle_sync`, `handle_start`, `handle_move`, `handle_sync_index`, `handle_init`, and `ComponentCommand::Rollback` (`BUG-0027` / `AUD-24`) | `crates/nebulous_cli/src/commands/mod.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | — |
-| 4 | **STEP 50D** | `/goal` | Fix CLI hygiene: zeroize `NEB_GIT_PAT`, suppress `--json` stderr timer notes + add to `TimerCommand::Start`/`Stop`, case-insensitive timer IDs, strict `ComponentCommand::Init --type`, Linux-gated Wayland feature, and `main.rs` JSON escaping (`BUG-0031` / `AUD-31`) | `crates/nebulous_cli/src/commands/mod.rs`, `crates/nebulous_cli/src/main.rs`, `crates/nebulous_cli/Cargo.toml`, `Cargo.lock`, `crates/nebulous_cli/tests/cli_integration.rs` | `STEP 50C` |
-| 5 | **STEP 50E** | `/goal` | Fix TUI `CreateModal` input UX: wrap multiline descriptions (`BUG-0005`), render fixed-position highlighted severity pills (`BUG-0006`), and support `Shift+Enter`/`Alt+Enter`/`Ctrl+J` line breaks in Description (`BUG-0007`) | `crates/nebulous_cli/src/tui/state.rs`, `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | — |
-| 6 | **STEP 50F** | `/boost` | Fix TUI performance, dynamic phases, error surfacing, panic-hook restoration, dynamic hash-ID column width, and `CloseModal` Unicode display-width truncation (`BUG-0028` / `AUD-25`, `BUG-0029` / `AUD-26`) | `crates/nebulous_cli/src/tui/state.rs`, `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/src/tui/mod.rs`, `crates/nebulous_cli/Cargo.toml`, `Cargo.lock`, `crates/nebulous_cli/tests/cli_integration.rs` | `STEP 50E` |
+| 1 | **STEP 51A** | `/goal` | Fix TUI `PanicHookGuard::drop` unwind abort (`BUG-0050`), stage/timer bar `tight` fallback (`BUG-0052`), `MoveModal` dynamic stage key hint (`BUG-0053`), and footer `[r] Reload` legend (`TASK-0114` TUI slice) | `crates/nebulous_cli/src/tui/mod.rs`, `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | — |
+| 2 | **STEP 51B** | `/goal` | Validate explicit `--item`/`item_id` before mutating `nebulous.component.toml` in CLI `ComponentCommand::Rollback` and propagate explicit `item_id` errors in MCP `tool_rollback_to_pinned_release` (`BUG-0051`) | `crates/nebulous_cli/src/commands/mod.rs`, `crates/backend_core/src/mcp/mod.rs`, `crates/nebulous_cli/tests/cli_integration.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
+| 3 | **STEP 51C** | `/goal` | Harden CI/release workflows and `deny.toml`: SHA-pin GitHub Actions, add `permissions: contents: read` and `--locked`, enforce `cargo deny check advisories bans licenses sources`, and package only `docs/USAGE.md` and `docs/ARCHITECTURE.md` (`TASK-0112` part 1 / `AUD-16`) | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `deny.toml` | — |
+| 4 | **STEP 51D** | `/goal` | Harden `scripts/bump-version.sh` (validate staged files with `release-check.sh --root` before mutating repo) and `scripts/install.sh` (fix `--prefix /` and `NEBULOUS_BIN_DIR` skipping build) (`TASK-0112` part 2 / `AUD-16`) | `scripts/bump-version.sh`, `scripts/install.sh` | — |
+| 5 | **STEP 51E** | `/goal` | Reconcile `args.rs` `List --type` help (`task`/`chore`), `README.md` (viewed-stage `1/2/3`, `t`/`r`, `TASK-XXXX`, `id_scheme`), and `CHANGELOG.md` `[Unreleased]` entries (`TASK-0114` part 1 / `AUD-29`) | `crates/nebulous_cli/src/args.rs`, `README.md`, `CHANGELOG.md` | — |
+| 6 | **STEP 51F** | `/goal` | Reconcile `docs/USAGE.md` (missing core CLI commands, `neb task` scope inference, `New Task` modal) and `docs/ARCHITECTURE.md` (`planning`, `storage::compat`, `clipboard`, `TASK-0001`, `id_scheme`, `.lock`/`.gitignore`/`.timer.toml.bak`) (`TASK-0114` part 2 / `AUD-29`) | `docs/USAGE.md`, `docs/ARCHITECTURE.md` | — |
 
 ### Completed
 
@@ -258,18 +258,17 @@ Rows 1–12 are recorded from git history; their `POST_GATE`s weren't re-run whe
 | **STEP 49C** | **COMPLETED** (`58ab13d`) | `/boost` | Enforce `deny_unknown_fields` (preserving `orrery`), strict enum validation, `resolve_phase_alias`, and active-phase `item_id_from_orrery_step` disambiguation across all 24 MCP tools (`BUG-0021` / `AUD-18`, `BUG-0045`; `TASK-0151` closed) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs`, `crates/backend_core/tests/mcp_orrery_context.rs` |
 | **STEP 49D** | **COMPLETED** (`4d284ba`) | `/boost` | Lock multi-write component RMW paths under `with_write_lock` in MCP and CLI (`ComponentCommand::Pin`) (`BUG-0034`, `BUG-0021` / `AUD-18`; `TASK-0152` closed; follow-up `BUG-0049`) | `crates/backend_core/src/mcp/mod.rs`, `crates/nebulous_cli/src/commands/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs`, `crates/nebulous_cli/tests/cli_integration.rs` |
 | **STEP 49E** | **COMPLETED** (`c2ee3e2`) | `/goal` | Return workspace-relative paths from `create_item`/`upsert_component_manifest`, align `git_fetch` `dry_run` default to `true`, and isolate `switch_project` to session by default (`BUG-0021` / `AUD-18`; `TASK-0153` closed; follow-up `BUG-0048`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs`, `crates/backend_core/tests/workflow_integration.rs` |
+| **STEP 50A** | **COMPLETED** (`06f5321`) | `/goal` | Remove CWD `Path::exists()` probe in `mcp_auth_request`/`select_credential_account` (`BUG-0048`) and defer `write_component_manifest` until after `create_item` in `tool_record_rolling_update` (`BUG-0049`; `TASK-0154` closed; pre-existing follow-up `BUG-0054`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/credential_hygiene.rs`, `crates/backend_core/tests/mcp_protocol.rs` |
+| **STEP 50B** | **COMPLETED** (`c543756`) | `/goal` | Bound `arboard` clipboard calls in `clipboard.rs` with a worker-thread timeout and OSC 52 fallback (`BUG-0022` / `AUD-19`; `TASK-0155` closed) | `crates/nebulous_cli/src/clipboard.rs` |
+| **STEP 50C** | **COMPLETED** (`c4a5661`) | `/goal` | Fix CLI correctness and error-swallowing bugs in `handle_sync`, `handle_start`, `handle_move`, `handle_sync_index`, `handle_init`, and `ComponentCommand::Rollback` (`BUG-0027` / `AUD-24`; `TASK-0156` closed; follow-up `BUG-0051`) | `crates/nebulous_cli/src/commands/mod.rs`, `crates/nebulous_cli/tests/cli_integration.rs` |
+| **STEP 50D** | **COMPLETED** (`975812c`) | `/goal` | Fix CLI hygiene: zeroize `NEB_GIT_PAT`, suppress `--json` stderr timer notes + add to `TimerCommand::Start`/`Stop`, case-insensitive timer IDs, strict `ComponentCommand::Init --type`, Linux-gated Wayland feature, and `main.rs` JSON escaping (`BUG-0031` / `AUD-31`; `TASK-0157` closed) | `crates/nebulous_cli/src/commands/mod.rs`, `crates/nebulous_cli/src/main.rs`, `crates/nebulous_cli/Cargo.toml`, `Cargo.lock`, `crates/nebulous_cli/tests/cli_integration.rs` |
+| **STEP 50E** | **COMPLETED** (`fdf218c`) | `/goal` | Fix TUI `CreateModal` input UX: wrap multiline descriptions (`BUG-0005`), render fixed-position highlighted severity pills (`BUG-0006`), and support `Shift+Enter`/`Alt+Enter`/`Ctrl+J` line breaks in Description (`BUG-0007`; `TASK-0158` closed) | `crates/nebulous_cli/src/tui/state.rs`, `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/tests/cli_integration.rs` |
+| **STEP 50F** | **COMPLETED** (`7df45d0`) | `/boost` | Fix TUI performance, dynamic phases, error surfacing, panic-hook restoration, dynamic hash-ID column width, and `CloseModal` Unicode display-width truncation (`BUG-0028` / `AUD-25`, `BUG-0029` / `AUD-26`; `TASK-0159` closed; follow-ups `BUG-0050`, `BUG-0052`, `BUG-0053`) | `crates/nebulous_cli/src/tui/state.rs`, `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/src/tui/mod.rs`, `crates/nebulous_cli/Cargo.toml`, `Cargo.lock`, `crates/nebulous_cli/tests/cli_integration.rs` |
 
 
 ### Future phases
 
 Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the contract step blocks just before each phase starts.
-
-- **Phase 33 — CI/Release Supply-Chain Hardening, Packaging & Documentation Parity (Routine)**
-  - **Goal:** Harden GitHub workflows and installer/release scripts and reconcile all documentation against the verified codebase.
-  - **Done when:** All GitHub Actions are SHA-pinned with minimal permissions and `--locked`; CI and release enforce `cargo deny check advisories bans licenses sources`; release tarballs bundle only `docs/USAGE.md` and `docs/ARCHITECTURE.md`; `bump-version.sh` validates before mutating; `install.sh` handles `--prefix /` and `NEBULOUS_BIN_DIR` cleanly; `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, `args.rs`, TUI footer, and `CHANGELOG.md` are fully aligned.
-  - **Steps:**
-    - SHA-pin GitHub Actions, enforce `cargo deny` licenses/sources, add `--locked`/permissions, restrict release docs packaging, and fix `bump-version.sh` and `install.sh` (`TASK-0112` / `AUD-16`)
-    - Reconcile `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, `args.rs` help text, TUI footer `[r] Reload`, and `CHANGELOG.md` (`TASK-0114` / `AUD-29`)
 
 - **Phase 34 — Dedicated Scope-Lapse Cleanup (Late / Isolated)**
   - **Goal:** Clean up leftover OS/ISO rolling-release artifacts and evaluate Orrery/Argon coupling in isolation after all bug fixes are stable and CI-green.
@@ -308,6 +307,7 @@ Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the c
 
 **Recorded decisions (2026-11-30, user):**
 - **Phase 32 scope:** Fold both Phase 31 review follow-ups (`BUG-0048` medium + `BUG-0049` low) into `STEP 50A` alongside the 5 planned Phase 32 CLI & TUI stability steps (`STEP 50B`–`STEP 50F`, 6 steps total); keep older low-severity items (`BUG-0040`–`BUG-0043`, `BUG-0046`, `BUG-0047`) parked.
+- **Phase 33 scope:** Combined 6-step Phase 33 (`STEP 51A`–`STEP 51F`) resolving Phase 32 review follow-ups (`BUG-0050` high, `BUG-0051` medium, `BUG-0052` low, `BUG-0053` low) alongside planned Phase 33 CI/release/scripts hardening (`TASK-0112` / `AUD-16`) and documentation/help parity (`TASK-0114` / `AUD-29`); keep `BUG-0054` (low) and older low-severity items parked.
 
 **Open before future phases:**
 1. **Before Phase 34 (`AUD-11` / `TASK-0109` Suite-3 MCP tools):** Should the 4 Suite-3 release-pin MCP tools (`record_rolling_update`, `record_verification_run`, `pin_stable_release`, `rollback_to_pinned_release`) be neutralized in place (non-breaking) or feature-gated/removed?
@@ -2530,6 +2530,353 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'unicode-width' crates/nebulous_cli/Cargo.toml && grep -q 'fn tui_dynamic_custom_phase_navigation_and_move' crates/nebulous_cli/tests/cli_integration.rs && grep -q 'fn tui_hash_id_column_and_close_modal_unicode_width' crates/nebulous_cli/tests/cli_integration.rs && grep -q 'fn tui_scope_navigation_and_filter_avoid_disk_reload' crates/nebulous_cli/tests/cli_integration.rs && grep -q 'fn tui_jump_whats_next_clears_hiding_filter_and_surfaces_errors' crates/nebulous_cli/tests/cli_integration.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+
+---
+
+## Phase 33 Step Contracts
+
+### STEP 51A: Fix TUI `PanicHookGuard::drop` unwind abort, stage/timer bar `tight` fallback, `MoveModal` stage hint, and footer `[r] Reload` (`BUG-0050`, `BUG-0052`, `BUG-0053`, `TASK-0114`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 51A: Guard `PanicHookGuard::drop` against double-panicking during stack unwind (`BUG-0050`), fall through to `tight` layout before dropping the timer in `render_stage_and_timer_bar` (`BUG-0052`), render dynamic stage key hints in `render_move_modal` (`BUG-0053`), and include `[r] Reload` in the default TUI footer legend (`TASK-0114`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/nebulous_cli/src/tui/mod.rs
+  - crates/nebulous_cli/src/tui/render.rs
+  - crates/nebulous_cli/tests/cli_integration.rs
+READ_ONLY_REFS:
+  - crates/nebulous_cli/src/tui/state.rs (TuiApp::stages, MoveModalState)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change TUI keybindings, color palette, or state mutation logic.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: A panic inside `run_tui` unwinds cleanly without aborting the process, the TUI stage/timer bar keeps the timer visible at 80 columns when `tight` fits both, `MoveModal` only advertises stage keys that exist, and the default footer legend lists `[r] Reload`.
+
+Contract & Behavior:
+  1. `crates/nebulous_cli/src/tui/mod.rs` (`PanicHookGuard::drop`, `BUG-0050`):
+     - Only call `std::panic::set_hook(prev_hook)` when `!std::thread::panicking()`. When `Drop` runs during stack unwinding (`std::thread::panicking() == true`), skip `set_hook` so Rust does not double-panic and abort the process.
+     - Keep normal/error-exit hook restoration intact so repeated `run_tui` calls do not stack wrapper hooks.
+  2. `crates/nebulous_cli/src/tui/render.rs` (`render_stage_and_timer_bar`, `BUG-0052`):
+     - When `full_spans` exceeds `max_width`:
+       - If `compact + " ║ " + timer_span` fits `<= max_width`, render `compact` with the timer.
+       - Else if `tight + " ║ " + timer_span` fits `<= max_width`, render `tight` with the timer.
+       - Else if `compact` alone fits `<= max_width`, render `compact` alone.
+       - Else render `tight` alone.
+  3. `crates/nebulous_cli/src/tui/render.rs` (`render_move_modal`, `BUG-0053`):
+     - Build the shortcut hint dynamically from `mv.stages.len()`:
+       - `0` -> `"Press [Enter] to Move │ [Esc] Cancel"`
+       - `1` -> `"Press [1] or [Enter] to Move │ [Esc] Cancel"`
+       - `2` -> `"Press [1/2] or [Enter] to Move │ [Esc] Cancel"`
+       - `3` -> `"Press [1/2/3] or [Enter] to Move │ [Esc] Cancel"`
+       - `>= 4` -> `"Press [1-N] or [Enter] to Move │ [Esc] Cancel"` where `N = mv.stages.len().min(9)`
+  4. `crates/nebulous_cli/src/tui/render.rs` (`render_footer_bar`, `TASK-0114` TUI slice):
+     - Add `[r]` (`style_bright()`) + `" Reload "` (`style_base()`) to the default (no `status_message`) footer legend.
+
+Must still work:
+  - Existing `panic_hook_guard_restores_previous_hook_without_stacking` unit test in `tui/mod.rs`.
+  - All existing headless TUI tests in `cli_integration.rs` at `80x24` and `64x20`.
+
+Drops: none
+
+Tests:
+  - `panic_hook_guard_does_not_abort_when_dropped_during_unwind` in `crates/nebulous_cli/src/tui/mod.rs`: install `PanicHookGuard` inside `std::panic::catch_unwind` and panic while `_guard` is live so `Drop` runs with `std::thread::panicking() == true` -> `catch_unwind` returns `Err(_)` without aborting and the `on_panic` callback ran once; restore original hook afterward.
+  - `tui_stage_timer_bar_uses_tight_layout_and_dynamic_move_hint` in `crates/nebulous_cli/tests/cli_integration.rs`:
+    - With an active timer (e.g. `120m` on a sequential or hash item ID), render at `80x24` -> stage/timer bar renders both stage indicators and `⏱`.
+    - Render with `status_message = None` at `120x24` -> footer line contains `[r]` and `Reload`.
+    - On a 2-stage project (only 2 registered phases), open `MoveModal` (`'m'`) and render at `80x24` -> modal hint contains `[1/2]` and does not contain `[1/2/3]`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn panic_hook_guard_does_not_abort_when_dropped_during_unwind' crates/nebulous_cli/src/tui/mod.rs && grep -q 'fn tui_stage_timer_bar_uses_tight_layout_and_dynamic_move_hint' crates/nebulous_cli/tests/cli_integration.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 51B: Validate explicit `--item` / `item_id` before mutating manifest in CLI and MCP component rollback (`BUG-0051`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 51B: Validate an explicitly supplied `--item` / `item_id` before mutating `nebulous.component.toml` in CLI `ComponentCommand::Rollback` and MCP `tool_rollback_to_pinned_release`, and propagate explicit `item_id` regression errors in MCP (`BUG-0051`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/nebulous_cli/src/commands/mod.rs
+  - crates/backend_core/src/mcp/mod.rs
+  - crates/nebulous_cli/tests/cli_integration.rs
+  - crates/backend_core/tests/mcp_protocol.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/storage/mod.rs:110-130, 1140-1165 (find_item, load_item_detail_by_id)
+  - crates/backend_core/src/workflow/lifecycle.rs:446-500 (record_regression)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change CLI flags, MCP input schemas, or `dry_run` defaults.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Failing `neb component rollback --item <missing>` or MCP `rollback_to_pinned_release` with an explicit missing/unreadable `item_id` returns an error without mutating `nebulous.component.toml` on disk.
+
+Contract & Behavior:
+  1. `crates/nebulous_cli/src/commands/mod.rs` (`ComponentCommand::Rollback`):
+     - When `explicit_item_provided` is true, validate the target item exists and is readable (e.g. `storage.load_item_detail_by_id(item_id)?`) **before** calling `storage.rollback_component_to_pinned(&initial.id)`.
+     - Hold `storage.with_write_lock(...)` across the validation, `rollback_component_to_pinned` (when `!no_restore`), and `record_regression` so a missing/invalid explicit `--item` fails before any manifest write occurs.
+     - Preserve best-effort `if let Ok(...)` behavior when `--item` is omitted (auto-inferred from `rolling_updates`).
+  2. `crates/backend_core/src/mcp/mod.rs` (`McpServer::tool_rollback_to_pinned_release`):
+     - Track whether `parsed.item_id` was explicitly supplied via `non_empty(parsed.item_id.as_deref())`.
+     - When `parsed.item_id` is explicitly supplied, validate the item exists and is readable (`storage.load_item_detail_by_id(item_id)?`) **before** calling `storage.rollback_component_to_pinned`, and propagate any `storage.record_regression(item_id, Some(regression_reason))?` error instead of swallowing it with `if let Ok(...)`.
+     - Preserve best-effort `if let Ok(...)` behavior when `parsed.item_id` is omitted (auto-inferred).
+     - Keep `dry_run: true` completely read-only.
+
+Must still work:
+  - `neb component rollback <id>` with a valid `--item`, with `--no-restore`, and without `--item`.
+  - MCP `rollback_to_pinned_release` with `dry_run: true` (default) and `dry_run: false` for valid/omitted `item_id`.
+
+Drops: none
+
+Tests:
+  - `cli_rollback_explicit_missing_item_leaves_manifest_unmodified` in `crates/nebulous_cli/tests/cli_integration.rs`: init and pin a component, modify a field in `nebulous.component.toml` (e.g. build flags/version) so restore would visibly alter it, run `neb component rollback pkg --item BUG-9999` **without** `--no-restore` -> exits non-zero referencing `BUG-9999` and `nebulous.component.toml` bytes on disk are identical to before the command.
+  - `mcp_rollback_explicit_missing_item_returns_error_without_mutating_manifest` in `crates/backend_core/tests/mcp_protocol.rs`: init and pin a component, modify `nebulous.component.toml`, invoke MCP `rollback_to_pinned_release` with `dry_run: false`, `restore_manifest: true`, `item_id: "BUG-9999"` -> returns `isError: true` referencing `BUG-9999` and `nebulous.component.toml` bytes on disk are unchanged.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn cli_rollback_explicit_missing_item_leaves_manifest_unmodified' crates/nebulous_cli/tests/cli_integration.rs && grep -q 'fn mcp_rollback_explicit_missing_item_returns_error_without_mutating_manifest' crates/backend_core/tests/mcp_protocol.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 51C: Harden CI/release workflows and `deny.toml` (`TASK-0112` part 1 / `AUD-16`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 51C: SHA-pin all GitHub Actions in `ci.yml` and `release.yml`, add top-level `permissions: contents: read` and `--locked` to `ci.yml`, enforce `cargo deny check advisories bans licenses sources`, and restrict release tarball docs to `docs/USAGE.md` and `docs/ARCHITECTURE.md` (`TASK-0112` / `AUD-16`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - .github/workflows/ci.yml
+  - .github/workflows/release.yml
+  - deny.toml
+READ_ONLY_REFS:
+  - scripts/release-check.sh
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not remove platforms from the CI matrix or weaken `deny.toml` checks.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: CI and release workflows pin every action to an immutable 40-character commit SHA, enforce locked builds and full `cargo deny` checks (`advisories bans licenses sources`), declare minimal token permissions, and exclude internal reports from release archives.
+
+Contract & Behavior:
+  1. `.github/workflows/ci.yml`:
+     - Add top-level `permissions:` with `contents: read`.
+     - Replace floating action tags with these verified 40-character commit SHAs (retaining the version tag as a trailing comment):
+       - `actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4`
+       - `dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable`
+       - `Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2`
+       - `EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2`
+     - Set `cargo-deny-action` `command:` to `check advisories bans licenses sources`.
+     - Add `--locked` to `cargo clippy`, `cargo test`, and `cargo run` commands.
+  2. `.github/workflows/release.yml`:
+     - Replace floating action tags with these verified 40-character commit SHAs (retaining the version tag as a trailing comment):
+       - `actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4`
+       - `dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable`
+       - `Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2`
+       - `EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2`
+       - `actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4`
+       - `actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4`
+       - `softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2`
+     - Set `cargo-deny-action` `command:` to `check advisories bans licenses sources`.
+     - Add `--locked` to `cargo clippy` and `cargo test` in `Run verification suite`.
+     - Replace `cp -r docs "${STAGING_DIR}/"` with `mkdir -p "${STAGING_DIR}/docs"` and `cp docs/USAGE.md docs/ARCHITECTURE.md "${STAGING_DIR}/docs/"`.
+  3. `deny.toml`:
+     - Update the line-1 comment to reference `cargo deny check advisories bans licenses sources`. Keep the existing `[licenses]` allowlist intact.
+
+Must still work:
+  - `cargo deny --offline check bans licenses sources` passes locally.
+  - 3-OS CI matrix (`ubuntu-latest`, `macos-latest`, `windows-latest`, `fail-fast: false`) and release publish permissions (`contents: write` on `publish` job only) remain intact.
+
+Drops: none
+
+Tests:
+  - Verified by `POST_GATE`: `cargo deny --offline check bans licenses sources` exits 0, anchored greps confirm `contents: read`, `check advisories bans licenses sources`, `--locked`, explicit `docs/USAGE.md docs/ARCHITECTURE.md` copy, and zero floating `@v*`/`@stable` `uses:` lines in both workflow files.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo deny --offline check bans licenses sources && grep -q 'contents: read' .github/workflows/ci.yml && grep -q -- '--locked' .github/workflows/ci.yml && grep -q 'check advisories bans licenses sources' .github/workflows/ci.yml && grep -q 'check advisories bans licenses sources' .github/workflows/release.yml && grep -q 'docs/USAGE.md docs/ARCHITECTURE.md' .github/workflows/release.yml && ! grep -Eq 'uses:[[:space:]]*[^@]+@(v[0-9]|stable)' .github/workflows/ci.yml .github/workflows/release.yml
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 51D: Harden `scripts/bump-version.sh` and `scripts/install.sh` (`TASK-0112` part 2 / `AUD-16`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 51D: Validate candidate release files in a temp directory before mutating `Cargo.toml`/`Cargo.lock`/`CHANGELOG.md` in `scripts/bump-version.sh`, and fix `--prefix /` and `NEBULOUS_BIN_DIR` build-skip handling in `scripts/install.sh` (`TASK-0112` / `AUD-16`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - scripts/bump-version.sh
+  - scripts/install.sh
+READ_ONLY_REFS:
+  - scripts/release-check.sh
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify `Cargo.toml`, `Cargo.lock`, or `CHANGELOG.md`.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: `bump-version.sh` never leaves `Cargo.toml`, `Cargo.lock`, or `CHANGELOG.md` mutated when `release-check.sh` fails, and `install.sh` handles `--prefix /` (`PREFIX="/"`, `BINDIR="/bin"`) and `NEBULOUS_BIN_DIR` (skipping redundant `cargo build`) cleanly.
+
+Contract & Behavior:
+  1. `scripts/bump-version.sh`:
+     - Before writing to `Cargo.toml` or `CHANGELOG.md` or running `cargo update --workspace`, render the candidate `Cargo.toml` and `CHANGELOG.md` into a temporary staging directory (cleaned up via `trap ... EXIT`) and run `bash scripts/release-check.sh --root "$STAGE_DIR" "v${NEW}" > /dev/null`.
+     - If that pre-check fails, print a clear error to stderr and exit non-zero without touching any repository files.
+     - Keep `--dry-run` read-only and preserve the post-mutation `scripts/release-check.sh "v${NEW}"` check and printed next-steps output.
+  2. `scripts/install.sh`:
+     - In `abs_path`, preserve `"/"` when `target` is `"/"` (or multiple slashes like `"///"`) on both GNU and BSD/macOS fallback branches (never strip `"/"` to `""`).
+     - Compute `BINDIR`: when `PREFIX` is `"/"`, set `BINDIR="/bin"`; otherwise set `BINDIR="${PREFIX}/bin"` (so `--prefix /` never produces `"//bin"` or breaks the `:${PATH}:` check).
+     - When `NEBULOUS_BIN_DIR` is non-empty, set `SKIP_BUILD=1` alongside `BIN_SOURCE_DIR="$(abs_path "${NEBULOUS_BIN_DIR}")"` so `install.sh` does not run `cargo build` only to ignore `target/release/neb`.
+
+Must still work:
+  - `scripts/bump-version.sh --dry-run` previews without mutating files.
+  - `scripts/install.sh --user`, `--system`, `--prefix <dir>`, `--skip-build`, `--uninstall`, archive mode, and sudo build refusal when running as `sudo` with `SKIP_BUILD=0`.
+
+Drops: none
+
+Tests:
+  - Verified by `POST_GATE`: `bash -n scripts/bump-version.sh scripts/install.sh` exits 0 and anchored greps verify `release-check.sh --root` pre-check in `bump-version.sh` and `BINDIR="/bin"` + `SKIP_BUILD=1` handling in `install.sh`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash -n scripts/bump-version.sh scripts/install.sh && grep -q 'release-check.sh --root' scripts/bump-version.sh && grep -q 'BINDIR="/bin"' scripts/install.sh
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 51E: Reconcile `args.rs` `List --type` help, `README.md`, and `CHANGELOG.md` (`TASK-0114` part 1 / `AUD-29`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 51E: Update `args.rs` `List --type` help to include `task`/`chore`, reconcile `README.md` (`TASK-XXXX`, `id_scheme`, TUI viewed-stage `1/2/3`, `t`, and `r` keys), and populate `CHANGELOG.md` `## [Unreleased]` (`TASK-0114` / `AUD-29`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/nebulous_cli/src/args.rs
+  - README.md
+  - CHANGELOG.md
+READ_ONLY_REFS:
+  - crates/nebulous_cli/src/tui/state.rs:480-520 (TUI stage switching and hotkeys)
+  - crates/backend_core/src/mcp/mod.rs (git_fetch dry_run default, switch_project session scope)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change CLI argument parsing behavior or introduce non-neutral distro names (`scripts/check-neutral.sh` must pass).
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: `neb list --help`, `README.md`, and `CHANGELOG.md` accurately reflect the current codebase (`TASK-XXXX`, hash IDs, TUI viewed-stage switching + `t`/`r` keys, and post-0.1.0 changes under `[Unreleased]`).
+
+Contract & Behavior:
+  1. `crates/nebulous_cli/src/args.rs`:
+     - Update the doc comment on `Command::List { item_type }` (`--type` / `--kind`) to list ``(`bug`, `feat` / `feature`, `task` / `chore`)``.
+  2. `README.md`:
+     - Under **4-Tier `.tracker/` TOML + Markdown Hierarchy**:
+       - Tier 1 (`project.toml`): mention `TASK-XXXX` alongside `BUG-XXXX` / `FEAT-XXXX` and opt-in hash IDs (`id_scheme = "hash"`).
+       - Tier 3 (`scope.toml`): mention `tasks` alongside `bugs`, `features`.
+     - Under **TUI Hotkeys**:
+       - Fix `1` / `2` / `3` (and `1`–`9` for custom stages) to state that it changes the **viewed stage** only (`neb stage` changes the active stage).
+       - Add `t` (`New Task` modal) alongside `b` / `f`.
+       - Add `r` (`Reload .tracker/ index and items`) alongside `c`, `i`, `n`, `/`, `q` / `Esc`.
+  3. `CHANGELOG.md`:
+     - Populate `## [Unreleased]` with concise, accurate entries covering notable post-`0.1.0` changes (e.g. `git_fetch` `dry_run` default aligned to `true`, session-scoped `switch_project` default, `git_commit_documented` `allow_empty_ok`, TUI multiline description wrapping/line breaks and dynamic custom phases, bounded `arboard` clipboard timeout with OSC 52 fallback, security hardening for vault/symlink/PAT pinning/agent context sanitization, and CI action SHA pinning).
+     - Keep `## [0.1.0] - 2026-11-18` intact.
+
+Must still work:
+  - `scripts/check-neutral.sh` exits 0.
+  - `scripts/bump-version.sh --dry-run 0.2.0` exits 0 (verifying `CHANGELOG.md` has a valid non-empty `## [Unreleased]` section).
+  - All CLI/workspace tests pass.
+
+Drops: none
+
+Tests:
+  - Verified by `POST_GATE`: full Rust base gate, `scripts/check-neutral.sh`, `scripts/bump-version.sh --dry-run 0.2.0`, and anchored greps confirming `task`/`chore` in `args.rs`, `TASK-XXXX`, `id_scheme`, and `viewed stage` in `README.md`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && bash scripts/bump-version.sh --dry-run 0.2.0 > /dev/null && grep -Eq 'task.*chore' crates/nebulous_cli/src/args.rs && grep -q 'TASK-XXXX' README.md && grep -q 'id_scheme' README.md && grep -qi 'viewed stage' README.md
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 51F: Reconcile `docs/USAGE.md` and `docs/ARCHITECTURE.md` (`TASK-0114` part 2 / `AUD-29`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 51F: Document missing core CLI commands, `neb task` scope inference, and `New Task` modal in `docs/USAGE.md`, and add `planning`, `storage::compat`, `clipboard`, `TASK-0001`, `id_scheme`, `.lock`, `.gitignore`, and `.timer.toml.bak` to `docs/ARCHITECTURE.md` (`TASK-0114` / `AUD-29`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - docs/USAGE.md
+  - docs/ARCHITECTURE.md
+READ_ONLY_REFS:
+  - crates/nebulous_cli/src/args.rs (CLI subcommands and flags)
+  - crates/backend_core/src/lib.rs (backend_core module list)
+  - crates/backend_core/src/storage/mod.rs (.tracker/ files: .lock, .gitignore, .timer.toml.bak)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not introduce non-neutral distro names (`scripts/check-neutral.sh` must pass).
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: `docs/USAGE.md` and `docs/ARCHITECTURE.md` match the verified CLI subcommands, TUI modals, crate modules, and `.tracker/` file layout.
+
+Contract & Behavior:
+  1. `docs/USAGE.md`:
+     - Update Section 2 scope-inference wording to include `neb task` alongside `neb bug` and `neb feat`.
+     - Add accurate CLI usage reference covering the previously undocumented core commands matching `args.rs`: `neb list` (with `--scope`, `--phase`, `--status`, `--type bug|feat|task`, `--stagnant`, `--recurring`), `neb status`, `neb reopen`, `neb timer` (`start`, `stop`, `status`), `neb log`, `neb metrics`, `neb phase` (`list`, `create`, `set-active`), `neb scope` (`list`, `create`), and `neb sync-index`.
+     - Fix heading spacing typo `### 5.Git Operations` -> `### 5. Git Operations`.
+     - In Part 2 item 4 (`Modal Field Accessibility`), include `New Task` (`t`) alongside `New Bug` (`b`) and `New Feature` (`f`), and note multiline Description (`Shift+Enter`/`Alt+Enter`/`Ctrl+J`) and dynamic stages (`1`–`9`).
+  2. `docs/ARCHITECTURE.md`:
+     - Add `planning` (`planning/`) to the Mermaid diagram and `crates/backend_core` responsibilities (roadmap parser and idempotent `source_ref` plan importer).
+     - Add `storage::compat` (per-tier schema versioning, unknown-key preservation, too-new item skipping) under `storage`, and update `storage::id` to mention `TASK-0001` and opt-in `id_scheme = "hash"` (`BUG-7F3A2C`, `FEAT-4B19E0`, `TASK-9C04D2`).
+     - Add `clipboard` (`clipboard.rs`: bounded `arboard` timeout + OSC 52 fallback) under `crates/nebulous_cli`.
+     - Update Section 2 (`.tracker/` directory tree) to include `.tracker/.lock`, `.tracker/.gitignore`, `.tracker/.timer.toml.bak`, and `TASK-0001/` alongside `BUG-0001/` and `FEAT-0001/`.
+
+Must still work:
+  - `scripts/check-neutral.sh` exits 0.
+  - Mermaid `flowchart TD` syntax in `docs/ARCHITECTURE.md` remains valid.
+
+Drops: none
+
+Tests:
+  - Verified by `POST_GATE`: full Rust base gate, `scripts/check-neutral.sh`, and anchored greps confirming all newly documented commands/modules/files appear in `docs/USAGE.md` and `docs/ARCHITECTURE.md`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && grep -q 'neb sync-index' docs/USAGE.md && grep -q 'neb timer' docs/USAGE.md && grep -q 'neb metrics' docs/USAGE.md && grep -q 'neb reopen' docs/USAGE.md && grep -q 'New Task' docs/USAGE.md && grep -q 'planning' docs/ARCHITECTURE.md && grep -q 'compat' docs/ARCHITECTURE.md && grep -q 'clipboard' docs/ARCHITECTURE.md && grep -q '.timer.toml.bak' docs/ARCHITECTURE.md && grep -q 'TASK-0001' docs/ARCHITECTURE.md
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

@@ -88,3 +88,10 @@ title = "Scope STEP 44D check-neutral.sh gate to docs/USAGE.md or scrub pre-exis
 status = "closed"
 severity = "high"
 created_at = "2026-11-26T02:16:04Z"
+
+[[items.tasks]]
+id = "TASK-0165"
+title = "Reconcile docs/USAGE.md (missing core CLI commands, neb task scope inference, New Task modal) and docs/ARCHITECTURE.md (planning, storage::compat, clipboard, TASK-0001, id_scheme, .lock/.gitignore/.timer.toml.bak) (TASK-0114 part 2 / AUD-29)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-01T11:49:50Z"

@@ -1,0 +1,20 @@
+schema_version = 2
+
+[item]
+id = "TASK-0160"
+type = "task"
+title = "Fix TUI PanicHookGuard::drop unwind abort (BUG-0050), stage/timer bar tight fallback (BUG-0052), MoveModal dynamic stage key hint (BUG-0053), and footer [r] Reload legend (TASK-0114 TUI slice)"
+status = "open"
+severity = "medium"
+scope_ref = "nebulous_cli"
+created_at = "2026-12-01T11:49:50Z"
+updated_at = "2026-12-01T11:49:50Z"
+source_ref = "STEP 51A"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []
