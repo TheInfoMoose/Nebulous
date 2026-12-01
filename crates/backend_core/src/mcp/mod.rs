@@ -704,9 +704,9 @@ impl McpServer {
                 input_schema: json!({
                     "type": "object",
                     "properties": {
-                        "id": { "type": "string", "description": "Component identifier (e.g. orbit_image or backend_core)." },
+                        "id": { "type": "string", "description": "Component identifier (e.g. app_bundle or backend_core)." },
                         "name": { "type": "string", "description": "Human-readable component name." },
-                        "relative_path": { "type": "string", "description": "Workspace-relative directory path (e.g. 'iso' or 'crates/backend_core')." },
+                        "relative_path": { "type": "string", "description": "Workspace-relative directory path (e.g. 'packaging' or 'crates/backend_core')." },
                         "component_type": { "type": "string", "description": "Component type (rust_crate, cli_crate, ui_crate, python_pkg, node_pkg, c_cpp, os_image, kernel_module, build_scripts, custom)." },
                         "description": { "type": "string", "description": "Optional component responsibility description." },
                         "tech_stack": { "type": "array", "items": { "type": "string" } },
@@ -750,17 +750,17 @@ impl McpServer {
             // Suite 3: Release Engineering & Self-Healing CI Tools
             McpToolDefinition {
                 name: "record_rolling_update".to_string(),
-                description: "Logs an upstream rolling dependency bump (e.g. a rolling distro package or custom kernel delta) and target build script path into nebulous.component.toml and creates/updates a tracking item.".to_string(),
+                description: "Logs an upstream rolling dependency bump (e.g. a package or library update) and target build script path into nebulous.component.toml and creates/updates a tracking item.".to_string(),
                 input_schema: json!({
                     "type": "object",
                     "properties": {
                         "component_id": { "type": "string", "description": "Target component ID or relative path." },
-                        "dependency_name": { "type": "string", "description": "Upstream package or dependency name (e.g. linux-image-rt or systemd)." },
-                        "kind": { "type": "string", "description": "Dependency channel/kind (e.g. apt_sid, kernel_custom, cargo, git)." },
+                        "dependency_name": { "type": "string", "description": "Upstream package or dependency name (e.g. openssl or serde)." },
+                        "kind": { "type": "string", "description": "Dependency channel/kind (e.g. cargo, npm, pip, git)." },
                         "previous_version": { "type": "string", "description": "Optional previous version before update." },
                         "new_version": { "type": "string", "description": "New upstream version string." },
-                        "upstream_source": { "type": "string", "description": "Optional upstream repository or APT source URL." },
-                        "build_script_path": { "type": "string", "description": "Optional relative path to the target build script (e.g. scripts/build_iso.sh)." },
+                        "upstream_source": { "type": "string", "description": "Optional upstream repository or registry URL." },
+                        "build_script_path": { "type": "string", "description": "Optional relative path to the target build script (e.g. scripts/build.sh)." },
                         "summary": { "type": "string", "description": "Optional summary notes for the update." },
                         "tracked_item_id": { "type": "string", "description": "Optional existing item ID to link instead of creating a new item." },
                         "create_tracking_item": { "type": "boolean", "description": "Whether to auto-create a tracking item when tracked_item_id is omitted (default true)." }
@@ -3005,7 +3005,7 @@ fn default_severity_str() -> String {
 }
 
 fn default_rolling_dep_kind() -> String {
-    "apt_sid".to_string()
+    "cargo".to_string()
 }
 
 fn default_true() -> bool {

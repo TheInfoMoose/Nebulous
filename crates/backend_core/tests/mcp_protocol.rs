@@ -1254,3 +1254,103 @@ fn rollback_to_pinned_release_dry_run_rejects_nonexistent_explicit_item_id() {
         "nebulous.component.toml must remain unmodified after valid dry_run preview"
     );
 }
+
+#[test]
+fn record_rolling_update_defaults_kind_to_cargo_and_schemas_are_neutral() {
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let proj_root = temp.path().join("proj");
+    let storage = TrackerStorage::init_standard(&proj_root, "ProjNeutral").expect("init storage");
+
+    let pkg_dir = proj_root.join("packaging");
+    fs::create_dir_all(&pkg_dir).expect("create packaging dir");
+    fs::write(pkg_dir.join("build.sh"), "#!/bin/sh\necho ok\n").expect("write build.sh");
+
+    let mut server = McpServer::from_storage(storage);
+    server
+        .call_tool(
+            "upsert_component_manifest",
+            serde_json::json!({
+                "id": "app_bundle",
+                "name": "App Bundle",
+                "relative_path": "packaging",
+                "component_type": "build_scripts"
+            }),
+        )
+        .expect("upsert component manifest");
+
+    let tools_list_raw = server
+        .handle_raw_message(r#"{"jsonrpc":"2.0","id":50,"method":"tools/list"}"#)
+        .expect("tools/list must return a JSON-RPC reply");
+    let tools_list_reply: Value =
+        serde_json::from_str(&tools_list_raw).expect("parse tools/list reply");
+    let tools = tools_list_reply["result"]["tools"]
+        .as_array()
+        .expect("tools/list result.tools array");
+
+    for expected in [
+        "record_rolling_update",
+        "record_verification_run",
+        "pin_stable_release",
+        "rollback_to_pinned_release",
+    ] {
+        assert!(
+            tools.iter().any(|t| t["name"] == expected),
+            "expected Suite-3 tool '{expected}' in tools/list"
+        );
+    }
+
+    let upsert_tool = tools
+        .iter()
+        .find(|t| t["name"] == "upsert_component_manifest")
+        .expect("upsert_component_manifest in tools/list");
+    assert!(
+        upsert_tool["inputSchema"]
+            .to_string()
+            .contains("app_bundle"),
+        "expected neutral 'app_bundle' example in upsert_component_manifest schema"
+    );
+
+    let rolling_tool = tools
+        .iter()
+        .find(|t| t["name"] == "record_rolling_update")
+        .expect("record_rolling_update in tools/list");
+    assert!(
+        rolling_tool["inputSchema"]
+            .to_string()
+            .contains("scripts/build.sh"),
+        "expected neutral 'scripts/build.sh' example in record_rolling_update schema"
+    );
+
+    server
+        .call_tool(
+            "record_rolling_update",
+            serde_json::json!({
+                "component_id": "app_bundle",
+                "dependency_name": "serde",
+                "new_version": "1.0.200"
+            }),
+        )
+        .expect("record_rolling_update without kind");
+
+    server
+        .call_tool(
+            "record_rolling_update",
+            serde_json::json!({
+                "component_id": "app_bundle",
+                "dependency_name": "vite",
+                "kind": "npm",
+                "new_version": "5.4.0"
+            }),
+        )
+        .expect("record_rolling_update with explicit kind");
+
+    let manifest_raw =
+        fs::read_to_string(pkg_dir.join("nebulous.component.toml")).expect("read manifest");
+    let manifest: toml::Value = toml::from_str(&manifest_raw).expect("parse manifest TOML");
+    let updates = manifest["rolling_updates"]
+        .as_array()
+        .expect("rolling_updates array in manifest");
+    assert_eq!(updates.len(), 2);
+    assert_eq!(updates[0]["kind"].as_str(), Some("cargo"));
+    assert_eq!(updates[1]["kind"].as_str(), Some("npm"));
+}

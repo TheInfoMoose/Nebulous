@@ -407,7 +407,7 @@ impl ComponentManifest {
     }
 }
 
-/// Upstream or ecosystem dependency tracked by a [`ComponentManifest`] (e.g., `apt_sid`, `kernel_custom`, `cargo`, `git`).
+/// Upstream or ecosystem dependency tracked by a [`ComponentManifest`] (e.g., `cargo`, `npm`, `pip`, `git`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ComponentDependency {
     #[serde(alias = "package")]

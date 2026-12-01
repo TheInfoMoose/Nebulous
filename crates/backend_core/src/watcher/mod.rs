@@ -32,7 +32,7 @@ enum RawSignal {
 ///
 /// Automatically filters out read-only access events and temporary atomic-write sibling files
 /// (`.tmp.`), reconciles `.tracker/` indexes on external changes, and forwards [`TrackerWatchEvent`]
-/// notifications to subscribers (such as the `libcosmic` GUI subscription loop).
+/// notifications to subscribers (such as the TUI live-reload loop).
 pub struct TrackerWatcher {
     watcher: Option<RecommendedWatcher>,
     worker: Option<JoinHandle<()>>,
