@@ -567,6 +567,100 @@ fn render_details_pane(frame: &mut Frame, app: &TuiApp, area: Rect) {
     frame.render_widget(para, inner);
 }
 
+const DEFAULT_FOOTER_FULL: &[(&str, &str)] = &[
+    ("[1/2/3]", "Stage"),
+    ("[b]", "Bug"),
+    ("[f]", "Feat"),
+    ("[t]", "Task"),
+    ("[s]", "Start"),
+    ("[d]", "Done"),
+    ("[m]", "Move"),
+    ("[c]", "Context"),
+    ("[i]", "Ingest"),
+    ("[n]", "Next"),
+    ("[r]", "Reload"),
+    ("[/]", "Filter"),
+    ("[q]", "Quit"),
+];
+
+const DEFAULT_FOOTER_COMPACT: &[(&str, &str)] = &[
+    ("[1/2/3]", ""),
+    ("[b]", "Bug"),
+    ("[f]", "Feat"),
+    ("[t]", "Task"),
+    ("[s]", "Start"),
+    ("[d]", "Done"),
+    ("[m]", "Move"),
+    ("[c]", "Ctx"),
+    ("[i]", "Ing"),
+    ("[n]", "Next"),
+    ("[r]", "Reload"),
+    ("[/]", "Filter"),
+    ("[q]", "Quit"),
+];
+
+fn footer_entry_width(key: &str, label: &str) -> usize {
+    if label.is_empty() {
+        key.width()
+    } else {
+        key.width() + 1 + label.width()
+    }
+}
+
+fn footer_entries_to_line(
+    entries: &[(&'static str, &'static str)],
+    leading_space: bool,
+) -> Line<'static> {
+    let mut spans = Vec::with_capacity(entries.len() * 3 + 1);
+    if leading_space {
+        spans.push(Span::styled(" ", style_base()));
+    }
+    for (idx, &(key, label)) in entries.iter().enumerate() {
+        if idx > 0 {
+            spans.push(Span::styled(" ", style_base()));
+        }
+        spans.push(Span::styled(key, style_bright()));
+        if !label.is_empty() {
+            spans.push(Span::styled(format!(" {label}"), style_base()));
+        }
+    }
+    Line::from(spans)
+}
+
+fn build_default_footer_line(max_width: usize) -> Line<'static> {
+    if max_width >= 131 {
+        return footer_entries_to_line(DEFAULT_FOOTER_FULL, true);
+    }
+    if max_width >= 118 {
+        return footer_entries_to_line(DEFAULT_FOOTER_COMPACT, true);
+    }
+
+    let quit = ("[q]", "Quit");
+    let quit_w = footer_entry_width(quit.0, quit.1);
+    if max_width < quit_w {
+        return Line::default();
+    }
+    if max_width == quit_w {
+        return footer_entries_to_line(&[quit], false);
+    }
+
+    let mut selected: Vec<(&str, &str)> = Vec::new();
+    let mut used = 1usize; // leading space
+    for &(key, label) in &DEFAULT_FOOTER_COMPACT[..DEFAULT_FOOTER_COMPACT.len() - 1] {
+        let entry_w = footer_entry_width(key, label);
+        let sep_before_entry = usize::from(!selected.is_empty());
+        let needed = used + sep_before_entry + entry_w + 1 + quit_w;
+        if needed <= max_width {
+            selected.push((key, label));
+            used += sep_before_entry + entry_w;
+        } else {
+            break;
+        }
+    }
+    selected.push(quit);
+    footer_entries_to_line(&selected, true)
+}
+
 fn render_footer_bar(frame: &mut Frame, app: &TuiApp, area: Rect) {
     let line = if let Some(ref msg) = app.status_message {
         let msg_style = if msg.contains("[REQUIRED FIELD LOCK]") {
@@ -583,34 +677,7 @@ fn render_footer_bar(frame: &mut Frame, app: &TuiApp, area: Rect) {
             ),
         ])
     } else {
-        Line::from(vec![
-            Span::styled(" [1/2/3]", style_bright()),
-            Span::styled(" Stage ", style_base()),
-            Span::styled("[b]", style_bright()),
-            Span::styled(" Bug ", style_base()),
-            Span::styled("[f]", style_bright()),
-            Span::styled(" Feat ", style_base()),
-            Span::styled("[t]", style_bright()),
-            Span::styled(" Task ", style_base()),
-            Span::styled("[s]", style_bright()),
-            Span::styled(" Start ", style_base()),
-            Span::styled("[d]", style_bright()),
-            Span::styled(" Done ", style_base()),
-            Span::styled("[m]", style_bright()),
-            Span::styled(" Move ", style_base()),
-            Span::styled("[c]", style_bright()),
-            Span::styled(" Context ", style_base()),
-            Span::styled("[i]", style_bright()),
-            Span::styled(" Ingest ", style_base()),
-            Span::styled("[n]", style_bright()),
-            Span::styled(" Next ", style_base()),
-            Span::styled("[r]", style_bright()),
-            Span::styled(" Reload ", style_base()),
-            Span::styled("[/]", style_bright()),
-            Span::styled(" Filter ", style_base()),
-            Span::styled("[q]", style_bright()),
-            Span::styled(" Quit", style_base()),
-        ])
+        build_default_footer_line(area.width as usize)
     };
 
     let para = Paragraph::new(line).style(style_base());

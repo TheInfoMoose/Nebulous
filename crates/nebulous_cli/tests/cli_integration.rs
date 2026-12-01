@@ -3823,8 +3823,13 @@ fn tui_stage_timer_bar_uses_tight_layout_and_dynamic_move_hint() {
     let rendered_120 = render_to_string(&mut app, 120, 24);
     let footer_line = rendered_120.lines().last().unwrap_or("");
     assert!(
-        footer_line.contains("[r]") && footer_line.contains("Reload"),
-        "default footer at 120x24 must contain '[r]' and 'Reload', got: {footer_line}"
+        footer_line.contains("[r]")
+            && footer_line.contains("Reload")
+            && footer_line.contains("[/]")
+            && footer_line.contains("Filter")
+            && footer_line.contains("[q]")
+            && footer_line.contains("Quit"),
+        "default footer at 120x24 must contain '[r]', 'Reload', '[/]', 'Filter', '[q]', and 'Quit', got: {footer_line}"
     );
 
     // 3: On a 2-stage project, MoveModal hint advertises `[1/2]` and not `[1/2/3]`.
@@ -3858,4 +3863,99 @@ fn tui_stage_timer_bar_uses_tight_layout_and_dynamic_move_hint() {
         !modal_hint_line.contains("[1/2/3]"),
         "2-stage MoveModal hint must not contain '[1/2/3]', got: {modal_hint_line}"
     );
+}
+
+#[test]
+fn tui_default_footer_fits_120_and_64_cols_without_clipping_quit() {
+    use nebulous_cli::tui::{render_to_string, TuiApp};
+
+    let temp = TempDir::new().expect("create temp dir for TUI footer width regression test");
+    let storage = TrackerStorage::init_standard(temp.path(), "TuiFooterWidthTest").unwrap();
+    let mut app = TuiApp::new(storage, None).unwrap();
+    app.status_message = None;
+
+    // Wide terminal (>= 131 cols): full 13-entry legend.
+    let rendered_135 = render_to_string(&mut app, 135, 24);
+    let footer_135 = rendered_135.lines().last().unwrap_or("");
+    for expected in [
+        "[1/2/3] Stage",
+        "[c] Context",
+        "[i] Ingest",
+        "[r] Reload",
+        "[/] Filter",
+        "[q] Quit",
+    ] {
+        assert!(
+            footer_135.contains(expected),
+            "default footer at 135x24 must contain '{expected}', got: {footer_135}"
+        );
+    }
+    assert!(
+        footer_135.trim_end().ends_with("[q] Quit"),
+        "default footer at 135x24 must end with '[q] Quit', got: {footer_135}"
+    );
+
+    // Standard 120-col terminal: compact single-line legend with [q] Quit unclipped.
+    let rendered_120 = render_to_string(&mut app, 120, 24);
+    let footer_120 = rendered_120.lines().last().unwrap_or("");
+    for expected in ["[t] Task", "[r] Reload", "[/] Filter", "[q] Quit"] {
+        assert!(
+            footer_120.contains(expected),
+            "default footer at 120x24 must contain '{expected}', got: {footer_120}"
+        );
+    }
+    assert!(
+        footer_120.trim_end().ends_with("[q] Quit"),
+        "default footer at 120x24 must end with '[q] Quit' without clipping, got: {footer_120}"
+    );
+
+    // Narrow 64-col minimum viewport: whole entries only + trailing [q] Quit unclipped.
+    let rendered_64 = render_to_string(&mut app, 64, 24);
+    let footer_64 = rendered_64.lines().last().unwrap_or("");
+    let trimmed_64 = footer_64.trim_end();
+    assert!(
+        trimmed_64.len() <= 64,
+        "default footer at 64x24 must fit within 64 columns, got len {}: {footer_64}",
+        trimmed_64.len()
+    );
+    assert!(
+        trimmed_64.contains("[q] Quit") && trimmed_64.ends_with("[q] Quit"),
+        "default footer at 64x24 must contain and end with '[q] Quit', got: {footer_64}"
+    );
+    let prefix_before_quit = trimmed_64
+        .strip_suffix("[q] Quit")
+        .expect("64-col footer ends with '[q] Quit'")
+        .trim();
+    assert!(
+        !prefix_before_quit.is_empty(),
+        "default footer at 64x24 should retain leading whole entries before '[q] Quit', got: {footer_64}"
+    );
+    // Verify no mid-word truncation occurred by confirming the rendered line is a concatenation of whole known entries.
+    let known_entries = [
+        "[1/2/3]",
+        "[b] Bug",
+        "[f] Feat",
+        "[t] Task",
+        "[s] Start",
+        "[d] Done",
+        "[m] Move",
+        "[c] Ctx",
+        "[i] Ing",
+        "[n] Next",
+        "[r] Reload",
+        "[/] Filter",
+        "[q] Quit",
+    ];
+    let mut remainder = trimmed_64.trim_start();
+    while !remainder.is_empty() {
+        let matched = known_entries
+            .iter()
+            .find_map(|entry| remainder.strip_prefix(entry));
+        let rest = matched.unwrap_or_else(|| {
+            panic!(
+                "default footer at 64x24 contained truncated or unknown entry at '{remainder}', full line: {footer_64}"
+            )
+        });
+        remainder = rest.trim_start();
+    }
 }
