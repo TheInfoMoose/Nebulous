@@ -193,7 +193,7 @@ created_at = "2026-12-01T03:47:19Z"
 [[items.tasks]]
 id = "TASK-0158"
 title = "Fix TUI CreateModal input UX: wrap multiline descriptions (BUG-0005), render fixed-position highlighted severity pills (BUG-0006), and support Shift+Enter/Alt+Enter/Ctrl+J line breaks in Description (BUG-0007)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-01T03:47:19Z"
 
