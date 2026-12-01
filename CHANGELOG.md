@@ -5,6 +5,29 @@ Versions: `0.0.x` = alpha, `0.1.x` = beta, `1.0.0` = first stable release.
 
 ## [Unreleased]
 
+### Added
+- MCP protocol `2025-11-25` support (now the default negotiated version) and Orrery step-context (`orrery.step_title`) resolution on `plan_import`, `update_item_status`, and `close_item`.
+- Opt-in `allow_empty_ok` parameter (default `false`) on `git_commit_documented` and MCP `git_commit_documented`.
+- Dynamic custom phases and hash-ID column sizing in the TUI, plus footer `[r] Reload` legend and dynamic stage key hints in `MoveModal`.
+
+### Changed
+- MCP `git_fetch` `dry_run` default aligned to `true`, and `switch_project` now defaults to session-scoped switching rather than mutating the global registry.
+- MCP tool responses return workspace-relative paths and enforce strict input validation (`deny_unknown_fields`, strict enums, and phase alias resolution) across all 24 tools.
+- `neb done -c` close, commit, and rollback now run under a single `.tracker/.lock` acquisition in `backend_core`.
+- `arboard` clipboard calls are bounded by a worker-thread timeout with automatic OSC 52 fallback.
+- `scripts/bump-version.sh` validates staged files via `release-check.sh --root` before mutating the repository, and `scripts/install.sh` fixes `--prefix /` and skips rebuilding when `NEBULOUS_BIN_DIR` is set.
+
+### Fixed
+- TUI `CreateModal` multiline description wrapping, line breaks, and severity highlight display, plus `PanicHookGuard::drop` unwind handling and stage/timer bar compact layout fallback.
+- Component rollback (`neb component rollback` and MCP `rollback_to_pinned_release`) validates explicit `--item` / `item_id` before mutating `nebulous.component.toml`.
+- Working-tree rollback when post-merge index reconciliation fails during `git pull`, and `move_item_to_phase` cleanup of `TASK-*` stubs.
+
+### Security
+- Hardened `.tracker/` and vault file safety: reject symlinked `.tracker/` roots, use `O_NOFOLLOW` on Unix opens, mode-aware atomic vault writes, keyring/vault split-brain fix, and `zeroize` for PAT material.
+- Pinned `libgit2` HTTPS PAT credentials to the configured remote host and disabled cross-host redirects.
+- Sanitized single-line untrusted fields and Unicode bidirectional format characters in `synthesize_bounded_prompt`.
+- Updated `url` (`>= 2.5.9`) for `RUSTSEC-2026-0592`.
+
 ## [0.1.0] - 2026-11-18
 
 First beta (0.1.0).

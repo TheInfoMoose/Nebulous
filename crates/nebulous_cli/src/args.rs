@@ -135,7 +135,7 @@ pub enum Commands {
         #[arg(long)]
         status: Option<ItemStatus>,
 
-        /// Filter by item type (`bug`, `feat` / `feature`).
+        /// Filter by item type (`bug`, `feat` / `feature`, `task` / `chore`).
         #[arg(long = "type", visible_alias = "kind")]
         item_type: Option<ItemType>,
 

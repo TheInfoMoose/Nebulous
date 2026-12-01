@@ -24,9 +24,9 @@
   - Automatically infers the target domain `scope` from your active working directory, modified Git files, or active timer when `--scope` is omitted.
   - Zero-ID commands: `neb start` falls back to the top `neb next` item (`neb start --dry-run` previews which item it would pick without starting a timer or changing status); `neb done`, `neb show`, `neb context`, and `neb move` use the active timer or the single `in_progress` item, else stop and suggest the top item.
 - **4-Tier `.tracker/` TOML + Markdown Hierarchy**:
-  - **Tier 1 (`project.toml`)**: Global project metadata, monotonic ID counters (`BUG-XXXX`, `FEAT-XXXX`), stage registry, ingested `[components]` catalog, effort/stagnation thresholds, and Git sync + `[git.commit_policy]` configuration.
+  - **Tier 1 (`project.toml`)**: Global project metadata, monotonic ID counters (`BUG-XXXX`, `FEAT-XXXX`, `TASK-XXXX`) or opt-in hash IDs (`id_scheme = "hash"`), stage registry, ingested `[components]` catalog, effort/stagnation thresholds, and Git sync + `[git.commit_policy]` configuration.
   - **Tier 2 (`phases/<stage_id>/phase.toml`)**: Stage lifecycle status, registered domain scopes, and roll-up completion counts.
-  - **Tier 3 (`.../domains/<scope_id>/scope.toml`)**: Domain/crate boundary metadata (`target`, `tech_stack`, `description`, `bound_component`, `tracked_files`) and lightweight item stubs (`bugs`, `features`) for instant startup indexing.
+  - **Tier 3 (`.../domains/<scope_id>/scope.toml`)**: Domain/crate boundary metadata (`target`, `tech_stack`, `description`, `bound_component`, `tracked_files`) and lightweight item stubs (`bugs`, `features`, `tasks`) for instant startup indexing.
   - **Tier 4 (`.../items/<ITEM_ID>/item.toml` + `desc.md`)**: Authoritative item metadata, effort tracking (`logged_time_minutes`, `iteration_count`), historical fix ledger (`recurrence_count`, `previous_fixes`), and rich Markdown specification (`desc.md`).
 - **Two-Stage Directory Ingestion & Rolling-Release Pinning (`nebulous.component.toml`)**:
   - Walks the project tree respecting `.gitignore`, auto-detects ecosystem markers (`Cargo.toml`, `package.json`, `pyproject.toml`, `CMakeLists.txt`, `Makefile`, `Dockerfile`, or `nebulous.component.toml`), snapshots `last_known_good` (`pinned_release`) configurations, and promotes components directly into domain scopes across all stages.
@@ -135,14 +135,14 @@ neb tui
 ```
 
 **TUI Hotkeys**:
-- `1` / `2` / `3`: Switch active stage (`Pre-Production` / `Production` / `Post-Production`)
+- `1` / `2` / `3` (or `1`–`9` for custom stages): Switch the **viewed stage** (`Pre-Production` / `Production` / `Post-Production`; use `neb stage` to change the active stage)
 - `Tab` / `Shift+Tab` or `h` / `l`: Cycle pane focus (`Scopes` <-> `Items` <-> `Details`) or modal fields
 - `j` / `k` or `↑` / `↓`: Navigate scopes/items or scroll inspector details (`PgUp` / `PgDn` / `J` / `K`)
-- `b` / `f`: Open predictive `New Bug` / `New Feature` modal (pre-filled Scope, Stage, and Severity)
+- `b` / `f` / `t`: Open predictive `New Bug` / `New Feature` / `New Task` modal (pre-filled Scope, Stage, and Severity)
 - `s`: Start work on selected/recommended item (starts timer + copies bounded agent prompt)
 - `d`: Open `Done / Close` modal pre-filled with `"Resolved <ID>: <title>"` and Git `HEAD` SHA
 - `m`: Open 1-key stage move modal (`1` Pre-Production, `2` Production, `3` Post-Production)
-- `c`: Copy bounded agent context | `i`: Ingest & promote workspace components | `n`: Jump to `"What's Next"` item | `/`: Filter items | `q` / `Esc`: Quit / Cancel
+- `r`: Reload `.tracker/` index and items | `c`: Copy bounded agent context | `i`: Ingest & promote workspace components | `n`: Jump to `"What's Next"` item | `/`: Filter items | `q` / `Esc`: Quit / Cancel
 
 ### 4. Configure `neb mcp` for AI Coding Agents
 
