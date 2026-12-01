@@ -256,7 +256,7 @@ created_at = "2026-12-01T11:49:50Z"
 [[items.tasks]]
 id = "TASK-0167"
 title = "Fix TUI default footer width regression (BUG-0055) so [q] Quit, [/] Filter, [r] Reload, and [t] Task fit cleanly at 120 cols and [q] Quit remains unclipped down to 64 cols"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-01T14:01:36Z"
 
