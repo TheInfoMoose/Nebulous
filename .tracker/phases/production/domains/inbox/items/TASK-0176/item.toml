@@ -1,0 +1,20 @@
+schema_version = 2
+
+[item]
+id = "TASK-0176"
+type = "task"
+title = "Update .github/workflows/release.yml to pack, hash, and smoke-test .mcpb and attach it to GitHub Releases (TASK-0104 / deferred STEP 43D)"
+status = "open"
+severity = "medium"
+scope_ref = "inbox"
+created_at = "2026-12-01T21:29:14Z"
+updated_at = "2026-12-01T21:29:14Z"
+source_ref = "STEP 53D"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []

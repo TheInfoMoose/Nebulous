@@ -23,7 +23,7 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 - **Neon** never commits, never edits this file or the forbidden paths, and files bugs and scope lapses as **pending** neb items.
 - **Repeated failures** or a scope lapse defer the step. A step whose PRE_GATE then fails is deferred without running. Too many deferrals (`max(2, ceil(steps/3))`) stop the phase.
 
-**Phase goal (Phase 34):** Resolve Phase 33 review follow-ups (`BUG-0055`, `BUG-0056`) and execute the approved non-breaking `TASK-0109` (`AUD-11`) scope-lapse cleanup by neutralizing leftover OS/ISO/GUI tokens across backend, CLI, tests, and docs and ratcheting `scripts/check-neutral.sh`.
+**Phase goal (Phase 35):** Resolve Phase 34 review follow-ups (`BUG-0057`, `BUG-0058`, and `BUG-0028` remaining dynamic footer stage hints) and ship the deferred Phase 25 MCP Registry (`io.github.TheInfoMoose/nebulous`) and Linux x86_64 `.mcpb` bundle release pipeline and docs for `v0.2.0` (`TASK-0103`–`TASK-0106`).
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = step ID); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -33,12 +33,12 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 52A** | `/goal` | Fix TUI default footer width regression (`BUG-0055`) so `[q] Quit`, `[/] Filter`, `[r] Reload`, and `[t] Task` fit cleanly at `120` cols and `[q] Quit` remains unclipped down to `64` cols | `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | — |
-| 2 | **STEP 52B** | `/goal` | Validate explicit `item_id` in MCP `rollback_to_pinned_release` `dry_run: true` path (`BUG-0056`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
-| 3 | **STEP 52C** | `/goal` | Neutralize `backend_core` source strings and `default_rolling_dep_kind` (`"cargo"`), keeping all Suite-3 MCP tool names/schemas non-breaking (`TASK-0109` part 1 / `AUD-11`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/src/models/component.rs`, `crates/backend_core/src/watcher/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
-| 4 | **STEP 52D** | `/goal` | Decouple `TrackerError::UnsupportedSchema` from the `neb` binary name and neutralize OS/ISO/GUI tokens in `backend_core` integration test fixtures (`TASK-0109` part 2 / `AUD-11`) | `crates/backend_core/src/error.rs`, `crates/backend_core/tests/storage_integration.rs`, `crates/backend_core/tests/workflow_integration.rs` | — |
-| 5 | **STEP 52E** | `/goal` | Neutralize OS/ISO/GUI tokens in CLI `args.rs` help examples and `cli_integration.rs` test fixtures (`TASK-0109` part 3 / `AUD-11`) | `crates/nebulous_cli/src/args.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | — |
-| 6 | **STEP 52F** | `/goal` | Neutralize `README.md` and `docs/USAGE.md` OS/ISO examples and expand `scripts/check-neutral.sh` ratchet to guard against `orbit_image`, `apt_sid`, `kernel_custom`, `libcosmic`, and `build_iso` (`TASK-0109` part 4 / `AUD-11`) | `README.md`, `docs/USAGE.md`, `scripts/check-neutral.sh` | — |
+| 1 | **STEP 53A** | `/goal` | Validate explicit `item_id` in MCP `git_commit_documented` `dry_run: true` path (`BUG-0057`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
+| 2 | **STEP 53B** | `/goal` | Make TUI `render_footer_bar` `status_message` branch responsive at `64..=120` cols (`BUG-0058`) and replace hardcoded `[1/2/3]` hints with dynamic stage-key hints (`BUG-0028`) | `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | — |
+| 3 | **STEP 53C** | `/goal` | Add `mcpb/manifest.json` and `server.json` templates for `v0.2.0` `.mcpb` packaging and MCP Registry (`TASK-0103` / deferred `STEP 43C`) | `mcpb/manifest.json` (NEW), `server.json` (NEW) | — |
+| 4 | **STEP 53D** | `/goal` | Update `.github/workflows/release.yml` to pack, hash, and smoke-test `.mcpb` and attach it to GitHub Releases (`TASK-0104` / deferred `STEP 43D`) | `.github/workflows/release.yml` | — |
+| 5 | **STEP 53E** | `/goal` | Add `publish-registry` job behind `mcp-registry` approval with cosign-verified `mcp-publisher` in `.github/workflows/release.yml` (`TASK-0105` / deferred `STEP 43E`) | `.github/workflows/release.yml` | — |
+| 6 | **STEP 53F** | `/goal` | Update `CHANGELOG.md`, `README.md`, and `docs/USAGE.md` for Phase 34–35 changes and `v0.2.0` `.mcpb`/MCP Registry release (`TASK-0106` / deferred `STEP 43F`) | `CHANGELOG.md`, `README.md`, `docs/USAGE.md` | — |
 
 ### Completed
 
@@ -270,21 +270,24 @@ Rows 1–12 are recorded from git history; their `POST_GATE`s weren't re-run whe
 | **STEP 51D** | **COMPLETED** (`ffc83e7`) | `/goal` | Harden `scripts/bump-version.sh` (`release-check.sh --root` pre-validation) and `scripts/install.sh` (`--prefix /` and `NEBULOUS_BIN_DIR` build skip) (`TASK-0112` part 2 / `AUD-16`; `TASK-0163` closed) | `scripts/bump-version.sh`, `scripts/install.sh` |
 | **STEP 51E** | **COMPLETED** (`c429c1b`) | `/goal` | Reconcile `args.rs` `List --type` help (`task`/`chore`), `README.md` (viewed-stage `1/2/3`, `t`/`r`, `TASK-XXXX`, `id_scheme`), and `CHANGELOG.md` `[Unreleased]` entries (`TASK-0114` part 1 / `AUD-29`; `TASK-0164` closed) | `crates/nebulous_cli/src/args.rs`, `README.md`, `CHANGELOG.md` |
 | **STEP 51F** | **COMPLETED** (`d88ac03`) | `/goal` | Reconcile `docs/USAGE.md` (missing core CLI commands, `neb task` scope inference, `New Task` modal) and `docs/ARCHITECTURE.md` (`planning`, `storage::compat`, `clipboard`, `TASK-0001`, `id_scheme`, `.lock`/`.gitignore`/`.timer.toml.bak`) (`TASK-0114` part 2 / `AUD-29`; `TASK-0165` closed) | `docs/USAGE.md`, `docs/ARCHITECTURE.md` |
+| **STEP 52A** | **COMPLETED** (`858beb8`) | `/goal` | Fix TUI default footer width regression (`BUG-0055`) so `[q] Quit`, `[/] Filter`, `[r] Reload`, and `[t] Task` fit cleanly at `120` cols and `[q] Quit` stays unclipped down to `64` cols (`TASK-0167` closed; pre-existing follow-up `BUG-0058`) | `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/tests/cli_integration.rs` |
+| **STEP 52B** | **COMPLETED** (`494b9d3`) | `/goal` | Validate explicit `item_id` in MCP `rollback_to_pinned_release` `dry_run: true` path (`BUG-0056`; `TASK-0168` closed; pre-existing follow-up `BUG-0057`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` |
+| **STEP 52C** | **COMPLETED** (`954686b`) | `/goal` | Neutralize `backend_core` source strings and `default_rolling_dep_kind` (`"cargo"`), keeping Suite-3 MCP tool names/schemas non-breaking (`TASK-0109` part 1 / `AUD-11`; `TASK-0169` closed) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/src/models/component.rs`, `crates/backend_core/src/watcher/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` |
+| **STEP 52D** | **COMPLETED** (`cb061fc`) | `/goal` | Decouple `TrackerError::UnsupportedSchema` from the `neb` binary name and neutralize OS/ISO/GUI tokens in `backend_core` integration test fixtures (`TASK-0109` part 2 / `AUD-11`; `TASK-0170` closed) | `crates/backend_core/src/error.rs`, `crates/backend_core/tests/storage_integration.rs`, `crates/backend_core/tests/workflow_integration.rs` |
+| **STEP 52E** | **COMPLETED** (`11a2060`) | `/goal` | Neutralize OS/ISO/GUI tokens in CLI `args.rs` help examples and `cli_integration.rs` test fixtures (`TASK-0109` part 3 / `AUD-11`; `TASK-0171` closed) | `crates/nebulous_cli/src/args.rs`, `crates/nebulous_cli/tests/cli_integration.rs` |
+| **STEP 52F** | **COMPLETED** (`bb8f67a`) | `/goal` | Neutralize `README.md` and `docs/USAGE.md` OS/ISO examples and expand `scripts/check-neutral.sh` ratchet (`TASK-0109` part 4 / `AUD-11`; `TASK-0172` closed) | `README.md`, `docs/USAGE.md`, `scripts/check-neutral.sh` |
 
 
 ### Future phases
 
 Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the contract step blocks just before each phase starts.
 
-- **Phase 35 — MCP Registry & `.mcpb` Release (`v0.2.0`, Resuming Deferred Phase 25)**
-  - **Goal:** Resume and ship the deferred Phase 25 MCP Registry (`io.github.TheInfoMoose/nebulous`) and Linux x86_64 `.mcpb` bundle release as `v0.2.0` on a fully audited, green codebase.
-  - **Done when:** `mcpb/manifest.json` and `server.json` are committed; `release.yml` packs, hashes, smoke-tests, and publishes `.mcpb` behind `mcp-registry` approval; `CHANGELOG.md`, `README.md`, and `docs/USAGE.md` document `v0.2.0` bundling; CI matrix and live registry listing pass.
-  - **Steps:**
-    - Commit MCP bundle manifest and `server.json` templates (`TASK-0103` / deferred `STEP 43C`)
-    - Update `release.yml` to pack, hash, and smoke-test `.mcpb` (`TASK-0104` / deferred `STEP 43D`)
-    - Add `publish-registry` job behind `mcp-registry` approval (`TASK-0105` / deferred `STEP 43E`)
-    - Update `CHANGELOG.md`, `README.md`, and `docs/USAGE.md` for `v0.2.0` release (`TASK-0106` / deferred `STEP 43F`)
-    - User CI matrix, `mcp-registry` environment, `v0.2.0` tag/release, and bundle/listing verification (`TASK-0107`, `TASK-0108`)
+- **Post-Phase 35 `[USER]` Release & Verification (`v0.2.0`):**
+  - Push `main` (without tag) and confirm CI matrix green across Linux/macOS/Windows.
+  - Create protected GitHub environment `mcp-registry` with required reviewer before tagging.
+  - Run `scripts/bump-version.sh 0.2.0`, commit, tag `v0.2.0`, push, inspect the released `.mcpb` (`TASK-0107`), approve `publish-registry`, and verify the live MCP Registry listing (`TASK-0108`).
+- **Future maintenance phases (as prioritized after `v0.2.0`):**
+  - Low-severity parked bug fixes (`BUG-0040`–`BUG-0043`, `BUG-0046`, `BUG-0047`, `BUG-0054`) and parked tasks (`TASK-0085`, `TASK-0086`, `TASK-0094`, `TASK-0110` KDF migration, `TASK-0111`, `TASK-0113`, `TASK-0116`).
 
 ### Open Questions
 
@@ -313,8 +316,13 @@ Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the c
 - **Phase 34 scope & `AUD-11` / `TASK-0109` Suite-3 MCP tools:** Neutralize in place (non-breaking): keep the 4 Suite-3 MCP tools (`record_rolling_update`, `record_verification_run`, `pin_stable_release`, `rollback_to_pinned_release`), their JSON schemas, and `ComponentType` variants working with neutral wording and `"cargo"` default dependency kind; scrub leftover OS/ISO/GUI tokens (`orbit_image`, `apt_sid`, `kernel_custom`, `libcosmic`, `build_iso.sh`, OS-builder prose) across source, tests, and docs; decouple `TrackerError::UnsupportedSchema` from `neb`; expand `scripts/check-neutral.sh` to guard against re-introduction.
 - **Phase 33 review follow-ups:** Fold both `BUG-0055` (medium TUI 120-col footer regression) and `BUG-0056` (low MCP `rollback_to_pinned_release` `dry_run` explicit `item_id` validation) into Phase 34 (`STEP 52A`–`52B`); keep older low-severity items parked.
 
+**Recorded decisions (2026-12-01, Phase 35, user):**
+- **Phase 35 scope:** Combined 6-step Phase 35 (`STEP 53A`–`STEP 53F`) folding Phase 34 review follow-ups (`BUG-0057` MCP `git_commit_documented` `dry_run: true` explicit `item_id` validation, `BUG-0058` TUI `status_message` footer responsive clipping, and `BUG-0028` remaining hardcoded `[1/2/3]` hints) ahead of the 4 `v0.2.0` MCP Registry & `.mcpb` release steps (`TASK-0103`–`TASK-0106`, resuming deferred `STEP 43C`–`43F`).
+- **Workspace hygiene before staging:** Remove the stale Nov 20 untracked `mcpb/manifest.json` and `server.json` before staging Phase 35 so `STEP 53C` creates and commits them cleanly through `phased-step.sh`.
+- **Workflow action pinning:** Keep every GitHub Action in `.github/workflows/release.yml` pinned to a 40-char commit SHA (`actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0`, `actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4`, `sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2`).
+
 **Open before future phases:**
-- None currently open before Phase 35 (`v0.2.0` MCP Registry & `.mcpb` release).
+- None currently open before `v0.2.0` user release steps (`TASK-0107`, `TASK-0108`).
 
 ### Parked
 
@@ -3198,6 +3206,331 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash -n scripts/check-neutral.sh && bash scripts/check-neutral.sh && grep -q 'orbit_image|apt_sid|kernel_custom|libcosmic|build_iso' scripts/check-neutral.sh && grep -q 'scripts/build.sh' docs/USAGE.md
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+
+---
+
+## Phase 35 Step Contracts
+
+### STEP 53A: Validate explicit `item_id` in MCP `git_commit_documented` `dry_run: true` path (`BUG-0057`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 53A: Reject nonexistent explicit `item_id` during MCP `git_commit_documented` `dry_run: true` previews (including when `dry_run` is omitted), without modifying git history or `.tracker/`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/mcp/mod.rs
+  - crates/backend_core/tests/mcp_protocol.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/mcp/mod.rs:2455-2518 (tool_git_commit_documented)
+  - crates/backend_core/src/mcp/mod.rs:2205-2243 (tool_rollback_to_pinned_release dry_run explicit item_id validation)
+  - crates/backend_core/src/git_sync/mod.rs:1985-1996 (prepare_documented_commit load_item_detail_by_id)
+  - crates/backend_core/tests/mcp_protocol.rs:1117-1220 (rollback_to_pinned_release_dry_run_rejects_nonexistent_explicit_item_id)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change `git_commit_documented` JSON schema, `dry_run` default (`true`), `dry_run: false` commit behavior, or existing `dry_run: true` success keys (`dry_run`, `status`, `would`).
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Calling MCP `git_commit_documented` with `dry_run: true` (or omitted `dry_run`) and an explicit nonexistent `item_id` returns an error (`isError: true`) without modifying git history or `.tracker/`, matching `dry_run: false`.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/mcp/mod.rs` (`tool_git_commit_documented`):
+     - In the `if parsed.dry_run` branch, normalize `parsed.item_id` via `non_empty(parsed.item_id.as_deref())`.
+     - When `Some(item_id)` is present (whether supplied via `"item_id"` or its `"id"` alias), validate that the item exists via `storage.load_item_detail_by_id(item_id)?` before returning the dry-run preview JSON.
+     - Do not acquire a write lock, write files, or create a git commit in the `dry_run: true` branch.
+     - When `item_id` is omitted or whitespace-only, preserve existing `dry_run: true` behavior (no item lookup error).
+     - When an explicit `item_id` exists, preserve the existing `dry_run: true` success payload (`dry_run: true`, `status`, `would`).
+     - When an explicit `item_id` does not exist, propagate `TrackerError::ItemNotFound` so `tools/call` returns `isError: true` referencing the missing ID.
+
+Must still work:
+  - MCP `git_commit_documented` with omitted `item_id` and `dry_run: true` (or omitted `dry_run`).
+  - MCP `git_commit_documented` with `dry_run: false` (including `allow_empty_ok`, workspace paths, and atomic fix-log updates).
+  - Existing tests `mcp_git_commit_documented_requires_summary_and_defaults_to_dry_run` and `git_commit_documented_allow_empty_ok_is_opt_in_via_api_and_mcp`.
+
+Drops: none
+
+Tests:
+  - `git_commit_documented_dry_run_rejects_nonexistent_explicit_item_id` (in `crates/backend_core/tests/mcp_protocol.rs`): initialize a git repository (`git2::Repository::init`) and standard tracker with an initial commit and one created bug item, then invoke `McpServer::handle_raw_message` `tools/call` for `git_commit_documented` with (1) omitted `dry_run` and `"item_id": "BUG-9999"` -> `isError: true` referencing `BUG-9999` and `HEAD` unchanged, (2) explicit `"dry_run": true` and `"item_id": "BUG-9999"` -> `isError: true` referencing `BUG-9999` and `HEAD` unchanged, and (3) explicit `"dry_run": true` and `"item_id": "<valid_id>"` -> `isError: false`, `structuredContent.dry_run == true`, and `HEAD` unchanged.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn git_commit_documented_dry_run_rejects_nonexistent_explicit_item_id' crates/backend_core/tests/mcp_protocol.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 53B: Make TUI `render_footer_bar` `status_message` branch responsive (`BUG-0058`) and use dynamic stage-key hints (`BUG-0028`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 53B: Make the TUI `status_message` footer branch keep `[q] Quit` unclipped down to `64` columns (even with long status text) and replace hardcoded `[1/2/3]` hints across the footer and details empty-state with dynamic stage-key hints matching the project's registered stages.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/nebulous_cli/src/tui/render.rs
+  - crates/nebulous_cli/tests/cli_integration.rs
+READ_ONLY_REFS:
+  - crates/nebulous_cli/src/tui/render.rs:550-686 (details empty-state, build_default_footer_line, render_footer_bar)
+  - crates/nebulous_cli/src/tui/render.rs:980-995 (truncate_to_display_width)
+  - crates/nebulous_cli/src/tui/render.rs:1190-1204 (render_move_modal dynamic stage key hint)
+  - crates/nebulous_cli/tests/cli_integration.rs:3800-3961 (existing footer and 2-stage MoveModal tests)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not alter keybindings in `tui/state.rs`, do not weaken `tui_default_footer_fits_120_and_64_cols_without_clipping_quit` or `tui_stage_timer_bar_uses_tight_layout_and_dynamic_move_hint`, and preserve `AMBER_ALERT` styling for `[REQUIRED FIELD LOCK]`.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: The TUI footer never clips `[q] Quit` or truncates shortcut entries mid-word at `64..=120` columns when `app.status_message` is active (including long status messages), and all stage-key hints in `tui/render.rs` dynamically reflect the project's registered stage count.
+
+Contract & Behavior:
+  1. `crates/nebulous_cli/src/tui/render.rs` — dynamic stage-key hint formatting:
+     - Derive the stage-key token from the registered stage count (`app.stages().len()` / `mv.stages.len()`): `0` -> none, `1` -> `"[1]"`, `2` -> `"[1/2]"`, `3` -> `"[1/2/3]"`, `n >= 4` -> `format!("[1-{}]", n.min(9))`.
+     - Apply this dynamic token across all four render sites:
+       a. Details empty-state: `"Press [b] Bug, [f] Feature, [t] Task, or {keys} to switch stages."` when `Some(keys)`, or `"Press [b] Bug, [f] Feature, or [t] Task."` when `0` stages.
+       b. Default footer (`build_default_footer_line`): build full and compact entry lists using the dynamic stage-key token (omitting the stage entry when `0` stages) and compute exact rendered widths dynamically rather than relying on hardcoded `131`/`118` thresholds; for 3 stages, rendered output at `135`, `120`, and `64` columns stays identical to `STEP 52A`.
+       c. `render_footer_bar` `status_message` branch (below).
+       d. `render_move_modal` (preserving its existing `0/1/2/3/4..9` shortcut strings).
+  2. `crates/nebulous_cli/src/tui/render.rs` — responsive `render_footer_bar` `status_message` branch (`BUG-0058`):
+     - When `app.status_message` is `Some(msg)`:
+       - Keep `" STATUS: "` (`style_dim()`) and `msg_style` (`style_alert()` if `msg.contains("[REQUIRED FIELD LOCK]")`, else `style_bright()`).
+       - For `max_width = area.width as usize >= 22` (covering all viewports `>= MIN_TERM_WIDTH = 64`), render `" STATUS: "` + status text + `"  │  "` + responsive trailing shortcut hints ending with `"[q] Quit"` within `max_width` display columns:
+         - If `" STATUS: "` (9 cols) + `msg.width()` + `"  │  "` (5 cols) + `"[q] Quit"` (8 cols) exceeds `max_width`, truncate `msg` by Unicode display width (with trailing `"…"`) to fit `max_width - 22` display columns, followed by `"  │  [q] Quit"`.
+         - Otherwise, keep `msg` intact and greedily pack whole shortcut entries (in order: dynamic `"{stage_keys} Stage"` when `stage_count > 0`, `"[b] Bug"`, `"[f] Feat"`, `"[t] Task"`, `"[s] Start"`, `"[d] Done"`, `"[m] Move"`) before `"[q] Quit"` so every rendered hint is whole and total display width `<= max_width`.
+       - For `max_width < 22`, degrade gracefully without panic or clipping past `max_width` (retaining `"[q] Quit"` when `max_width >= 8`).
+
+Must still work:
+  - Existing 3-stage default footer tests at `135x24`, `120x24`, and `64x24` (`tui_default_footer_fits_120_and_64_cols_without_clipping_quit`).
+  - Existing `[REQUIRED FIELD LOCK]` alert visibility and `AMBER_ALERT` color checks at `80x24` and `64x20`.
+  - Existing `MoveModal` dynamic stage-key hint test (`tui_stage_timer_bar_uses_tight_layout_and_dynamic_move_hint`).
+
+Drops: none
+
+Tests:
+  - `tui_status_footer_keeps_quit_unclipped_and_stage_hints_are_dynamic` (in `crates/nebulous_cli/tests/cli_integration.rs`):
+    1. On a standard 3-stage project with a short status message (`"Loaded tracker"`), a long status message (>90 chars), and a long `"[REQUIRED FIELD LOCK] ..."` message, render via `render_to_string` at `120x24` and `64x24` and assert the bottom footer line has display width `<= width`, contains `"STATUS:"`, ends with `"[q] Quit"` unclipped, contains no mid-word truncated shortcut entries, and preserves `"[REQUIRED FIELD LOCK]"` at `64x24`.
+    2. On a 2-stage project (`01_alpha`, `02_beta`), render with `status_message = None` (`135x24`, `120x24`) and `status_message = Some("Saved")` (`135x24`) and assert the footer and details empty-state contain `"[1/2]"` and do not contain `"[1/2/3]"`.
+    3. On a 4-stage project, render with `status_message = None` at `135x24` and assert the footer contains `"[1-4]"` and does not contain `"[1/2/3]"`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn tui_status_footer_keeps_quit_unclipped_and_stage_hints_are_dynamic' crates/nebulous_cli/tests/cli_integration.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 53C: Add `mcpb/manifest.json` and `server.json` templates (`TASK-0103` / deferred `STEP 43C`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 53C: Create committed JSON templates `mcpb/manifest.json` (MCPB 0.3 binary server `server/neb` for Linux) and `server.json` (MCP Registry entry `io.github.TheInfoMoose/nebulous`) with placeholder version `0.0.0` that `.github/workflows/release.yml` stamps at release time.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - mcpb/manifest.json (NEW)
+  - server.json (NEW)
+READ_ONLY_REFS:
+  - Cargo.toml:9-14 ([workspace.package]: license = "MIT", authors = ["Nebulous Contributors"])
+  - crates/nebulous_cli/src/args.rs (`neb mcp --root <PATH>`)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. No extra JSON keys beyond the contract; both files use 2-space indentation and end with a trailing newline.
+
+[PRE_GATE]
+test ! -e mcpb/manifest.json && test ! -e server.json
+
+[MUTATION_SPEC]
+Goal: Commit the two static JSON templates (`mcpb/manifest.json` and `server.json`) with placeholder version `0.0.0` and zeroed SHA-256 so `.github/workflows/release.yml` can render release-specific copies deterministically.
+
+Contract & Behavior:
+  1. `mcpb/manifest.json` (NEW, 2-space indent, trailing newline):
+     - Top-level keys only: `manifest_version` (`"0.3"`), `name` (`"nebulous"`), `display_name` (`"Nebulous"`), `version` (`"0.0.0"`), `description` (`"Git-backed project and bug tracker for coding agents, served by neb mcp from a repository's .tracker/ folder."`), `author` (`{"name": "Nebulous Contributors"}`), `repository` (`{"type": "git", "url": "https://github.com/TheInfoMoose/Nebulous"}`), `license` (`"MIT"`), `server` (`{"type": "binary", "entry_point": "server/neb", "mcp_config": {"command": "${__dirname}/server/neb", "args": ["mcp", "--root", "${user_config.root}"]}}`), `user_config` (`{"root": {"type": "directory", "title": "Project folder", "description": "The repository whose .tracker/ folder neb serves.", "required": true}}`), and `compatibility` (`{"platforms": ["linux"]}`).
+  2. `server.json` (NEW, repository root, 2-space indent, trailing newline):
+     - Top-level keys only: `$schema` (`"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json"`), `name` (`"io.github.TheInfoMoose/nebulous"` — case-sensitive match for GitHub owner `TheInfoMoose`), `title` (`"Nebulous"`), `description` (`"Git-backed project and bug tracker for coding agents: items, plans, timers and commits."`, 87 chars `<= 100`), `version` (`"0.0.0"`), `repository` (`{"url": "https://github.com/TheInfoMoose/Nebulous", "source": "github"}`), and `packages` (single entry with keys `registryType`: `"mcpb"`, `identifier`: `"https://github.com/TheInfoMoose/Nebulous/releases/download/v0.0.0/nebulous-mcp-v0.0.0-linux-x86_64.mcpb"`, `fileSha256`: 64 zeroes, `transport`: `{"type": "stdio"}`).
+
+Must still work:
+  - `bash scripts/check-neutral.sh` and `bash scripts/check-neutral.sh mcpb/manifest.json server.json` exit 0.
+  - Workspace Rust build, clippy, and test suite remain green.
+
+Drops: none
+
+Tests:
+  - Verified by `POST_GATE`: `jq` syntax check, Python JSON key/value/length schema assertions on both files, trailing-newline checks, and `scripts/check-neutral.sh`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && bash scripts/check-neutral.sh mcpb/manifest.json server.json && jq -e . mcpb/manifest.json >/dev/null && jq -e . server.json >/dev/null && python3 -I -c 'import json; m=json.load(open("mcpb/manifest.json")); s=json.load(open("server.json")); p=s["packages"][0]; assert m["manifest_version"]=="0.3" and m["version"]=="0.0.0" and m["server"]=={"type":"binary","entry_point":"server/neb","mcp_config":{"command":"${__dirname}/server/neb","args":["mcp","--root","${user_config.root}"]}} and m["user_config"]["root"]["type"]=="directory" and m["user_config"]["root"]["required"] is True and m["compatibility"]=={"platforms":["linux"]}; assert s["name"]=="io.github.TheInfoMoose/nebulous" and s["version"]=="0.0.0" and len(s["description"])<=100 and len(s["packages"])==1 and p["registryType"]=="mcpb" and p["fileSha256"]=="0"*64 and p["transport"]=={"type":"stdio"} and "mcp" in p["identifier"]; assert set(s)=={"$schema","name","title","description","version","repository","packages"} and set(p)=={"registryType","identifier","fileSha256","transport"}' && tail -c1 mcpb/manifest.json | od -An -c | grep -q '\\n' && tail -c1 server.json | od -An -c | grep -q '\\n'
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 53D: Update `.github/workflows/release.yml` to pack, hash, and smoke-test `.mcpb` (`TASK-0104` / deferred `STEP 43D`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 53D: Extend `.github/workflows/release.yml` `build-linux-x86_64` to pack `nebulous-mcp-<tag>-linux-x86_64.mcpb` with pinned `@anthropic-ai/mcpb@2.1.2`, render `dist/server.json`, smoke-test the bundle (unzip, exec bit, versions, hash, MCP `initialize`), and attach `dist/*.mcpb` to the GitHub Release.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - .github/workflows/release.yml
+READ_ONLY_REFS:
+  - .github/workflows/release.yml:60-122 (build release binary, package .tar.gz, smoke test, upload-artifact, publish job)
+  - mcpb/manifest.json (template from STEP 53C)
+  - server.json (template from STEP 53C)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Preserve existing step names, order, SHA pins, `--locked` flags, and commands; do not add a third job (`STEP 53E` adds `publish-registry`). Keep top-level `permissions: contents: read`.
+
+[PRE_GATE]
+test -f mcpb/manifest.json && test -f server.json && ! grep -q 'mcpb' .github/workflows/release.yml
+
+[MUTATION_SPEC]
+Goal: Tagging a release builds, hashes, and smoke-tests the Linux x86_64 `.mcpb` bundle alongside the `.tar.gz` archive, uploads `dist/*.mcpb` and `dist/server.json` in `release-dist`, and attaches `dist/*.mcpb` (without `server.json`) to the GitHub Release.
+
+Contract & Behavior:
+  1. `.github/workflows/release.yml`, job `build-linux-x86_64`: directly after `Smoke-test archive install (extract → install.sh → neb --help)` and before `Upload release archive and checksum`, insert three steps in exact order:
+     a. `Set up Node.js (for the mcpb CLI)`: uses SHA-pinned `actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0` with `node-version: "22"`.
+     b. `Pack MCP bundle (\`.mcpb\`) and render \`server.json\``: runs under `set -euo pipefail`; sets `TAG="${GITHUB_REF_NAME}"`, `VERSION="${TAG#v}"`, `MCPB_NAME="nebulous-mcp-${TAG}-linux-x86_64.mcpb"`, `STAGE_DIR="${RUNNER_TEMP}/mcpb-stage"`; creates `${STAGE_DIR}/server`, renders `${STAGE_DIR}/manifest.json` via `jq --arg v "${VERSION}" '.version = $v' mcpb/manifest.json`, installs `target/release/neb` to `${STAGE_DIR}/server/neb` with mode `0755`, copies `LICENSE` into `${STAGE_DIR}/`; packs via `npx --yes @anthropic-ai/mcpb@2.1.2 pack "${STAGE_DIR}" "dist/${MCPB_NAME}"`; computes `SHA="$(sha256sum "dist/${MCPB_NAME}" | cut -d' ' -f1)"` and `URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${MCPB_NAME}"`; renders `dist/server.json` via `jq --arg v "${VERSION}" --arg url "${URL}" --arg sha "${SHA}" '.version = $v | .packages[0].identifier = $url | .packages[0].fileSha256 = $sha' server.json > dist/server.json`.
+     c. `Smoke-test MCP bundle (unzip → version → initialize)`: runs under `set -euo pipefail`; unzips `dist/${MCPB_NAME}` into `${RUNNER_TEMP}/mcpb-smoke/bundle`; verifies `bundle/server/neb` is executable, `bundle/manifest.json` `.version == ${VERSION}`, `bundle/server/neb --version == "neb ${VERSION}"`, `dist/server.json` `.version == ${VERSION}`, `.packages[0].fileSha256` equals `sha256sum` of `dist/${MCPB_NAME}`, and `.packages[0].identifier` equals the release URL; initializes `${SMOKE_DIR}/repo` via `server/neb init --root "${SMOKE_DIR}/repo" --no-ingest --no-register`, sends JSON-RPC `initialize` (`protocolVersion: "2025-11-25"`) into `timeout 30 "${SMOKE_DIR}/bundle/server/neb" mcp --root "${SMOKE_DIR}/repo"` redirected to a file (avoiding `SIGPIPE` under `pipefail`), and asserts `grep -Eq '"protocolVersion": ?"2025-11-25"'`.
+  2. `Upload release archive and checksum` (`with.path`): add `dist/*.mcpb` and `dist/server.json` after `dist/*.tar.gz.sha256`, keeping `dist/RELEASE_NOTES.md` last.
+  3. Job `publish`, `Publish GitHub Release` (`with.files`): add `dist/*.mcpb` after `dist/*.tar.gz.sha256` (do not attach `dist/server.json`).
+
+Must still work:
+  - Every `uses:` action in `.github/workflows/release.yml` remains pinned to a 40-char commit SHA.
+  - Existing `.tar.gz` packaging, smoke test, and GitHub Release attachment remain intact.
+
+Drops: none
+
+Tests:
+  - Verified by `POST_GATE`: PyYAML check of job set, step names/order, artifact/release file lists, 40-char SHA pinning on every `uses:`, anchored command greps, and offline `jq` rendering test against `mcpb/manifest.json` and `server.json`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && python3 -I -c 'import re, yaml; w=yaml.safe_load(open(".github/workflows/release.yml")); steps=[s.get("name","") for s in w["jobs"]["build-linux-x86_64"]["steps"]]; i=steps.index("Smoke-test archive install (extract → install.sh → neb --help)"); assert steps[i+1:i+5]==["Set up Node.js (for the mcpb CLI)","Pack MCP bundle (`.mcpb`) and render `server.json`","Smoke-test MCP bundle (unzip → version → initialize)","Upload release archive and checksum"], steps; up=w["jobs"]["build-linux-x86_64"]["steps"][i+4]["with"]["path"]; assert "dist/*.mcpb" in up and "dist/server.json" in up; files=w["jobs"]["publish"]["steps"][-1]["with"]["files"]; assert "dist/*.mcpb" in files and "server.json" not in files; assert set(w["jobs"])=={"build-linux-x86_64","publish"}; all_uses=[s["uses"] for j in w["jobs"].values() for s in j["steps"] if "uses" in s]; assert all(re.search(r"@[0-9a-f]{40}$", u) for u in all_uses), all_uses' && grep -qF 'uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0' .github/workflows/release.yml && grep -qF 'npx --yes @anthropic-ai/mcpb@2.1.2 pack "${STAGE_DIR}" "dist/${MCPB_NAME}"' .github/workflows/release.yml && grep -qF 'MCPB_NAME="nebulous-mcp-${TAG}-linux-x86_64.mcpb"' .github/workflows/release.yml && test "$(jq --arg v 1.2.3 --arg url https://github.com/example/Nebulous/releases/download/v1.2.3/nebulous-mcp-v1.2.3-linux-x86_64.mcpb --arg sha abc '.version = $v | .packages[0].identifier = $url | .packages[0].fileSha256 = $sha' server.json | jq -r '[.version, .packages[0].fileSha256, .name] | join(" ")')" = "1.2.3 abc io.github.TheInfoMoose/nebulous" && test "$(jq --arg v 1.2.3 '.version = $v' mcpb/manifest.json | jq -r '.version')" = "1.2.3"
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 53E: Add `publish-registry` job behind `mcp-registry` approval (`TASK-0105` / deferred `STEP 43E`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 53E: Append the `publish-registry` job to `.github/workflows/release.yml` gated on the `mcp-registry` environment to re-verify the live release `.mcpb` asset hash, verify `mcp-publisher` `v1.8.8` with `cosign`, validate `dist/server.json`, authenticate via GitHub OIDC, and publish to the MCP Registry.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - .github/workflows/release.yml
+READ_ONLY_REFS:
+  - .github/workflows/release.yml (`publish` job and SHA-pinned `actions/download-artifact` at line 110)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Keep `build-linux-x86_64` and `publish` byte-for-byte unchanged. Keep top-level `permissions: contents: read`; grant `id-token: write` only inside `publish-registry`.
+
+[PRE_GATE]
+grep -qF 'npx --yes @anthropic-ai/mcpb@2.1.2 pack' .github/workflows/release.yml && ! grep -q 'publish-registry' .github/workflows/release.yml
+
+[MUTATION_SPEC]
+Goal: After the GitHub Release is published, the `publish-registry` job pauses in the protected `mcp-registry` environment for manual approval, re-verifies the live `.mcpb` download hash against `dist/server.json`, verifies `mcp-publisher` via `cosign`, validates `dist/server.json`, and publishes to the MCP Registry using GitHub OIDC.
+
+Contract & Behavior:
+  1. `.github/workflows/release.yml`: append job `publish-registry` after `publish`:
+     - `name: Publish to MCP Registry`, `needs: publish`, `runs-on: ubuntu-latest`, `environment: mcp-registry`.
+     - `permissions`: `contents: read`, `id-token: write`.
+     - `env`: `MCP_PUBLISHER_VERSION: v1.8.8`.
+     - Seven steps in exact order:
+       a. `Download rendered server.json`: uses SHA-pinned `actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4` with `name: release-dist`, `path: dist`.
+       b. `Check server.json against the published release asset`: runs under `set -euo pipefail`; verifies `.name == "io.github.TheInfoMoose/nebulous"`, `.version == "${GITHUB_REF_NAME#v}"`, `.packages[0].fileSha256` is not 64 zeroes, downloads `.packages[0].identifier` via `curl --fail --location --silent --show-error --output "${RUNNER_TEMP}/release-asset.mcpb" "${URL}"`, and verifies its `sha256sum` equals `.packages[0].fileSha256`.
+       c. `Install cosign`: uses SHA-pinned `sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2`.
+       d. `Download and verify mcp-publisher`: runs under `set -euo pipefail`; downloads `mcp-publisher_linux_amd64.tar.gz` and `.sigstore.json` from `https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}`, runs `cosign verify-blob --bundle "$archive.sigstore.json" --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" --certificate-oidc-issuer "https://token.actions.githubusercontent.com" "$archive"`, extracts `mcp-publisher`, and removes the archive and bundle.
+       e. `Validate server.json`: runs `./mcp-publisher validate dist/server.json`.
+       f. `Authenticate to MCP Registry (GitHub OIDC)`: runs `./mcp-publisher login github-oidc`.
+       g. `Publish server to MCP Registry`: runs `./mcp-publisher publish dist/server.json`.
+
+Must still work:
+  - Every `uses:` action in `.github/workflows/release.yml` remains pinned to a 40-char commit SHA.
+  - Top-level `permissions` remains `contents: read`, and `build-linux-x86_64` and `publish` remain unchanged.
+
+Drops: none
+
+Tests:
+  - Verified by `POST_GATE`: PyYAML checks on job list, `needs`, `environment`, `permissions`, `env`, exact 7 step names, 40-char SHA pinning across all `uses:`, plus anchored greps for SHA pins, `cosign` certificate identity, live asset hash check, and `./mcp-publisher publish dist/server.json`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && python3 -I -c 'import re, yaml; w=yaml.safe_load(open(".github/workflows/release.yml")); assert list(w["jobs"])==["build-linux-x86_64","publish","publish-registry"]; j=w["jobs"]["publish-registry"]; assert j["needs"]=="publish" and j["environment"]=="mcp-registry" and j["permissions"]=={"contents":"read","id-token":"write"} and j["env"]=={"MCP_PUBLISHER_VERSION":"v1.8.8"}; assert [s["name"] for s in j["steps"]]==["Download rendered server.json","Check server.json against the published release asset","Install cosign","Download and verify mcp-publisher","Validate server.json","Authenticate to MCP Registry (GitHub OIDC)","Publish server to MCP Registry"]; assert w["permissions"]=={"contents":"read"}; all_uses=[s["uses"] for job in w["jobs"].values() for s in job["steps"] if "uses" in s]; assert all(re.search(r"@[0-9a-f]{40}$", u) for u in all_uses), all_uses' && grep -qF 'uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4' .github/workflows/release.yml && grep -qF 'uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2' .github/workflows/release.yml && grep -qF -- '--certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}"' .github/workflows/release.yml && grep -qF 'run: ./mcp-publisher publish dist/server.json' .github/workflows/release.yml
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 53F: Update `CHANGELOG.md`, `README.md`, and `docs/USAGE.md` for Phase 34–35 and `v0.2.0` `.mcpb`/MCP Registry release (`TASK-0106` / deferred `STEP 43F`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 53F: Add Phase 34–35 and `.mcpb`/MCP Registry entries to `CHANGELOG.md` `## [Unreleased]` (preserving existing entries and `## [0.1.0]`), document `.mcpb` + `publish-registry` in `README.md` `## Releasing`, and add `#### MCP bundle (\`.mcpb\`)` before `#### Protocol versions` in `docs/USAGE.md`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - CHANGELOG.md
+  - README.md
+  - docs/USAGE.md
+READ_ONLY_REFS:
+  - CHANGELOG.md:1-59 (existing `## [Unreleased]` entries from Phase 33 and `## [0.1.0] - 2026-11-18`)
+  - README.md:184-196 (`## Releasing` steps 1-3)
+  - docs/USAGE.md:355-376 (`#### Protocol versions`)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Keep `## [0.1.0] - 2026-11-18` and everything below it in `CHANGELOG.md` byte-for-byte identical. Preserve all existing `## [Unreleased]` bullets from Phases 26–33 (add, do not replace). Do not bump `Cargo.toml` version.
+
+[PRE_GATE]
+grep -q 'publish-registry' .github/workflows/release.yml && grep -q '#### Protocol versions' docs/USAGE.md
+
+[MUTATION_SPEC]
+Goal: `CHANGELOG.md` (`## [Unreleased]`), `README.md` (`## Releasing`), and `docs/USAGE.md` (`#### MCP bundle (\`.mcpb\`)`) accurately document Phases 26–35 and the `v0.2.0` `.mcpb` bundle + MCP Registry release workflow so `scripts/bump-version.sh 0.2.0` can cut `v0.2.0` cleanly.
+
+Contract & Behavior:
+  1. `CHANGELOG.md` (`## [Unreleased]`):
+     - Preserve all existing bullets in `### Added`, `### Changed`, `### Fixed`, and `### Security`.
+     - Under `### Added`, add:
+       `- MCP bundle: each release attaches \`nebulous-mcp-vX.Y.Z-linux-x86_64.mcpb\` (Linux x86_64), and the release workflow lists it in the MCP Registry as \`io.github.TheInfoMoose/nebulous\` once the \`mcp-registry\` environment approves.`
+     - Under `### Changed`, add a bullet summarizing the Phase 34 neutrality cleanup (`default_rolling_dep_kind` changed to `"cargo"`, `TrackerError::UnsupportedSchema` decoupled from the `neb` binary name, leftover OS/ISO/GUI tokens scrubbed across source/tests/docs, and `scripts/check-neutral.sh` ratcheted).
+     - Under `### Fixed`, add bullets summarizing:
+       - TUI responsive footer handling (default footer and active `status_message` branch keep `[q] Quit` unclipped down to `64` columns) and dynamic stage-key hints for custom stage counts.
+       - MCP `dry_run: true` validation of explicit `item_id` in `rollback_to_pinned_release` and `git_commit_documented`.
+     - Keep `## [0.1.0] - 2026-11-18` and everything below it byte-for-byte identical.
+  2. `README.md` (`## Releasing`):
+     - Directly after numbered item `3.`, add:
+       `4. The release also packs \`nebulous-mcp-vX.Y.Z-linux-x86_64.mcpb\` from \`mcpb/manifest.json\` and renders \`server.json\` with the tag's version, the bundle's URL and its SHA-256. Both committed files are templates: leave their \`version\` at \`0.0.0\`.`
+       `5. The \`publish-registry\` job then waits for approval in the \`mcp-registry\` environment. Approve it only after the bundle on the release has been checked. It re-checks the hash, then publishes to the MCP Registry. A registry version can't be overwritten, so a mistake needs a new version.`
+  3. `docs/USAGE.md` (Part 3):
+     - Directly before `#### Protocol versions`, add `#### MCP bundle (\`.mcpb\`)` (followed by a blank line) explaining that each release attaches `nebulous-mcp-vX.Y.Z-linux-x86_64.mcpb` (Linux x86_64 only), listed in the MCP Registry as `io.github.TheInfoMoose/nebulous`, prompting for **Project folder** and running `server/neb mcp --root <that folder>`, and noting the system runtime libraries (`glibc`, OpenSSL 3 `libssl.so.3`, and `zlib`).
+
+Must still work:
+  - `bash scripts/check-neutral.sh` exits 0.
+  - `bash scripts/bump-version.sh --dry-run 0.2.0` exits 0.
+  - `Cargo.toml` stays at `version = "0.1.0"`.
+
+Drops: none
+
+Tests:
+  - Verified by `POST_GATE`: full Rust base gate, `scripts/check-neutral.sh`, `scripts/bump-version.sh --dry-run 0.2.0`, byte-for-byte preservation of `## [0.1.0]` in `CHANGELOG.md`, and anchored presence/ordering checks across `CHANGELOG.md`, `README.md`, and `docs/USAGE.md`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && bash scripts/bump-version.sh --dry-run 0.2.0 && grep -qx '## \[Unreleased\]' CHANGELOG.md && grep -qx '## \[0.1.0\] - 2026-11-18' CHANGELOG.md && grep -qF -- '- MCP bundle: each release attaches `nebulous-mcp-vX.Y.Z-linux-x86_64.mcpb`' CHANGELOG.md && grep -qF 'git_commit_documented' CHANGELOG.md && test "$(git show HEAD:CHANGELOG.md | sed -n '/^## \[0.1.0\]/,$p' | sha256sum)" = "$(sed -n '/^## \[0.1.0\]/,$p' CHANGELOG.md | sha256sum)" && grep -qF '5. The `publish-registry` job then waits for approval in the `mcp-registry` environment.' README.md && grep -qF '#### MCP bundle (`.mcpb`)' docs/USAGE.md && test "$(grep -nF '#### MCP bundle (`.mcpb`)' docs/USAGE.md | cut -d: -f1)" -lt "$(grep -nF '#### Protocol versions' docs/USAGE.md | cut -d: -f1)" && grep -q '^version = "0.1.0"' Cargo.toml
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.
