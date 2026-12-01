@@ -18,6 +18,7 @@ flowchart TD
         AgentCtx["Bounded Agent Prompt Synthesizer (agent_context/)"]
         Crypto["SecureStorage Keyring + AES-256-GCM Vault & SSH Keys (crypto/)"]
         GitSync["git2 Fetch/Pull/Push & Enforced Commit Policy (git_sync/)"]
+        Planning["Roadmap Parser & Idempotent source_ref Plan Importer (planning/)"]
         Watcher["notify Filesystem Watcher (watcher/)"]
     end
 
@@ -58,7 +59,8 @@ The foundational library crate with zero UI dependencies:
   - Supports writing `nebulous.component.toml`, pinning `last_known_good` release snapshots (`pin_component_release`), rolling back (`rollback_component_to_pinned`), and promoting components into Tier 3 domain scopes mirrored across all stages (`promote_component_to_scope`).
 - **`storage`**:
   - **`atomic`**: Write-to-temp-plus-rename (`<filename>.tmp.<pid>.<counter>`) with `File::sync_all()` and Windows-safe target replacement fallback so `.tracker/` files are never left half-written.
-  - **`id`**: Monotonic ID allocation (`BUG-0001`, `FEAT-0001`) backed by `[counters]` in `project.toml` plus an on-disk high-water mark scan.
+  - **`compat`**: Per-tier `schema_version` validation (`check_readable`, `stamp`), unknown-key preservation across read-modify-write cycles (`unknown_keys`, `merge_unknown`), and skipping too-new Tier 4 items during reconciliation so older binaries never corrupt newer manifests.
+  - **`id`**: Monotonic sequential ID allocation (`BUG-0001`, `FEAT-0001`, `TASK-0001`) backed by `[counters]` in `project.toml` plus an on-disk high-water mark scan, and opt-in collision-resistant hash IDs (`id_scheme = "hash"` producing `BUG-7F3A2C`, `FEAT-4B19E0`, `TASK-9C04D2`).
   - **`reconcile`**: Full tree walker (`TrackerStorage::reconcile_indexes`) that treats Tier 4 `item.toml` manifests as the single source of truth and rebuilds Tier 3 `scope.toml` stubs, Tier 2 `phase.toml` completion summaries, and Tier 1 `project.toml` counters.
 - **`workflow`**:
   - **`lifecycle`**: Item creation, status transitions, automatic cross-stage scope mirroring (`ensure_scope_across_phases`), single-call item stage movement (`move_item_to_phase`), automated work start (`start_work_item`), closing/merging with automatic timer stop and commit SHA capture (`close_item`), and reopening with automatic `recurrence_count` and `iteration_count` increments (`reopen_item`).
@@ -68,11 +70,13 @@ The foundational library crate with zero UI dependencies:
 - **`agent_context`**: Synthesizes `@file` reference tags and self-contained **Bounded Agent Prompts** (`export_agent_context`, `export_file_refs`) that constrain AI coding assistants to the scope's target directory and surface all prior fix attempts.
 - **`git_sync`**: Native `git2` integration supporting explicit `git_fetch`, `git_pull`, `git_push`, and `git_commit_documented` enforcing `[git.commit_policy]`.
 - **`mcp`**: Stateful JSON-RPC 2.0 `stdio` Model Context Protocol server (`McpServer`) supporting both line-delimited JSON and `Content-Length` framed transports.
+- **`planning`**: Parses `## Step Execution Roadmap` Markdown tables (`parse_roadmap`) and idempotently imports plan steps as `task` items keyed by `source_ref` (`import_plan`, `ImportReport`).
 - **`watcher`**: Recursive `notify` filesystem watcher (`TrackerWatcher`) that filters out read-only events and `.tmp.` sibling files and reconciles `.tracker/` indexes on external changes; rescan events trigger a full reconcile, malformed `item.toml` files are skipped and reported, and the TUI subscribes for live reload.
 
 ### `crates/nebulous_cli` (`neb` binary)
 A CLI-first terminal and agent interface built with `clap`, `ratatui`, and `crossterm`:
 - **CLI Subcommands & Zero-ID Shortcuts (`args.rs` & `commands/mod.rs`)**: Supports one-command `neb init`, zero-ID `neb start`, `neb done`, `neb show`, `neb context`, `neb move`, `neb stage`, and `neb next`, plus `--json` structured output across every subcommand.
+- **Clipboard (`clipboard.rs`)**: Copies exported agent context and prompts via `arboard` on a worker thread with a bounded timeout (`500ms`), falling back to an OSC 52 terminal escape sequence when the system clipboard is unavailable or times out.
 - **Retro Amber-on-Black TUI (`tui/theme.rs`, `tui/state.rs`, `tui/render.rs`, `tui/mod.rs`)**:
   - **CRT Phosphor Palette (`theme.rs`)**: Enforces `BG_BLACK` (`#000000`), `PANEL_BG` (`#0C0800`), `AMBER_PRIMARY` (`#FFB000`), `AMBER_BRIGHT` (`#FFD866`), `AMBER_DIM` (`#996300`), `AMBER_DARK` (`#5C3A00`), and `AMBER_ALERT` (`#FF5500`).
   - **Aspect-Locked ASCII Nebula + `NEBULOUS` Header (`select_nebula_banner`)**: Selects between a `5×76` full block-letter banner (`width >= 78 && height >= 26`) and a `3×60` compact banner (`width < 78 || height < 26`), rendered centered (`Alignment::Center`) with wrapping disabled so the header never clips or deforms.
@@ -92,8 +96,11 @@ A CLI-first terminal and agent interface built with `clap`, `ratatui`, and `cros
 <workspace_root>/
 ├── nebulous.component.toml                           # Optional root or per-subdirectory component & pin manifest
 └── .tracker/
+    ├── .gitignore                                    # Ignores .lock, .timer.toml, and .timer.toml.bak
+    ├── .lock                                         # Exclusive advisory write lock (fd-lock)
     ├── project.toml                                  # Tier 1: Global project manifest, counters, [components] & [git.commit_policy]
     ├── .timer.toml                                   # Ephemeral active session timer (when running)
+    ├── .timer.toml.bak                               # Backup of a corrupt .timer.toml moved aside on recovery
     └── phases/
         ├── pre_production/                           # Stage 1: Planning & Design (mirrored scopes)
         │   ├── phase.toml
@@ -110,7 +117,10 @@ A CLI-first terminal and agent interface built with `clap`, `ratatui`, and `cros
         │               ├── BUG-0001/
         │               │   ├── item.toml             # Tier 4: Authoritative item metadata & history
         │               │   └── desc.md               # Tier 4: Markdown specification & Fix Log
-        │               └── FEAT-0001/
+        │               ├── FEAT-0001/
+        │               │   ├── item.toml
+        │               │   └── desc.md
+        │               └── TASK-0001/
         │                   ├── item.toml
         │                   └── desc.md
         └── post_production/                          # Stage 3: Verification, Polish & Release (mirrored scopes)

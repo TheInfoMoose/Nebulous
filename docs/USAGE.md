@@ -43,7 +43,7 @@ neb move FEAT-0001 post
 
 ### 2. Predictive Capture & Zero-ID Daily Flow (`neb bug`, `neb feat`, `neb task`, `neb next`, `neb start`, `neb done`)
 
-When `--scope` is omitted, `neb bug` and `neb feat` automatically infer the target domain scope from:
+When `--scope` is omitted, `neb bug`, `neb feat`, and `neb task` automatically infer the target domain scope from:
 1. Your current working directory (`cwd` inside a scope's `target` directory),
 2. Modified/dirty files in Git (`git status`),
 3. The currently running `.timer.toml` session, or
@@ -55,7 +55,7 @@ When to use each item type:
 - **Task (`neb task`, alias `neb chore`)**: any other planned change.
 
 ```bash
-# Capture a bug or feature (scope is inferred automatically when -s/--scope is omitted)
+# Capture a bug, feature, or task (scope is inferred automatically when -s/--scope is omitted)
 neb bug "TOML parser panics on unquoted local datetime" --severity high
 neb feat "Add horizontal scroll window for compact modal fields" --severity medium
 neb task "Extract roadmap parser into planning module"
@@ -149,7 +149,7 @@ neb component promote orbit_image --scope orbit_image
 
 ---
 
-### 5.Git Operations & Enforced Commit Documentation Policy (`neb git` & `neb sync`)
+### 5. Git Operations & Enforced Commit Documentation Policy (`neb git` & `neb sync`)
 
 Nebulous enforces `[git.commit_policy]` on workspace commits, formatting commit messages as `[<ITEM_ID>](<scope>) <summary>` and automatically appending the commit SHA, date, changed files, and summary to the item's `item.toml` (`history.previous_fixes`) and `desc.md` (`## Fix Log & Agent Notes`).
 
@@ -208,6 +208,50 @@ id_scheme = "hash"
 
 ---
 
+### 8. Listing, Status, Timers, Metrics, Phases, Scopes & Index Maintenance
+
+Additional core CLI commands for querying items, updating lifecycle state, tracking time, and managing phases, scopes, and indexes:
+
+```bash
+# List tracked items with optional filters
+neb list
+neb list --scope backend_core --phase production --status open --type bug
+neb list --type feat --stagnant
+neb list --type task --recurring
+
+# Update an item's status (open | in_progress | pending | closed | merged)
+neb status BUG-0001 pending
+
+# Reopen a closed or merged item (increments recurrence_count and iteration_count)
+neb reopen BUG-0001 --reason "Regression observed after dependency bump"
+
+# Start, inspect, or stop the active session timer (.tracker/.timer.toml)
+neb timer start BUG-0001 --note "Investigating parser edge case"
+neb timer status
+neb timer stop
+
+# Manually log effort minutes onto an item (positional or -m/--minutes)
+neb log BUG-0001 30
+neb log BUG-0001 --minutes 45
+
+# Print project time valuation, stagnant items, and recurring bug hotspots
+neb metrics
+
+# Manage project phases (list, add, use)
+neb phase list
+neb phase add 04_hardening --title "Hardening" --use
+neb phase use production
+
+# Manage domain scopes (list, add)
+neb scope list --phase production
+neb scope add docs --target docs --phase production --stack markdown --desc "Project documentation"
+
+# Reconcile .tracker/ indexes (project.toml, phase.toml, scope.toml) from authoritative item.toml files
+neb sync-index
+```
+
+---
+
 ## Part 2: Retro Amber-on-Black TUI (`neb` / `neb tui`)
 
 Running bare `neb` or `neb tui` (`neb ui`) in an interactive terminal launches the retro CRT Amber-on-Black dashboard:
@@ -232,8 +276,9 @@ neb tui
    - **Medium Mode (`64..109` cols)**: 2-pane top row (Left Scopes Menu `22` cols + Center Items Table `Min(40)` cols) paired with a scrollable bottom Inspector Drawer (`Min(7)` rows).
    - **Minimum Terminal Lock Guard (`< 64×20`)**: Displays a centered scaling lock screen with the compact Nebula logo, current vs. required dimensions (`Current: WxH | Minimum Locked: 64x20`), and active focus without clipping or panicking.
 4. **Modal Field Accessibility & `[REQUIRED FIELD LOCK]`**:
-   - `New Bug` (`b`) and `New Feature` (`f`) modals pre-fill `Scope` (via `infer_scope_from_context`), `Stage` (active stage), and `Severity` (`medium`), giving every required field (`[1] Title *REQUIRED*`, `[2] Scope *REQUIRED*`, `[3] Stage *REQUIRED*`, `[4] Severity *REQUIRED*`, `[5] Description`) a locked row height and horizontal cursor-window scrolling.
+   - `New Bug` (`b`), `New Feature` (`f`), and `New Task` (`t`) modals pre-fill `Scope` (via `infer_scope_from_context`), `Stage` (active stage), and `Severity` (`medium`), giving every required field (`[1] Title *REQUIRED*`, `[2] Scope *REQUIRED*`, `[3] Stage *REQUIRED*`, `[4] Severity *REQUIRED*`, `[5] Description`) a locked row height and horizontal cursor-window scrolling, with multiline `Description` input (`Shift+Enter` / `Alt+Enter` / `Ctrl+J`).
    - Pressing `Enter` when a required field (`Title` or `Summary`) is empty triggers an inline `AMBER_ALERT` `[REQUIRED FIELD LOCK]` indicator and keeps focus locked on the missing field.
+   - Stage switching and the `Stage Move` modal (`m`) support dynamic stage keys (`1`–`9`) mapped to the registered phases in `.tracker/project.toml`.
 
 ### Keyboard Shortcuts
 
