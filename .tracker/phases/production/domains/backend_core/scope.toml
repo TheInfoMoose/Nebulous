@@ -1085,7 +1085,7 @@ created_at = "2026-12-01T14:01:36Z"
 [[items.tasks]]
 id = "TASK-0169"
 title = 'Neutralize backend_core source strings and default_rolling_dep_kind ("cargo"), keeping all Suite-3 MCP tool names/schemas non-breaking (TASK-0109 part 1 / AUD-11)'
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-01T14:01:36Z"
 
