@@ -171,6 +171,6 @@ created_at = "2026-12-01T11:49:50Z"
 [[items.tasks]]
 id = "TASK-0166"
 title = "Amend STEP 51C POST_GATE cargo deny --offline target flag"
-status = "pending"
+status = "closed"
 severity = "high"
 created_at = "2026-12-01T12:05:00Z"

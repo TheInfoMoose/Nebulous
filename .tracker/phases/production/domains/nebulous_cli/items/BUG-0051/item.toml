@@ -2,11 +2,11 @@
 id = "BUG-0051"
 type = "bug"
 title = "Component rollback with invalid explicit --item mutates manifest before failing; MCP sibling swallows error"
-status = "pending"
+status = "closed"
 severity = "medium"
 scope_ref = "nebulous_cli"
 created_at = "2026-12-01T04:42:44Z"
-updated_at = "2026-12-01T04:42:52Z"
+updated_at = "2026-12-01T13:44:07Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "c55dc27"
+summary = "Resolved in STEP 51B (eb8d308): validate explicit --item/item_id before mutating nebulous.component.toml and propagate MCP regression errors"

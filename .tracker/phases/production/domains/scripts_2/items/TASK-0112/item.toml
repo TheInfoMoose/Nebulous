@@ -4,11 +4,11 @@ schema_version = 2
 id = "TASK-0112"
 type = "task"
 title = "[AUD-16] CI/release supply-chain SHA pinning, cargo deny licenses/sources gate, docs/ packaging, and install.sh/bump-version.sh fixes"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "scripts_2"
 created_at = "2026-11-25T03:28:23Z"
-updated_at = "2026-11-25T03:28:23Z"
+updated_at = "2026-12-01T13:44:07Z"
 
 [effort]
 logged_time_minutes = 0
@@ -16,4 +16,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "c55dc27"
+summary = "Resolved in STEP 51C (901021b) and STEP 51D (ffc83e7): SHA-pin CI/release actions, expand cargo deny gate, harden bump-version.sh and install.sh"

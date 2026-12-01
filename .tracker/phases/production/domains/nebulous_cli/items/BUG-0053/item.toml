@@ -2,11 +2,11 @@
 id = "BUG-0053"
 type = "bug"
 title = "render_move_modal hardcodes [1/2/3] shortcut hint when project has 1 or 2 stages"
-status = "pending"
+status = "closed"
 severity = "low"
 scope_ref = "nebulous_cli"
 created_at = "2026-12-01T04:42:46Z"
-updated_at = "2026-12-01T04:42:52Z"
+updated_at = "2026-12-01T13:44:07Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "c55dc27"
+summary = "Resolved in STEP 51A (c7a15b1): render dynamic MoveModal stage key hint from registered stage count"

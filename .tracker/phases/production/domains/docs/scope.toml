@@ -71,7 +71,7 @@ created_at = "2026-11-20T12:02:00Z"
 [[items.tasks]]
 id = "TASK-0114"
 title = "[AUD-29] Reconcile documentation drift and contradictions across README.md, docs/USAGE.md, docs/ARCHITECTURE.md, CHANGELOG.md, and args.rs"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-11-25T03:28:23Z"
 

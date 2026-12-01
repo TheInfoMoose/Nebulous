@@ -67,30 +67,37 @@ created_at = "2026-11-25T03:28:23Z"
 [[items.bugs]]
 id = "BUG-0050"
 title = "PanicHookGuard::drop calls std::panic::set_hook while unwinding, aborting process on TUI panic"
-status = "pending"
+status = "closed"
 severity = "high"
 created_at = "2026-12-01T04:42:43Z"
 
 [[items.bugs]]
 id = "BUG-0051"
 title = "Component rollback with invalid explicit --item mutates manifest before failing; MCP sibling swallows error"
-status = "pending"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-01T04:42:44Z"
 
 [[items.bugs]]
 id = "BUG-0052"
 title = "render_stage_and_timer_bar drops timer when compact fits alone even though tight fits both"
-status = "pending"
+status = "closed"
 severity = "low"
 created_at = "2026-12-01T04:42:45Z"
 
 [[items.bugs]]
 id = "BUG-0053"
 title = "render_move_modal hardcodes [1/2/3] shortcut hint when project has 1 or 2 stages"
-status = "pending"
+status = "closed"
 severity = "low"
 created_at = "2026-12-01T04:42:46Z"
+
+[[items.bugs]]
+id = "BUG-0055"
+title = "TUI default footer exceeds 120 columns after adding [r] Reload, clipping [q] Quit at 120..130 cols"
+status = "pending"
+severity = "medium"
+created_at = "2026-12-01T13:40:52Z"
 
 [[items.tasks]]
 id = "TASK-0003"

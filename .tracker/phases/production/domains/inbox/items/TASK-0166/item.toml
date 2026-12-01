@@ -4,11 +4,11 @@ schema_version = 2
 id = "TASK-0166"
 type = "task"
 title = "Amend STEP 51C POST_GATE cargo deny --offline target flag"
-status = "pending"
+status = "closed"
 severity = "high"
 scope_ref = "inbox"
 created_at = "2026-12-01T12:05:00Z"
-updated_at = "2026-12-01T12:05:05Z"
+updated_at = "2026-12-01T13:44:07Z"
 
 [effort]
 logged_time_minutes = 0
@@ -16,4 +16,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "c55dc27"
+summary = "Resolved by STEP 51C restage (5e201e9) and completion (901021b, c55dc27)"

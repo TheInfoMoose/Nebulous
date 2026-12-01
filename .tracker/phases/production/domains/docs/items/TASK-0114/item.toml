@@ -4,11 +4,11 @@ schema_version = 2
 id = "TASK-0114"
 type = "task"
 title = "[AUD-29] Reconcile documentation drift and contradictions across README.md, docs/USAGE.md, docs/ARCHITECTURE.md, CHANGELOG.md, and args.rs"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "docs"
 created_at = "2026-11-25T03:28:23Z"
-updated_at = "2026-11-25T03:28:23Z"
+updated_at = "2026-12-01T13:44:07Z"
 
 [effort]
 logged_time_minutes = 0
@@ -16,4 +16,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "c55dc27"
+summary = "Resolved in STEP 51A (c7a15b1), STEP 51E (c429c1b), and STEP 51F (d88ac03): reconciled args.rs, README.md, CHANGELOG.md, docs/USAGE.md, and docs/ARCHITECTURE.md"
