@@ -3959,3 +3959,151 @@ fn tui_default_footer_fits_120_and_64_cols_without_clipping_quit() {
         remainder = rest.trim_start();
     }
 }
+
+#[test]
+fn tui_status_footer_keeps_quit_unclipped_and_stage_hints_are_dynamic() {
+    use nebulous_cli::tui::{render_to_string, TuiApp};
+    use unicode_width::UnicodeWidthStr;
+
+    // 1. Standard 3-stage project: short, long (>90 chars), and long [REQUIRED FIELD LOCK] messages at 120x24 and 64x24.
+    let temp_std = TempDir::new().expect("create temp dir for status footer responsiveness test");
+    let std_storage =
+        TrackerStorage::init_standard(temp_std.path(), "TuiStatusFooterTest").unwrap();
+    let mut std_app = TuiApp::new(std_storage, None).unwrap();
+
+    let status_cases = [
+        ("short", "Loaded tracker"),
+        (
+            "long",
+            "Synchronized 42 tracker items across pre_production, production, and post_production without any merge conflicts",
+        ),
+        (
+            "long_lock",
+            "[REQUIRED FIELD LOCK] Fix summary is required before closing this item and must describe the verified root cause",
+        ),
+    ];
+    let known_status_hints = [
+        "[1/2/3] Stage",
+        "[b] Bug",
+        "[f] Feat",
+        "[t] Task",
+        "[s] Start",
+        "[d] Done",
+        "[m] Move",
+        "[q] Quit",
+    ];
+
+    for (label, msg) in status_cases {
+        std_app.status_message = Some(msg.to_string());
+        for width in [120u16, 64u16] {
+            let rendered = render_to_string(&mut std_app, width, 24);
+            let footer_line = rendered.lines().last().unwrap_or("");
+            let trimmed = footer_line.trim_end();
+            assert!(
+                trimmed.width() <= width as usize,
+                "status footer ({label}) at {width}x24 exceeded width: display_width={} line={footer_line}",
+                trimmed.width()
+            );
+            assert!(
+                trimmed.contains("STATUS:"),
+                "status footer ({label}) at {width}x24 must contain 'STATUS:', got: {footer_line}"
+            );
+            assert!(
+                trimmed.ends_with("[q] Quit"),
+                "status footer ({label}) at {width}x24 must end with '[q] Quit' unclipped, got: {footer_line}"
+            );
+            if msg.contains("[REQUIRED FIELD LOCK]") {
+                assert!(
+                    trimmed.contains("[REQUIRED FIELD LOCK]"),
+                    "status footer ({label}) at {width}x24 must preserve '[REQUIRED FIELD LOCK]', got: {footer_line}"
+                );
+            }
+
+            let (_, hints_part) = trimmed.rsplit_once('│').unwrap_or_else(|| {
+                panic!(
+                    "status footer ({label}) at {width}x24 must contain '│' separator, got: {footer_line}"
+                )
+            });
+            let mut remainder = hints_part.trim_start();
+            assert!(
+                !remainder.is_empty(),
+                "status footer ({label}) at {width}x24 must have trailing hints after '│', got: {footer_line}"
+            );
+            while !remainder.is_empty() {
+                let matched = known_status_hints
+                    .iter()
+                    .find_map(|entry| remainder.strip_prefix(entry));
+                let rest = matched.unwrap_or_else(|| {
+                    panic!(
+                        "status footer ({label}) at {width}x24 contained truncated or unknown hint at '{remainder}', full line: {footer_line}"
+                    )
+                });
+                remainder = rest.trim_start();
+            }
+        }
+    }
+
+    // 2. 2-stage project (01_alpha, 02_beta): dynamic [1/2] in default footer, status footer, and details empty-state.
+    let temp_two = TempDir::new().expect("create temp dir for 2-stage dynamic hint test");
+    let two_storage =
+        TrackerStorage::init(temp_two.path(), "TwoStageHints", "01_alpha", "Alpha").unwrap();
+    two_storage
+        .create_phase("02_beta", "Beta", false)
+        .expect("create second stage");
+    let mut two_app = TuiApp::new(two_storage, None).unwrap();
+
+    two_app.status_message = None;
+    for width in [135u16, 120u16] {
+        let rendered = render_to_string(&mut two_app, width, 24);
+        let footer = rendered.lines().last().unwrap_or("");
+        assert!(
+            footer.contains("[1/2]") && !footer.contains("[1/2/3]"),
+            "2-stage default footer at {width}x24 must show '[1/2]' and not '[1/2/3]', got: {footer}"
+        );
+        let lines: Vec<&str> = rendered.lines().collect();
+        let empty_idx = lines
+            .iter()
+            .position(|line| line.contains("Press [b] Bug"))
+            .unwrap_or_else(|| {
+                panic!(
+                    "2-stage empty state at {width}x24 must render stage switch hint:\n{rendered}"
+                )
+            });
+        let empty_block = lines[empty_idx..(empty_idx + 2).min(lines.len())].join("\n");
+        assert!(
+            empty_block.contains("[1/2]") && !rendered.contains("[1/2/3]"),
+            "2-stage empty state at {width}x24 must show '[1/2]' and not '[1/2/3]', got:\n{rendered}"
+        );
+    }
+
+    two_app.status_message = Some("Saved".to_string());
+    let rendered_two_status = render_to_string(&mut two_app, 135, 24);
+    let two_status_footer = rendered_two_status.lines().last().unwrap_or("");
+    assert!(
+        two_status_footer.contains("[1/2]") && !two_status_footer.contains("[1/2/3]"),
+        "2-stage status footer at 135x24 must show '[1/2]' and not '[1/2/3]', got: {two_status_footer}"
+    );
+
+    // 3. 4-stage project: dynamic [1-4] in default footer at 135x24.
+    let temp_four = TempDir::new().expect("create temp dir for 4-stage dynamic hint test");
+    let four_storage =
+        TrackerStorage::init(temp_four.path(), "FourStageHints", "01_alpha", "Alpha").unwrap();
+    four_storage
+        .create_phase("02_beta", "Beta", false)
+        .expect("create second stage");
+    four_storage
+        .create_phase("03_gamma", "Gamma", false)
+        .expect("create third stage");
+    four_storage
+        .create_phase("04_delta", "Delta", false)
+        .expect("create fourth stage");
+    let mut four_app = TuiApp::new(four_storage, None).unwrap();
+    four_app.status_message = None;
+
+    let rendered_four = render_to_string(&mut four_app, 135, 24);
+    let four_footer = rendered_four.lines().last().unwrap_or("");
+    assert!(
+        four_footer.contains("[1-4]") && !four_footer.contains("[1/2/3]"),
+        "4-stage default footer at 135x24 must show '[1-4]' and not '[1/2/3]', got: {four_footer}"
+    );
+}

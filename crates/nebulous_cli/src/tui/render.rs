@@ -554,10 +554,13 @@ fn render_details_pane(frame: &mut Frame, app: &TuiApp, area: Rect) {
             "No item selected in current stage/scope.",
             style_dim(),
         )));
-        lines.push(Line::from(Span::styled(
-            "Press [b] Bug, [f] Feature, [t] Task, or [1/2/3] to switch stages.",
-            style_base(),
-        )));
+        let hint_text = match format_stage_key_hint(app.stages().len()) {
+            Some(keys) => {
+                format!("Press [b] Bug, [f] Feature, [t] Task, or {keys} to switch stages.")
+            }
+            None => "Press [b] Bug, [f] Feature, or [t] Task.".to_string(),
+        };
+        lines.push(Line::from(Span::styled(hint_text, style_base())));
     }
 
     let para = Paragraph::new(lines)
@@ -567,8 +570,17 @@ fn render_details_pane(frame: &mut Frame, app: &TuiApp, area: Rect) {
     frame.render_widget(para, inner);
 }
 
-const DEFAULT_FOOTER_FULL: &[(&str, &str)] = &[
-    ("[1/2/3]", "Stage"),
+fn format_stage_key_hint(stage_count: usize) -> Option<String> {
+    match stage_count {
+        0 => None,
+        1 => Some("[1]".to_string()),
+        2 => Some("[1/2]".to_string()),
+        3 => Some("[1/2/3]".to_string()),
+        n => Some(format!("[1-{}]", n.min(9))),
+    }
+}
+
+const DEFAULT_FOOTER_FULL_BASE: &[(&str, &str)] = &[
     ("[b]", "Bug"),
     ("[f]", "Feat"),
     ("[t]", "Task"),
@@ -583,8 +595,7 @@ const DEFAULT_FOOTER_FULL: &[(&str, &str)] = &[
     ("[q]", "Quit"),
 ];
 
-const DEFAULT_FOOTER_COMPACT: &[(&str, &str)] = &[
-    ("[1/2/3]", ""),
+const DEFAULT_FOOTER_COMPACT_BASE: &[(&str, &str)] = &[
     ("[b]", "Bug"),
     ("[f]", "Feat"),
     ("[t]", "Task"),
@@ -599,6 +610,19 @@ const DEFAULT_FOOTER_COMPACT: &[(&str, &str)] = &[
     ("[q]", "Quit"),
 ];
 
+fn build_footer_entries(
+    stage_count: usize,
+    stage_label: &'static str,
+    base: &[(&'static str, &'static str)],
+) -> Vec<(String, &'static str)> {
+    let mut entries = Vec::with_capacity(base.len() + 1);
+    if let Some(keys) = format_stage_key_hint(stage_count) {
+        entries.push((keys, stage_label));
+    }
+    entries.extend(base.iter().map(|&(k, l)| (k.to_string(), l)));
+    entries
+}
+
 fn footer_entry_width(key: &str, label: &str) -> usize {
     if label.is_empty() {
         key.width()
@@ -607,19 +631,24 @@ fn footer_entry_width(key: &str, label: &str) -> usize {
     }
 }
 
-fn footer_entries_to_line(
-    entries: &[(&'static str, &'static str)],
-    leading_space: bool,
-) -> Line<'static> {
+fn footer_entries_total_width(entries: &[(String, &str)], leading_space: bool) -> usize {
+    if entries.is_empty() {
+        return usize::from(leading_space);
+    }
+    let entries_w: usize = entries.iter().map(|(k, l)| footer_entry_width(k, l)).sum();
+    usize::from(leading_space) + entries_w + entries.len().saturating_sub(1)
+}
+
+fn footer_entries_to_line(entries: &[(String, &str)], leading_space: bool) -> Line<'static> {
     let mut spans = Vec::with_capacity(entries.len() * 3 + 1);
     if leading_space {
         spans.push(Span::styled(" ", style_base()));
     }
-    for (idx, &(key, label)) in entries.iter().enumerate() {
+    for (idx, (key, label)) in entries.iter().enumerate() {
         if idx > 0 {
             spans.push(Span::styled(" ", style_base()));
         }
-        spans.push(Span::styled(key, style_bright()));
+        spans.push(Span::styled(key.clone(), style_bright()));
         if !label.is_empty() {
             spans.push(Span::styled(format!(" {label}"), style_base()));
         }
@@ -627,16 +656,18 @@ fn footer_entries_to_line(
     Line::from(spans)
 }
 
-fn build_default_footer_line(max_width: usize) -> Line<'static> {
-    if max_width >= 131 {
-        return footer_entries_to_line(DEFAULT_FOOTER_FULL, true);
+fn build_default_footer_line(max_width: usize, stage_count: usize) -> Line<'static> {
+    let full_entries = build_footer_entries(stage_count, "Stage", DEFAULT_FOOTER_FULL_BASE);
+    if max_width >= footer_entries_total_width(&full_entries, true) {
+        return footer_entries_to_line(&full_entries, true);
     }
-    if max_width >= 118 {
-        return footer_entries_to_line(DEFAULT_FOOTER_COMPACT, true);
+    let compact_entries = build_footer_entries(stage_count, "", DEFAULT_FOOTER_COMPACT_BASE);
+    if max_width >= footer_entries_total_width(&compact_entries, true) {
+        return footer_entries_to_line(&compact_entries, true);
     }
 
-    let quit = ("[q]", "Quit");
-    let quit_w = footer_entry_width(quit.0, quit.1);
+    let quit = ("[q]".to_string(), "Quit");
+    let quit_w = footer_entry_width(&quit.0, quit.1);
     if max_width < quit_w {
         return Line::default();
     }
@@ -644,14 +675,14 @@ fn build_default_footer_line(max_width: usize) -> Line<'static> {
         return footer_entries_to_line(&[quit], false);
     }
 
-    let mut selected: Vec<(&str, &str)> = Vec::new();
+    let mut selected: Vec<(String, &str)> = Vec::new();
     let mut used = 1usize; // leading space
-    for &(key, label) in &DEFAULT_FOOTER_COMPACT[..DEFAULT_FOOTER_COMPACT.len() - 1] {
+    for (key, label) in &compact_entries[..compact_entries.len() - 1] {
         let entry_w = footer_entry_width(key, label);
         let sep_before_entry = usize::from(!selected.is_empty());
         let needed = used + sep_before_entry + entry_w + 1 + quit_w;
         if needed <= max_width {
-            selected.push((key, label));
+            selected.push((key.clone(), *label));
             used += sep_before_entry + entry_w;
         } else {
             break;
@@ -661,23 +692,90 @@ fn build_default_footer_line(max_width: usize) -> Line<'static> {
     footer_entries_to_line(&selected, true)
 }
 
-fn render_footer_bar(frame: &mut Frame, app: &TuiApp, area: Rect) {
-    let line = if let Some(ref msg) = app.status_message {
-        let msg_style = if msg.contains("[REQUIRED FIELD LOCK]") {
-            style_alert()
+fn build_status_footer_line(msg: &str, max_width: usize, stage_count: usize) -> Line<'static> {
+    const STATUS_PREFIX: &str = " STATUS: ";
+    const STATUS_SEP: &str = "  │  ";
+    const QUIT_HINT: &str = "[q] Quit";
+    const STATUS_FIXED_WIDTH: usize = 22; // " STATUS: " (9) + "  │  " (5) + "[q] Quit" (8)
+
+    if max_width < STATUS_FIXED_WIDTH {
+        return if max_width >= QUIT_HINT.width() {
+            Line::from(Span::styled(QUIT_HINT, style_dim()))
         } else {
-            style_bright()
+            Line::default()
         };
-        Line::from(vec![
-            Span::styled(" STATUS: ", style_dim()),
-            Span::styled(msg.clone(), msg_style),
-            Span::styled(
-                "  │  [1/2/3] Stage [b] Bug [f] Feat [t] Task [s] Start [d] Done [m] Move [q] Quit",
-                style_dim(),
-            ),
-        ])
+    }
+
+    let msg_style = if msg.contains("[REQUIRED FIELD LOCK]") {
+        style_alert()
     } else {
-        build_default_footer_line(area.width as usize)
+        style_bright()
+    };
+
+    let msg_w = msg.width();
+    if STATUS_FIXED_WIDTH + msg_w > max_width {
+        let avail = max_width - STATUS_FIXED_WIDTH;
+        let display_msg = if avail == 0 {
+            String::new()
+        } else {
+            let mut truncated = truncate_to_display_width(msg, avail - 1);
+            truncated.push('…');
+            truncated
+        };
+        return Line::from(vec![
+            Span::styled(STATUS_PREFIX, style_dim()),
+            Span::styled(display_msg, msg_style),
+            Span::styled(format!("{STATUS_SEP}{QUIT_HINT}"), style_dim()),
+        ]);
+    }
+
+    let hints_budget = max_width - STATUS_PREFIX.width() - msg_w - STATUS_SEP.width();
+    let quit_w = QUIT_HINT.width();
+    let mut candidates = Vec::with_capacity(7);
+    if let Some(keys) = format_stage_key_hint(stage_count) {
+        candidates.push(format!("{keys} Stage"));
+    }
+    candidates.extend(
+        [
+            "[b] Bug",
+            "[f] Feat",
+            "[t] Task",
+            "[s] Start",
+            "[d] Done",
+            "[m] Move",
+        ]
+        .into_iter()
+        .map(str::to_string),
+    );
+
+    let mut selected: Vec<String> = Vec::new();
+    let mut used = 0usize;
+    for entry in candidates {
+        let entry_w = entry.width();
+        let sep_before = usize::from(!selected.is_empty());
+        if used + sep_before + entry_w + 1 + quit_w <= hints_budget {
+            selected.push(entry);
+            used += sep_before + entry_w;
+        } else {
+            break;
+        }
+    }
+    selected.push(QUIT_HINT.to_string());
+
+    Line::from(vec![
+        Span::styled(STATUS_PREFIX, style_dim()),
+        Span::styled(msg.to_string(), msg_style),
+        Span::styled(format!("{STATUS_SEP}{}", selected.join(" ")), style_dim()),
+    ])
+}
+
+fn render_footer_bar(frame: &mut Frame, app: &TuiApp, area: Rect) {
+    let max_width = area.width as usize;
+    let stage_count = app.stages().len();
+    let line = if let Some(ref msg) = app.status_message {
+        build_status_footer_line(msg, max_width, stage_count)
+    } else {
+        build_default_footer_line(max_width, stage_count)
     };
 
     let para = Paragraph::new(line).style(style_base());
@@ -1191,12 +1289,9 @@ pub fn render_move_modal(frame: &mut Frame, mv: &MoveModalState, area: Rect) {
     }
 
     lines.push(Line::from(""));
-    let shortcut_hint = match mv.stages.len() {
-        0 => "Press [Enter] to Move │ [Esc] Cancel".to_string(),
-        1 => "Press [1] or [Enter] to Move │ [Esc] Cancel".to_string(),
-        2 => "Press [1/2] or [Enter] to Move │ [Esc] Cancel".to_string(),
-        3 => "Press [1/2/3] or [Enter] to Move │ [Esc] Cancel".to_string(),
-        n => format!("Press [1-{}] or [Enter] to Move │ [Esc] Cancel", n.min(9)),
+    let shortcut_hint = match format_stage_key_hint(mv.stages.len()) {
+        None => "Press [Enter] to Move │ [Esc] Cancel".to_string(),
+        Some(keys) => format!("Press {keys} or [Enter] to Move │ [Esc] Cancel"),
     };
     lines.push(Line::from(Span::styled(shortcut_hint, panel_dim)));
 
