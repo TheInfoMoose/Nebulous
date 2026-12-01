@@ -2979,6 +2979,104 @@ fn cli_rollback_explicit_item_propagates_error() {
 }
 
 #[test]
+fn cli_rollback_explicit_missing_item_leaves_manifest_unmodified() {
+    let temp = TempDir::new().expect("create temp dir for explicit rollback atomicity test");
+    let root_str = temp.path().to_str().unwrap();
+
+    let storage = TrackerStorage::init_standard(temp.path(), "RollbackManifestUnmodified").unwrap();
+    let comp_dir = temp.path().join("pkg");
+    fs::create_dir_all(&comp_dir).expect("create component subdir");
+
+    let init_out = run_neb(
+        &[
+            "--root",
+            root_str,
+            "component",
+            "init",
+            "pkg",
+            "--id",
+            "pkg",
+            "--name",
+            "Package Component",
+            "--type",
+            "custom",
+        ],
+        None,
+    );
+    assert!(
+        init_out.status.success(),
+        "component init should succeed: {}",
+        String::from_utf8_lossy(&init_out.stderr)
+    );
+
+    let pin_out = run_neb(
+        &[
+            "--root",
+            root_str,
+            "component",
+            "pin",
+            "pkg",
+            "--commit",
+            "good1234",
+            "--dep",
+            "tool-a=1.0.0",
+        ],
+        None,
+    );
+    assert!(
+        pin_out.status.success(),
+        "component pin should succeed: {}",
+        String::from_utf8_lossy(&pin_out.stderr)
+    );
+
+    storage
+        .record_component_rolling_update(
+            "pkg",
+            backend_core::RollingUpdateEntry {
+                dependency_name: "tool-a".to_string(),
+                kind: "package".to_string(),
+                previous_version: Some("1.0.0".to_string()),
+                new_version: "2.0.0".to_string(),
+                tracked_item_id: None,
+                status: "failed".to_string(),
+                ..Default::default()
+            },
+        )
+        .expect("record rolling update to diverge manifest from pinned release");
+
+    let manifest_path = comp_dir.join("nebulous.component.toml");
+    let before = fs::read(&manifest_path).expect("read component manifest before rollback");
+
+    let rollback_out = run_neb(
+        &[
+            "--root",
+            root_str,
+            "component",
+            "rollback",
+            "pkg",
+            "--item",
+            "BUG-9999",
+        ],
+        None,
+    );
+    assert!(
+        !rollback_out.status.success(),
+        "component rollback with missing explicit --item must exit non-zero"
+    );
+    let stderr = String::from_utf8_lossy(&rollback_out.stderr);
+    assert!(
+        stderr.contains("BUG-9999"),
+        "expected stderr to reference BUG-9999, got: {stderr}"
+    );
+
+    let after = fs::read(&manifest_path).expect("read component manifest after failed rollback");
+    assert_eq!(
+        after, before,
+        "nebulous.component.toml must remain unmodified when explicit --item is missing"
+    );
+}
+
+#[test]
 fn cli_start_uses_root_cwd_and_warns_capped_timer() {
     use backend_core::ActiveTimer;
 

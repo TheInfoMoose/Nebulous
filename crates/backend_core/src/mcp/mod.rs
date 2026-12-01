@@ -2247,8 +2247,12 @@ impl McpServer {
                 )));
             };
 
-            let target_item_id = non_empty(parsed.item_id.as_deref())
-                .map(str::to_string)
+            let explicit_item_id = non_empty(parsed.item_id.as_deref()).map(str::to_string);
+            let explicit_item_provided = explicit_item_id.is_some();
+            if let Some(ref item_id) = explicit_item_id {
+                storage.load_item_detail_by_id(item_id)?;
+            }
+            let target_item_id = explicit_item_id
                 .or_else(|| {
                     initial_manifest
                         .rolling_updates
@@ -2282,7 +2286,14 @@ impl McpServer {
             let mut iteration_count = None;
 
             if let Some(ref item_id) = target_item_id {
-                if let Ok(detail) = storage.record_regression(item_id, Some(regression_reason)) {
+                if explicit_item_provided {
+                    let detail = storage.record_regression(item_id, Some(regression_reason))?;
+                    regression_recorded = true;
+                    recurrence_count = Some(detail.manifest.history.recurrence_count);
+                    iteration_count = Some(detail.manifest.effort.iteration_count);
+                } else if let Ok(detail) =
+                    storage.record_regression(item_id, Some(regression_reason))
+                {
                     regression_recorded = true;
                     recurrence_count = Some(detail.manifest.history.recurrence_count);
                     iteration_count = Some(detail.manifest.effort.iteration_count);

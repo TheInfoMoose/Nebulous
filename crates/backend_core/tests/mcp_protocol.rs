@@ -1043,3 +1043,72 @@ fn record_rolling_update_does_not_mutate_manifest_when_create_item_fails() {
         ".tracker/project.toml must remain unmodified after failed create_item"
     );
 }
+
+#[test]
+fn mcp_rollback_explicit_missing_item_returns_error_without_mutating_manifest() {
+    let temp = tempfile::TempDir::new().expect("create temp dir");
+    let root = temp.path().to_path_buf();
+    let storage = TrackerStorage::init_standard(&root, "McpRollbackExplicitItemTest")
+        .expect("init standard tracker");
+
+    let comp_dir = root.join("pkg");
+    fs::create_dir_all(&comp_dir).expect("create pkg dir");
+    let mut server = McpServer::from_storage(storage);
+    server
+        .call_tool(
+            "upsert_component_manifest",
+            serde_json::json!({
+                "id": "pkg",
+                "name": "Package Component",
+                "relative_path": "pkg",
+                "component_type": "custom"
+            }),
+        )
+        .expect("upsert component");
+    server
+        .call_tool(
+            "pin_stable_release",
+            serde_json::json!({
+                "component_id": "pkg",
+                "commit_sha": "good1234",
+                "dependency_pins": { "tool-a": "1.0.0" }
+            }),
+        )
+        .expect("pin stable release");
+    server
+        .call_tool(
+            "record_rolling_update",
+            serde_json::json!({
+                "component_id": "pkg",
+                "dependency_name": "tool-a",
+                "new_version": "2.0.0"
+            }),
+        )
+        .expect("record rolling update");
+
+    let manifest_path = comp_dir.join("nebulous.component.toml");
+    let before = fs::read(&manifest_path).expect("read component manifest before");
+
+    let raw_reply = server
+        .handle_raw_message(
+            r#"{"jsonrpc":"2.0","id":42,"method":"tools/call","params":{"name":"rollback_to_pinned_release","arguments":{"component_id":"pkg","dry_run":false,"restore_manifest":true,"item_id":"BUG-9999"}}}"#,
+        )
+        .expect("tools/call must return a JSON-RPC reply");
+    let reply: Value = serde_json::from_str(&raw_reply).expect("parse JSON-RPC reply");
+
+    assert_eq!(
+        reply["result"]["isError"], true,
+        "expected isError: true for missing explicit item_id, got: {reply}"
+    );
+    let reply_text = reply["result"].to_string();
+    assert!(
+        reply_text.contains("BUG-9999"),
+        "expected error response to reference BUG-9999, got: {reply_text}"
+    );
+
+    let after = fs::read(&manifest_path).expect("read component manifest after");
+    assert_eq!(
+        after, before,
+        "nebulous.component.toml must remain unmodified when explicit item_id is missing"
+    );
+}

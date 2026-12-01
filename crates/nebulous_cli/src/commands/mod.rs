@@ -2786,60 +2786,82 @@ fn handle_component(
             reason,
             no_restore,
         } => {
-            let initial = storage.read_component_manifest(id)?;
-            let Some(pinned) = initial.pinned_release.clone() else {
-                return Err(TrackerError::ValidationError(format!(
-                    "Component '{}' does not have a pinned_release configuration to roll back to",
-                    initial.id
-                )));
-            };
+            let (
+                final_manifest,
+                pinned,
+                target_item_id,
+                regression_recorded,
+                recurrence_count,
+                iteration_count,
+            ) = storage.with_write_lock(|storage| {
+                let initial = storage.read_component_manifest(id)?;
+                let Some(pinned) = initial.pinned_release.clone() else {
+                    return Err(TrackerError::ValidationError(format!(
+                        "Component '{}' does not have a pinned_release configuration to roll back to",
+                        initial.id
+                    )));
+                };
 
-            let explicit_item_id = item
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_string);
-            let explicit_item_provided = explicit_item_id.is_some();
-            let target_item_id = explicit_item_id.or_else(|| {
-                initial
-                    .rolling_updates
-                    .iter()
-                    .rev()
-                    .find_map(|u| u.tracked_item_id.clone())
-            });
-
-            let final_manifest = if *no_restore {
-                initial
-            } else {
-                storage.rollback_component_to_pinned(&initial.id)?
-            };
-
-            let default_reason = format!(
-                "Rolled back component '{}' to pinned release commit {}",
-                final_manifest.id, pinned.commit_sha
-            );
-            let resolved_reason = reason
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or(&default_reason);
-
-            let mut regression_recorded = false;
-            let mut recurrence_count = None;
-            let mut iteration_count = None;
-            if let Some(ref item_id) = target_item_id {
-                if explicit_item_provided {
-                    let detail = storage.record_regression(item_id, Some(resolved_reason))?;
-                    regression_recorded = true;
-                    recurrence_count = Some(detail.manifest.history.recurrence_count);
-                    iteration_count = Some(detail.manifest.effort.iteration_count);
-                } else if let Ok(detail) = storage.record_regression(item_id, Some(resolved_reason))
-                {
-                    regression_recorded = true;
-                    recurrence_count = Some(detail.manifest.history.recurrence_count);
-                    iteration_count = Some(detail.manifest.effort.iteration_count);
+                let explicit_item_id = item
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                let explicit_item_provided = explicit_item_id.is_some();
+                if let Some(ref item_id) = explicit_item_id {
+                    storage.load_item_detail_by_id(item_id)?;
                 }
-            }
+                let target_item_id = explicit_item_id.or_else(|| {
+                    initial
+                        .rolling_updates
+                        .iter()
+                        .rev()
+                        .find_map(|u| u.tracked_item_id.clone())
+                });
+
+                let final_manifest = if *no_restore {
+                    initial
+                } else {
+                    storage.rollback_component_to_pinned(&initial.id)?
+                };
+
+                let default_reason = format!(
+                    "Rolled back component '{}' to pinned release commit {}",
+                    final_manifest.id, pinned.commit_sha
+                );
+                let resolved_reason = reason
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(&default_reason);
+
+                let mut regression_recorded = false;
+                let mut recurrence_count = None;
+                let mut iteration_count = None;
+                if let Some(ref item_id) = target_item_id {
+                    if explicit_item_provided {
+                        let detail = storage.record_regression(item_id, Some(resolved_reason))?;
+                        regression_recorded = true;
+                        recurrence_count = Some(detail.manifest.history.recurrence_count);
+                        iteration_count = Some(detail.manifest.effort.iteration_count);
+                    } else if let Ok(detail) =
+                        storage.record_regression(item_id, Some(resolved_reason))
+                    {
+                        regression_recorded = true;
+                        recurrence_count = Some(detail.manifest.history.recurrence_count);
+                        iteration_count = Some(detail.manifest.effort.iteration_count);
+                    }
+                }
+
+                Ok((
+                    final_manifest,
+                    pinned,
+                    target_item_id,
+                    regression_recorded,
+                    recurrence_count,
+                    iteration_count,
+                ))
+            })?;
 
             if json {
                 return to_json_pretty(&ComponentRollbackOutputJson {
