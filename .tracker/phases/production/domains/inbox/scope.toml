@@ -199,6 +199,6 @@ created_at = "2026-12-01T21:29:14Z"
 [[items.tasks]]
 id = "TASK-0177"
 title = "Add publish-registry job behind mcp-registry approval with cosign-verified mcp-publisher in .github/workflows/release.yml (TASK-0105 / deferred STEP 43E)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-01T21:29:14Z"
