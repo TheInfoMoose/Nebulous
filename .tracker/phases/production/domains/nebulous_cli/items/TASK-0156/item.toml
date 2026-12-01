@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0156"
 type = "task"
 title = "Fix CLI correctness and error-swallowing bugs in handle_sync, handle_start, handle_move, handle_sync_index, handle_init, and ComponentCommand::Rollback (BUG-0027 / AUD-24)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "nebulous_cli"
 created_at = "2026-12-01T03:47:19Z"
-updated_at = "2026-12-01T03:47:19Z"
+updated_at = "2026-12-01T04:10:05Z"
 source_ref = "STEP 50C"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 5
 iteration_count = 1
+last_timer_session = "TASK-0156@2026-12-01T04:04:58Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "c4a5661"
+summary = "STEP 50C: Fix CLI correctness and error-swallowing bugs in `handle_sync`, `handle_start`, `handle_move`, `handle_sync_index`, `handle_init`, and `ComponentCommand::Rollback` (`BUG-0027` / `AUD-24`) (phased check PASS)"

@@ -179,7 +179,7 @@ created_at = "2026-12-01T03:47:19Z"
 [[items.tasks]]
 id = "TASK-0156"
 title = "Fix CLI correctness and error-swallowing bugs in handle_sync, handle_start, handle_move, handle_sync_index, handle_init, and ComponentCommand::Rollback (BUG-0027 / AUD-24)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-01T03:47:19Z"
 
