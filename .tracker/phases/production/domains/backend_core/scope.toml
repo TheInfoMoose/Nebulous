@@ -1106,6 +1106,6 @@ created_at = "2026-12-01T14:01:36Z"
 [[items.tasks]]
 id = "TASK-0173"
 title = "Validate explicit item_id in MCP git_commit_documented dry_run: true path (BUG-0057)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-01T21:29:14Z"

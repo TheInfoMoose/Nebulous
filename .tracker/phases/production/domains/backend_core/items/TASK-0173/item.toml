@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0173"
 type = "task"
 title = "Validate explicit item_id in MCP git_commit_documented dry_run: true path (BUG-0057)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-12-01T21:29:14Z"
-updated_at = "2026-12-01T21:29:14Z"
+updated_at = "2026-12-01T21:34:14Z"
 source_ref = "STEP 53A"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 2
 iteration_count = 1
+last_timer_session = "TASK-0173@2026-12-01T21:31:16Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "5adab3e"
+summary = "STEP 53A: Validate explicit `item_id` in MCP `git_commit_documented` `dry_run: true` path (`BUG-0057`) (phased check PASS)"
