@@ -101,6 +101,9 @@ impl PanicHookGuard {
 
 impl Drop for PanicHookGuard {
     fn drop(&mut self) {
+        if std::thread::panicking() {
+            return;
+        }
         if let Ok(mut guard) = self.previous.lock() {
             if let Some(prev_hook) = guard.take() {
                 std::panic::set_hook(prev_hook);
@@ -197,19 +200,25 @@ pub fn run_tui(storage: TrackerStorage, cwd: Option<PathBuf>) -> Result<()> {
 mod tests {
     use super::PanicHookGuard;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
+
+    static PANIC_HOOK_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    struct RestoreOriginal(Option<Box<super::PanicHook>>);
+    impl Drop for RestoreOriginal {
+        fn drop(&mut self) {
+            if let Some(orig) = self.0.take() {
+                std::panic::set_hook(orig);
+            }
+        }
+    }
 
     #[test]
     fn panic_hook_guard_restores_previous_hook_without_stacking() {
+        let _test_lock = PANIC_HOOK_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         // Save the test harness's original hook and ensure it is always restored.
-        struct RestoreOriginal(Option<Box<super::PanicHook>>);
-        impl Drop for RestoreOriginal {
-            fn drop(&mut self) {
-                if let Some(orig) = self.0.take() {
-                    std::panic::set_hook(orig);
-                }
-            }
-        }
         let _restore_orig = RestoreOriginal(Some(std::panic::take_hook()));
 
         let sentinel_calls = Arc::new(AtomicUsize::new(0));
@@ -251,5 +260,35 @@ mod tests {
         assert_eq!(wrapper_calls.load(Ordering::SeqCst), 1);
         assert_eq!(second_calls.load(Ordering::SeqCst), 1);
         assert_eq!(sentinel_calls.load(Ordering::SeqCst), 4);
+    }
+
+    #[test]
+    fn panic_hook_guard_does_not_abort_when_dropped_during_unwind() {
+        let _test_lock = PANIC_HOOK_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _restore_orig = RestoreOriginal(Some(std::panic::take_hook()));
+
+        std::panic::set_hook(Box::new(|_| {}));
+
+        let on_panic_calls = Arc::new(AtomicUsize::new(0));
+        let on_panic_clone = Arc::clone(&on_panic_calls);
+
+        let result = std::panic::catch_unwind(move || {
+            let _guard = PanicHookGuard::install(move || {
+                on_panic_clone.fetch_add(1, Ordering::SeqCst);
+            });
+            panic!("simulated panic while PanicHookGuard is live");
+        });
+
+        assert!(
+            result.is_err(),
+            "catch_unwind must observe the panic cleanly without aborting"
+        );
+        assert_eq!(
+            on_panic_calls.load(Ordering::SeqCst),
+            1,
+            "on_panic callback must have run once before unwinding"
+        );
     }
 }

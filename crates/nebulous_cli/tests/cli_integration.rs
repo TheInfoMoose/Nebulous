@@ -3686,3 +3686,78 @@ fn tui_jump_whats_next_clears_hiding_filter_and_surfaces_errors() {
         "expected real backend error in status_message, got: {start_msg}"
     );
 }
+
+#[test]
+fn tui_stage_timer_bar_uses_tight_layout_and_dynamic_move_hint() {
+    use backend_core::time::format_timestamp;
+    use backend_core::{ActiveTimer, CreateItemInput, ItemType, TimerStatus};
+    use jiff::{SignedDuration, Timestamp};
+    use nebulous_cli::tui::{render_to_string, TuiApp};
+
+    // 1 & 2: Active timer at 80x24 falls through to `tight` layout so both stages and `⏱` render,
+    // and default footer at 120x24 includes `[r]` and `Reload`.
+    let temp = TempDir::new().expect("create temp dir for TUI tight stage/timer & footer test");
+    let storage = TrackerStorage::init_standard(temp.path(), "TuiTightBarTest").unwrap();
+    let mut app = TuiApp::new(storage, None).unwrap();
+
+    let started_at = format_timestamp(Timestamp::now() - SignedDuration::from_mins(120));
+    app.active_timer = Some(TimerStatus {
+        timer: ActiveTimer::new(
+            "BUG-0001",
+            Some("pre_production".to_string()),
+            Some("inbox".to_string()),
+            started_at,
+        ),
+        elapsed_minutes: 120,
+        elapsed_seconds: 120 * 60,
+    });
+    app.status_message = None;
+
+    let rendered_80 = render_to_string(&mut app, 80, 24);
+    assert!(
+        rendered_80.contains("[1] Pre-Production")
+            && rendered_80.contains("[2] Production")
+            && rendered_80.contains("[3] Post-Production")
+            && rendered_80.contains('⏱'),
+        "stage/timer bar at 80x24 must render both stage indicators and active timer, got:\n{rendered_80}"
+    );
+
+    let rendered_120 = render_to_string(&mut app, 120, 24);
+    let footer_line = rendered_120.lines().last().unwrap_or("");
+    assert!(
+        footer_line.contains("[r]") && footer_line.contains("Reload"),
+        "default footer at 120x24 must contain '[r]' and 'Reload', got: {footer_line}"
+    );
+
+    // 3: On a 2-stage project, MoveModal hint advertises `[1/2]` and not `[1/2/3]`.
+    let temp_two = TempDir::new().expect("create temp dir for 2-stage MoveModal test");
+    let two_stage_storage =
+        TrackerStorage::init(temp_two.path(), "TwoStageTest", "01_alpha", "Alpha").unwrap();
+    two_stage_storage
+        .create_phase("02_beta", "Beta", false)
+        .expect("create second stage");
+    two_stage_storage
+        .create_item(CreateItemInput {
+            phase_id: Some("01_alpha".to_string()),
+            scope_id: Some("inbox".to_string()),
+            severity: Severity::Medium,
+            ..CreateItemInput::new(ItemType::Task, "Two-stage move hint test item")
+        })
+        .unwrap();
+
+    let mut two_stage_app = TuiApp::new(two_stage_storage, None).unwrap();
+    two_stage_app.press_char('m').unwrap();
+    let rendered_move = render_to_string(&mut two_stage_app, 80, 24);
+    let modal_hint_line = rendered_move
+        .lines()
+        .find(|line| line.contains("or [Enter] to Move"))
+        .expect("MoveModal must render shortcut hint line");
+    assert!(
+        modal_hint_line.contains("[1/2]"),
+        "2-stage MoveModal hint must contain '[1/2]', got: {modal_hint_line}"
+    );
+    assert!(
+        !modal_hint_line.contains("[1/2/3]"),
+        "2-stage MoveModal hint must not contain '[1/2/3]', got: {modal_hint_line}"
+    );
+}

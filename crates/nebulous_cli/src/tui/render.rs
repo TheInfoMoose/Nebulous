@@ -229,19 +229,22 @@ fn render_stage_and_timer_bar(frame: &mut Frame, app: &TuiApp, area: Rect) {
         full_spans
     } else {
         let mut compact = build_stage_spans(&stages, &app.active_stage, " ", " │ ", true);
-        if spans_display_width(&compact) <= max_width {
-            if spans_display_width(&compact) + 3 + timer_width <= max_width {
-                compact.push(Span::styled(" ║ ", style_dark()));
-                compact.push(timer_span);
-            }
+        let compact_width = spans_display_width(&compact);
+        if compact_width + 3 + timer_width <= max_width {
+            compact.push(Span::styled(" ║ ", style_dark()));
+            compact.push(timer_span);
             compact
         } else {
             let mut tight = build_stage_spans(&stages, &app.active_stage, " ", "│", false);
             if spans_display_width(&tight) + 3 + timer_width <= max_width {
                 tight.push(Span::styled(" ║ ", style_dark()));
                 tight.push(timer_span);
+                tight
+            } else if compact_width <= max_width {
+                compact
+            } else {
+                tight
             }
-            tight
         }
     };
 
@@ -601,6 +604,8 @@ fn render_footer_bar(frame: &mut Frame, app: &TuiApp, area: Rect) {
             Span::styled(" Ingest ", style_base()),
             Span::styled("[n]", style_bright()),
             Span::styled(" Next ", style_base()),
+            Span::styled("[r]", style_bright()),
+            Span::styled(" Reload ", style_base()),
             Span::styled("[/]", style_bright()),
             Span::styled(" Filter ", style_base()),
             Span::styled("[q]", style_bright()),
@@ -1119,13 +1124,12 @@ pub fn render_move_modal(frame: &mut Frame, mv: &MoveModalState, area: Rect) {
     }
 
     lines.push(Line::from(""));
-    let shortcut_hint = if mv.stages.len() <= 3 {
-        "Press [1/2/3] or [Enter] to Move │ [Esc] Cancel".to_string()
-    } else {
-        format!(
-            "Press [1-{}] or [Enter] to Move │ [Esc] Cancel",
-            mv.stages.len().min(9)
-        )
+    let shortcut_hint = match mv.stages.len() {
+        0 => "Press [Enter] to Move │ [Esc] Cancel".to_string(),
+        1 => "Press [1] or [Enter] to Move │ [Esc] Cancel".to_string(),
+        2 => "Press [1/2] or [Enter] to Move │ [Esc] Cancel".to_string(),
+        3 => "Press [1/2/3] or [Enter] to Move │ [Esc] Cancel".to_string(),
+        n => format!("Press [1-{}] or [Enter] to Move │ [Esc] Cancel", n.min(9)),
     };
     lines.push(Line::from(Span::styled(shortcut_hint, panel_dim)));
 
