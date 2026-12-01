@@ -1354,3 +1354,117 @@ fn record_rolling_update_defaults_kind_to_cargo_and_schemas_are_neutral() {
     assert_eq!(updates[0]["kind"].as_str(), Some("cargo"));
     assert_eq!(updates[1]["kind"].as_str(), Some("npm"));
 }
+
+#[test]
+fn git_commit_documented_dry_run_rejects_nonexistent_explicit_item_id() {
+    let temp = tempfile::TempDir::new().expect("create temp dir");
+    let root = temp.path().to_path_buf();
+    let repo = git2::Repository::init(&root).expect("init git repo");
+    let storage = TrackerStorage::init_standard(&root, "McpGitCommitDryRunExplicitItemTest")
+        .expect("init standard tracker");
+
+    let mut index = repo.index().expect("open git index");
+    index
+        .add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None)
+        .expect("stage initial tracker files");
+    let tree_id = index.write_tree().expect("write initial tree");
+    let tree = repo.find_tree(tree_id).expect("find initial tree");
+    let sig = git2::Signature::now("testuser", "testuser@example.com")
+        .expect("create placeholder git signature");
+    let initial_head = repo
+        .commit(Some("HEAD"), &sig, &sig, "Initial commit", &tree, &[])
+        .expect("create initial commit");
+
+    let mut server = McpServer::from_storage(storage);
+    let created = server
+        .call_tool(
+            "create_item",
+            serde_json::json!({
+                "type": "bug",
+                "title": "Existing item for git_commit_documented dry_run preview"
+            }),
+        )
+        .expect("create_item should succeed");
+    let valid_id = created["id"]
+        .as_str()
+        .expect("created item id must be a string")
+        .to_string();
+
+    let default_dry_run_raw = server
+        .handle_raw_message(
+            r#"{"jsonrpc":"2.0","id":60,"method":"tools/call","params":{"name":"git_commit_documented","arguments":{"summary":"Preview commit","item_id":"BUG-9999"}}}"#,
+        )
+        .expect("tools/call must return a JSON-RPC reply");
+    let default_dry_run_reply: Value =
+        serde_json::from_str(&default_dry_run_raw).expect("parse JSON-RPC reply");
+    assert_eq!(
+        default_dry_run_reply["result"]["isError"], true,
+        "expected isError: true for omitted dry_run with missing explicit item_id, got: {default_dry_run_reply}"
+    );
+    assert!(
+        default_dry_run_reply["result"]
+            .to_string()
+            .contains("BUG-9999"),
+        "expected error response to reference BUG-9999, got: {default_dry_run_reply}"
+    );
+    assert_eq!(
+        repo.head().expect("read HEAD").target(),
+        Some(initial_head),
+        "HEAD must remain unchanged after omitted dry_run error"
+    );
+
+    let explicit_dry_run_raw = server
+        .handle_raw_message(
+            r#"{"jsonrpc":"2.0","id":61,"method":"tools/call","params":{"name":"git_commit_documented","arguments":{"summary":"Preview commit","dry_run":true,"item_id":"BUG-9999"}}}"#,
+        )
+        .expect("tools/call must return a JSON-RPC reply");
+    let explicit_dry_run_reply: Value =
+        serde_json::from_str(&explicit_dry_run_raw).expect("parse JSON-RPC reply");
+    assert_eq!(
+        explicit_dry_run_reply["result"]["isError"], true,
+        "expected isError: true for dry_run: true with missing explicit item_id, got: {explicit_dry_run_reply}"
+    );
+    assert!(
+        explicit_dry_run_reply["result"]
+            .to_string()
+            .contains("BUG-9999"),
+        "expected error response to reference BUG-9999, got: {explicit_dry_run_reply}"
+    );
+    assert_eq!(
+        repo.head().expect("read HEAD").target(),
+        Some(initial_head),
+        "HEAD must remain unchanged after explicit dry_run error"
+    );
+
+    let valid_request = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 62,
+        "method": "tools/call",
+        "params": {
+            "name": "git_commit_documented",
+            "arguments": {
+                "summary": "Preview commit",
+                "dry_run": true,
+                "item_id": valid_id
+            }
+        }
+    })
+    .to_string();
+    let valid_raw = server
+        .handle_raw_message(&valid_request)
+        .expect("tools/call must return a JSON-RPC reply");
+    let valid_reply: Value = serde_json::from_str(&valid_raw).expect("parse JSON-RPC reply");
+    assert_eq!(
+        valid_reply["result"]["isError"], false,
+        "expected isError: false for dry_run: true with valid explicit item_id, got: {valid_reply}"
+    );
+    assert_eq!(
+        valid_reply["result"]["structuredContent"]["dry_run"], true,
+        "expected structuredContent.dry_run == true, got: {valid_reply}"
+    );
+    assert_eq!(
+        repo.head().expect("read HEAD").target(),
+        Some(initial_head),
+        "HEAD must remain unchanged after valid dry_run preview"
+    );
+}

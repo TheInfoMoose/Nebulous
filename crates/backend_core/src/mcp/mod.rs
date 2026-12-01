@@ -2490,6 +2490,9 @@ impl McpServer {
         }
         let storage = self.resolve_active_storage()?;
         if parsed.dry_run {
+            if let Some(item_id) = non_empty(parsed.item_id.as_deref()) {
+                storage.load_item_detail_by_id(item_id)?;
+            }
             let status = storage.git_status()?;
             let target = if parsed.tracker_only {
                 ".tracker/".to_string()
