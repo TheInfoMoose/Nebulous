@@ -19,13 +19,23 @@ fi
 
 abs_path() {
   local target="$1"
+  if [[ "${target}" =~ ^/+$ ]]; then
+    echo "/"
+    return
+  fi
   # BSD/macOS realpath has no -m flag.
   if realpath -m / >/dev/null 2>&1; then
     realpath -m "${target}"
   elif [[ "${target}" == /* ]]; then
-    echo "${target%/}"
+    while [[ "${target}" != "/" && "${target}" == */ ]]; do
+      target="${target%/}"
+    done
+    echo "${target}"
   else
-    echo "${CALLER_PWD}/${target%/}"
+    while [[ "${target}" == */ ]]; do
+      target="${target%/}"
+    done
+    echo "${CALLER_PWD}/${target}"
   fi
 }
 
@@ -111,7 +121,11 @@ else
   PREFIX="$(abs_path "${HOME}/.local")"
 fi
 
-BINDIR="${PREFIX}/bin"
+if [[ "${PREFIX}" == "/" ]]; then
+  BINDIR="/bin"
+else
+  BINDIR="${PREFIX}/bin"
+fi
 
 SUDO=""
 # Test the nearest existing ancestor: if ~/.local does not exist yet, checking dirname(BINDIR) would use sudo and create a root-owned ~/.local/bin.
@@ -128,6 +142,7 @@ fi
 
 if [[ -n "${NEBULOUS_BIN_DIR:-}" ]]; then
   BIN_SOURCE_DIR="$(abs_path "${NEBULOUS_BIN_DIR}")"
+  SKIP_BUILD=1
 elif [[ "${ARCHIVE_MODE}" -eq 1 ]]; then
   BIN_SOURCE_DIR="${SCRIPT_DIR}"
   SKIP_BUILD=1

@@ -76,8 +76,10 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   exit 0
 fi
 
+STAGE_DIR="$(mktemp -d)"
+trap 'rm -rf "$STAGE_DIR"' EXIT
+
 if [[ "$NEW" != "$CURRENT" ]]; then
-  TMP_CARGO="$(mktemp)"
   awk -v cur="$CURRENT" -v new="$NEW" '
     /^\[workspace\.package\]$/ { in_pkg = 1; print; next }
     /^\[/ { in_pkg = 0 }
@@ -91,13 +93,11 @@ if [[ "$NEW" != "$CURRENT" ]]; then
       next
     }
     { print }
-  ' Cargo.toml > "$TMP_CARGO"
-  mv "$TMP_CARGO" Cargo.toml
-
-  cargo update --workspace
+  ' Cargo.toml > "$STAGE_DIR/Cargo.toml"
+else
+  cp Cargo.toml "$STAGE_DIR/Cargo.toml"
 fi
 
-TMP_CHANGELOG="$(mktemp)"
 awk -v new="$NEW" -v dt="$DATE" '
   /^## \[Unreleased\]$/ {
     print "## [Unreleased]"
@@ -106,8 +106,19 @@ awk -v new="$NEW" -v dt="$DATE" '
     next
   }
   { print }
-' CHANGELOG.md > "$TMP_CHANGELOG"
-mv "$TMP_CHANGELOG" CHANGELOG.md
+' CHANGELOG.md > "$STAGE_DIR/CHANGELOG.md"
+
+if ! bash scripts/release-check.sh --root "$STAGE_DIR" "v${NEW}" > /dev/null; then
+  echo "bump-version: pre-check failed; repository files were not modified" >&2
+  exit 1
+fi
+
+if [[ "$NEW" != "$CURRENT" ]]; then
+  cp "$STAGE_DIR/Cargo.toml" Cargo.toml
+  cargo update --workspace
+fi
+
+cp "$STAGE_DIR/CHANGELOG.md" CHANGELOG.md
 
 if ! bash scripts/release-check.sh "v${NEW}" > /dev/null; then
   echo "bump-version: release-check failed; fix the files above before tagging" >&2
