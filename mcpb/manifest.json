@@ -1,0 +1,40 @@
+{
+  "manifest_version": "0.3",
+  "name": "nebulous",
+  "display_name": "Nebulous",
+  "version": "0.0.0",
+  "description": "Git-backed project and bug tracker for coding agents, served by neb mcp from a repository's .tracker/ folder.",
+  "author": {
+    "name": "Nebulous Contributors"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TheInfoMoose/Nebulous"
+  },
+  "license": "MIT",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/neb",
+    "mcp_config": {
+      "command": "${__dirname}/server/neb",
+      "args": [
+        "mcp",
+        "--root",
+        "${user_config.root}"
+      ]
+    }
+  },
+  "user_config": {
+    "root": {
+      "type": "directory",
+      "title": "Project folder",
+      "description": "The repository whose .tracker/ folder neb serves.",
+      "required": true
+    }
+  },
+  "compatibility": {
+    "platforms": [
+      "linux"
+    ]
+  }
+}

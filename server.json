@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.TheInfoMoose/nebulous",
+  "title": "Nebulous",
+  "description": "Git-backed project and bug tracker for coding agents: items, plans, timers and commits.",
+  "version": "0.0.0",
+  "repository": {
+    "url": "https://github.com/TheInfoMoose/Nebulous",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/TheInfoMoose/Nebulous/releases/download/v0.0.0/nebulous-mcp-v0.0.0-linux-x86_64.mcpb",
+      "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
