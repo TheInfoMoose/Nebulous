@@ -127,7 +127,7 @@ fn seed_dogfood_tracker(root: &Path) -> TrackerStorage {
 
     storage
         .create_feature(
-            "Native libcosmic desktop GUI (`nebulous`)",
+            "Terminal dashboard UI (`nebulous_cli`)",
             Some("01_core_engine"),
             Some("cosmic_interface"),
             Severity::High,
@@ -775,7 +775,7 @@ fn test_project_registry_ingest_component_pin_rollback_and_git_commit() {
 
     fs::create_dir_all(proj_alpha.join("iso")).unwrap();
     fs::write(
-        proj_alpha.join("iso/build_iso.sh"),
+        proj_alpha.join("iso/build.sh"),
         "#!/usr/bin/env bash\necho 'Building Orbit ISO'\n",
     )
     .unwrap();
@@ -880,7 +880,7 @@ fn test_project_registry_ingest_component_pin_rollback_and_git_commit() {
             "--commit",
             "good123",
             "--script",
-            "iso/build_iso.sh",
+            "iso/build.sh",
             "--dep",
             "linux-custom=6.12.4-1,systemd=256.8-1",
         ],
@@ -937,7 +937,7 @@ fn test_project_registry_ingest_component_pin_rollback_and_git_commit() {
             "iso",
             backend_core::RollingUpdateEntry {
                 dependency_name: "linux-custom".to_string(),
-                kind: "kernel_custom".to_string(),
+                kind: "cargo".to_string(),
                 previous_version: Some("6.12.4-1".to_string()),
                 new_version: "6.13.0-rc1".to_string(),
                 tracked_item_id: Some("BUG-0001".to_string()),
@@ -992,7 +992,7 @@ fn test_project_registry_ingest_component_pin_rollback_and_git_commit() {
             "-m",
             "Undocumented workspace commit attempt",
             "--path",
-            "iso/build_iso.sh",
+            "iso/build.sh",
         ],
         None,
         &cfg_dir,
@@ -1022,7 +1022,7 @@ fn test_project_registry_ingest_component_pin_rollback_and_git_commit() {
             "-m",
             "Restore Kernel 6.12.4-1 pin and stabilize ISO build script",
             "--path",
-            "crates/core_lib/Cargo.toml,crates/core_lib/src/lib.rs,crates/core_lib/nebulous.component.toml,iso/build_iso.sh,iso/nebulous.component.toml",
+            "crates/core_lib/Cargo.toml,crates/core_lib/src/lib.rs,crates/core_lib/nebulous.component.toml,iso/build.sh,iso/nebulous.component.toml",
         ],
         None,
         &cfg_dir,
@@ -1172,7 +1172,7 @@ fn test_mcp_stdio_jsonrpc_session_end_to_end() {
                 "arguments": {
                     "component_id": "iso",
                     "dependency_name": "linux-custom",
-                    "kind": "kernel_custom",
+                    "kind": "cargo",
                     "previous_version": "6.12.4-1",
                     "new_version": "6.13.0-rc2",
                     "upstream_source": "https://packages.example.com/kernel",

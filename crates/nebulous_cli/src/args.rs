@@ -599,7 +599,7 @@ pub enum ComponentCommand {
         #[arg(long)]
         commit: Option<String>,
 
-        /// Optional target build script relative path (e.g. `scripts/build_iso.sh`).
+        /// Optional target build script relative path (e.g. `scripts/build.sh`).
         #[arg(long = "script", visible_alias = "build-script")]
         build_script: Option<String>,
 
