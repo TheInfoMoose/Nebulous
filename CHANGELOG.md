@@ -9,6 +9,7 @@ Versions: `0.0.x` = alpha, `0.1.x` = beta, `1.0.0` = first stable release.
 - MCP protocol `2025-11-25` support (now the default negotiated version) and Orrery step-context (`orrery.step_title`) resolution on `plan_import`, `update_item_status`, and `close_item`.
 - Opt-in `allow_empty_ok` parameter (default `false`) on `git_commit_documented` and MCP `git_commit_documented`.
 - Dynamic custom phases and hash-ID column sizing in the TUI, plus footer `[r] Reload` legend and dynamic stage key hints in `MoveModal`.
+- MCP bundle: each release attaches `nebulous-mcp-vX.Y.Z-linux-x86_64.mcpb` (Linux x86_64), and the release workflow lists it in the MCP Registry as `io.github.TheInfoMoose/nebulous` once the `mcp-registry` environment approves.
 
 ### Changed
 - MCP `git_fetch` `dry_run` default aligned to `true`, and `switch_project` now defaults to session-scoped switching rather than mutating the global registry.
@@ -16,11 +17,14 @@ Versions: `0.0.x` = alpha, `0.1.x` = beta, `1.0.0` = first stable release.
 - `neb done -c` close, commit, and rollback now run under a single `.tracker/.lock` acquisition in `backend_core`.
 - `arboard` clipboard calls are bounded by a worker-thread timeout with automatic OSC 52 fallback.
 - `scripts/bump-version.sh` validates staged files via `release-check.sh --root` before mutating the repository, and `scripts/install.sh` fixes `--prefix /` and skips rebuilding when `NEBULOUS_BIN_DIR` is set.
+- Completed Phase 34 neutrality cleanup: changed `default_rolling_dep_kind` to `"cargo"`, decoupled `TrackerError::UnsupportedSchema` from the `neb` binary name, scrubbed leftover OS/ISO/GUI tokens across source, tests, and docs, and ratcheted `scripts/check-neutral.sh` to zero allowlisted entries.
 
 ### Fixed
 - TUI `CreateModal` multiline description wrapping, line breaks, and severity highlight display, plus `PanicHookGuard::drop` unwind handling and stage/timer bar compact layout fallback.
 - Component rollback (`neb component rollback` and MCP `rollback_to_pinned_release`) validates explicit `--item` / `item_id` before mutating `nebulous.component.toml`.
 - Working-tree rollback when post-merge index reconciliation fails during `git pull`, and `move_item_to_phase` cleanup of `TASK-*` stubs.
+- TUI responsive footer handling (default footer and active `status_message` branch keep `[q] Quit` unclipped down to `64` columns) and dynamic stage-key hints for custom stage counts.
+- MCP `dry_run: true` validation of explicit `item_id` in `rollback_to_pinned_release` and `git_commit_documented`.
 
 ### Security
 - Hardened `.tracker/` and vault file safety: reject symlinked `.tracker/` roots, use `O_NOFOLLOW` on Unix opens, mode-aware atomic vault writes, keyring/vault split-brain fix, and `zeroize` for PAT material.

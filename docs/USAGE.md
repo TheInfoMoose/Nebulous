@@ -359,6 +359,10 @@ agy -p 'call nebulous list_items' --settings '{"permissions":{"allow":["mcp(nebu
 ```
 The same `permissions.allow` list works in agy's settings file.
 
+#### MCP bundle (`.mcpb`)
+
+Each GitHub Release attaches `nebulous-mcp-vX.Y.Z-linux-x86_64.mcpb` (Linux x86_64 only), which is also listed in the MCP Registry as `io.github.TheInfoMoose/nebulous`. When installed in an `.mcpb`-compatible client, it prompts for **Project folder** and runs `server/neb mcp --root <that folder>`. The bundled `neb` binary links dynamically against the host's system runtime libraries (`glibc`, OpenSSL 3 `libssl.so.3`, and `zlib`).
+
 #### Protocol versions
 `initialize` answers with the client's `protocolVersion` when it is `2025-11-25`, `2025-06-18`, `2025-03-26` or `2024-11-05`, and with `2025-11-25` otherwise. The `2026-07-28` `server/discover` request gets `-32601 Method not found`; Claude Code then falls back to `initialize`.
 

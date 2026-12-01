@@ -188,6 +188,8 @@ Versions: `0.0.x` = alpha, `0.1.x` = beta, `1.0.0` = first stable release. Add n
 1. Preview with `scripts/bump-version.sh --dry-run X.Y.Z`, then run `scripts/bump-version.sh X.Y.Z`. It sets the version in `Cargo.toml`, refreshes `Cargo.lock`, dates the changelog section, and prints the commit and tag commands. It never commits, tags or pushes.
 2. Run the printed commands. Pushing the `vX.Y.Z` tag starts `.github/workflows/release.yml`.
 3. Before building, the release workflow runs `scripts/release-check.sh vX.Y.Z`. That check stops the release if the tag doesn't match `Cargo.toml` or the changelog has no dated, non-empty `## [X.Y.Z]` section. `0.x` releases are published as pre-releases, with the changelog section as the release notes.
+4. The release also packs `nebulous-mcp-vX.Y.Z-linux-x86_64.mcpb` from `mcpb/manifest.json` and renders `server.json` with the tag's version, the bundle's URL and its SHA-256. Both committed files are templates: leave their `version` at `0.0.0`.
+5. The `publish-registry` job then waits for approval in the `mcp-registry` environment. Approve it only after the bundle on the release has been checked. It re-checks the hash, then publishes to the MCP Registry. A registry version can't be overwritten, so a mistake needs a new version.
 
 ---
 
