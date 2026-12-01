@@ -1867,7 +1867,7 @@ impl McpServer {
             let mut manifest = storage.read_component_manifest(parsed.component_id.trim())?;
             let comp_id = manifest.id.clone();
 
-            // Ensure dependency exists on the component manifest so `pin_stable_release` captures it
+            // Compute previous version from existing manifest dependencies before mutating anything.
             let prev_ver = non_empty(parsed.previous_version.as_deref())
                 .map(str::to_string)
                 .or_else(|| {
@@ -1878,17 +1878,6 @@ impl McpServer {
                         .map(|d| d.current_version.clone())
                         .filter(|v| !v.trim().is_empty())
                 });
-
-            if !manifest.dependencies.iter().any(|d| d.name == dep_name) {
-                manifest.dependencies.push(ComponentDependency {
-                    name: dep_name.clone(),
-                    kind: parsed.kind.trim().to_string(),
-                    version_constraint: "*".to_string(),
-                    current_version: prev_ver.clone().unwrap_or_default(),
-                    upstream_source: parsed.upstream_source.clone().unwrap_or_default(),
-                });
-                storage.write_component_manifest(&manifest)?;
-            }
 
             let mut linked_item_id =
                 non_empty(parsed.tracked_item_id.as_deref()).map(str::to_string);
@@ -1957,6 +1946,19 @@ impl McpServer {
                     ..CreateItemInput::new(item_type, title)
                 })?;
                 linked_item_id = Some(loc.stub.id);
+            }
+
+            // Ensure dependency exists on the component manifest so `pin_stable_release` captures it.
+            // Deferred until after item creation/update succeeds so failures leave the manifest untouched.
+            if !manifest.dependencies.iter().any(|d| d.name == dep_name) {
+                manifest.dependencies.push(ComponentDependency {
+                    name: dep_name.clone(),
+                    kind: parsed.kind.trim().to_string(),
+                    version_constraint: "*".to_string(),
+                    current_version: prev_ver.clone().unwrap_or_default(),
+                    upstream_source: parsed.upstream_source.clone().unwrap_or_default(),
+                });
+                storage.write_component_manifest(&manifest)?;
             }
 
             let entry = RollingUpdateEntry {
@@ -2832,17 +2834,11 @@ fn mcp_auth_request(auth_override: Option<&str>, pat: Option<&Value>) -> Result<
     let Some(raw) = non_empty(auth_override) else {
         return Ok(GitAuthRequest::default());
     };
-    let looks_like_path = Path::new(raw).exists();
     let account = validate_credential_account_name(raw).map_err(|e| {
         TrackerError::ValidationError(format!(
             "auth_override must be a vault account name bound to this project in the local registry: {e}"
         ))
     })?;
-    if looks_like_path {
-        return Err(TrackerError::ValidationError(format!(
-            "auth_override '{account}' is a filesystem path; key files are never imported, use a bound vault account name"
-        )));
-    }
     Ok(GitAuthRequest::with_account(account))
 }
 

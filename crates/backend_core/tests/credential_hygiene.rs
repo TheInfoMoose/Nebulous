@@ -627,3 +627,84 @@ fn git_auth_material_keeps_pat_zeroizing_and_redacts_debug() {
         "Debug output must never expose secret PAT: {debug_output}"
     );
 }
+
+#[test]
+fn auth_override_matching_cwd_entry_is_accepted() {
+    let cwd = std::env::current_dir().expect("read current_dir");
+    let cwd_name = std::fs::read_dir(&cwd)
+        .expect("list current_dir")
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .find(|name| {
+            !name.is_empty()
+                && !name.starts_with('.')
+                && !name.starts_with('/')
+                && !name.starts_with('~')
+                && !name.contains("..")
+                && !name
+                    .chars()
+                    .any(|c| c.is_whitespace() || c.is_control() || c == '\\' || c == ':')
+        })
+        .expect("process CWD must contain at least one entry with a valid account-name syntax");
+    assert!(
+        Path::new(&cwd_name).exists(),
+        "selected account name '{cwd_name}' must exist in process CWD"
+    );
+
+    let dir = TempDir::new().unwrap();
+    let repo_dir = dir.path().join("repo");
+    std::fs::create_dir_all(&repo_dir).unwrap();
+    let storage = init_tracker_repo(&repo_dir, "https://example.com/org/repo.git");
+
+    let vault_dir = dir.path().join("vault");
+    let manager = KeyPairManager::vault_only(&vault_dir).expect("vault_only manager");
+    manager
+        .generate_ed25519_keypair(&cwd_name, None)
+        .expect("generate keypair under CWD-matching account name");
+    storage
+        .bind_credential_account_in(manager.storage().config_dir(), &cwd_name)
+        .expect("bind CWD-matching account name");
+
+    // git_sync::select_credential_account must accept the bound account without probing CWD.
+    let resolved = storage
+        .resolve_git_auth_with_manager(Some(&manager), &GitAuthRequest::with_account(&cwd_name))
+        .expect("resolve_git_auth_with_manager must accept bound account matching CWD entry");
+    assert!(
+        resolved.ssh_keypair.is_some(),
+        "expected SSH keypair to be resolved for bound account '{cwd_name}'"
+    );
+
+    // MCP mcp_auth_request (via git_fetch dry_run) must accept the CWD-matching account name.
+    let mut server = McpServer::new(Some(TrackerStorage::new(&repo_dir)));
+    let dry_run = server
+        .call_tool(
+            "git_fetch",
+            json!({ "auth_override": cwd_name, "dry_run": true }),
+        )
+        .expect("MCP git_fetch dry_run must accept account name matching CWD entry");
+    assert_eq!(dry_run["dry_run"], true);
+
+    // Path-like inputs must still be rejected by syntax in both MCP and git_sync.
+    for path_like in ["/tmp/key", "./id_ed25519", "../key", "~/key"] {
+        let mcp_err = server
+            .call_tool(
+                "git_fetch",
+                json!({ "auth_override": path_like, "dry_run": true }),
+            )
+            .expect_err(&format!("MCP must reject path-like input '{path_like}'"));
+        assert!(
+            mcp_err.to_string().contains("auth_override"),
+            "MCP error for '{path_like}' must mention auth_override: {mcp_err}"
+        );
+
+        let sync_err = storage
+            .resolve_git_auth_with_manager(Some(&manager), &GitAuthRequest::with_account(path_like))
+            .expect_err(&format!(
+                "resolve_git_auth_with_manager must reject path-like input '{path_like}'"
+            ));
+        assert!(
+            sync_err.to_string().contains("auth_override"),
+            "git_sync error for '{path_like}' must mention auth_override: {sync_err}"
+        );
+    }
+}

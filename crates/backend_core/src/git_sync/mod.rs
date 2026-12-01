@@ -1736,17 +1736,11 @@ impl TrackerStorage {
         let Some(raw) = requested.map(str::trim).filter(|s| !s.is_empty()) else {
             return Ok(bound.into_iter().next());
         };
-        let looks_like_path = Path::new(raw).exists();
         let account = validate_credential_account_name(raw).map_err(|e| {
             TrackerError::ValidationError(format!(
                 "auth_override must be a vault account name bound to this project in the local registry: {e}"
             ))
         })?;
-        if looks_like_path {
-            return Err(TrackerError::ValidationError(format!(
-                "auth_override '{account}' is a filesystem path; key files are never imported, use a bound vault account name"
-            )));
-        }
         if !bound.contains(&account) {
             return Err(TrackerError::ValidationError(format!(
                 "auth_override account '{account}' is not bound to this project in the local registry"

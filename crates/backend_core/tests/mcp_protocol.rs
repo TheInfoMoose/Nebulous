@@ -973,3 +973,73 @@ fn mcp_switch_project_is_session_only_by_default_and_persists_when_requested() {
         "expected projtwo persisted on disk, got:\n{after_persist}"
     );
 }
+
+#[test]
+fn record_rolling_update_does_not_mutate_manifest_when_create_item_fails() {
+    let temp = tempfile::TempDir::new().expect("create temp dir");
+    let root = temp.path().to_path_buf();
+    let storage = TrackerStorage::init_standard(&root, "RollingAtomicityTest")
+        .expect("init standard tracker");
+
+    let comp_dir = root.join("deploy");
+    fs::create_dir_all(&comp_dir).expect("create deploy dir");
+    let mut server = McpServer::new(Some(storage.clone()));
+    server
+        .call_tool(
+            "upsert_component_manifest",
+            serde_json::json!({
+                "id": "deploy",
+                "name": "Deploy Scripts",
+                "relative_path": "deploy",
+                "component_type": "build_scripts"
+            }),
+        )
+        .expect("component upsert should succeed");
+
+    let manifest_path = comp_dir.join("nebulous.component.toml");
+    let project_toml_path = root.join(".tracker/project.toml");
+    let manifest_before = fs::read(&manifest_path).expect("read component manifest before");
+    let project_before = fs::read(&project_toml_path).expect("read project.toml before");
+
+    let err = server
+        .call_tool(
+            "record_rolling_update",
+            serde_json::json!({
+                "component_id": "deploy",
+                "dependency_name": "new-upstream-dep",
+                "new_version": "1.2.3",
+                "create_tracking_item": true,
+                "phase_id": "nonexistent_phase"
+            }),
+        )
+        .expect_err("record_rolling_update must fail when phase_id does not exist");
+    assert!(
+        !err.to_string().is_empty(),
+        "expected non-empty error message"
+    );
+
+    let manifest_after_parsed = storage
+        .read_component_manifest("deploy")
+        .expect("read component manifest after failed call");
+    assert!(
+        manifest_after_parsed.dependencies.is_empty(),
+        "dependencies must remain empty after failed create_item, got: {:?}",
+        manifest_after_parsed.dependencies
+    );
+    assert!(
+        manifest_after_parsed.rolling_updates.is_empty(),
+        "rolling_updates must remain empty after failed create_item, got: {:?}",
+        manifest_after_parsed.rolling_updates
+    );
+
+    let manifest_after = fs::read(&manifest_path).expect("read component manifest bytes after");
+    assert_eq!(
+        manifest_after, manifest_before,
+        "nebulous.component.toml must remain unmodified after failed create_item"
+    );
+    let project_after = fs::read(&project_toml_path).expect("read project.toml bytes after");
+    assert_eq!(
+        project_after, project_before,
+        ".tracker/project.toml must remain unmodified after failed create_item"
+    );
+}
