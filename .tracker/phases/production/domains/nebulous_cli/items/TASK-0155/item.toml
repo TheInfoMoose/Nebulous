@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0155"
 type = "task"
 title = "Bound arboard clipboard calls in clipboard.rs with a worker-thread timeout and OSC 52 fallback (BUG-0022 / AUD-19)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "nebulous_cli"
 created_at = "2026-12-01T03:47:19Z"
-updated_at = "2026-12-01T03:47:19Z"
+updated_at = "2026-12-01T04:04:58Z"
 source_ref = "STEP 50B"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 2
 iteration_count = 1
+last_timer_session = "TASK-0155@2026-12-01T04:02:23Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "c543756"
+summary = "STEP 50B: Bound `arboard` clipboard calls with worker-thread timeout and OSC 52 fallback (`BUG-0022` / `AUD-19`) (phased check PASS)"

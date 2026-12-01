@@ -172,7 +172,7 @@ created_at = "2026-11-28T02:30:26Z"
 [[items.tasks]]
 id = "TASK-0155"
 title = "Bound arboard clipboard calls in clipboard.rs with a worker-thread timeout and OSC 52 fallback (BUG-0022 / AUD-19)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-01T03:47:19Z"
 
