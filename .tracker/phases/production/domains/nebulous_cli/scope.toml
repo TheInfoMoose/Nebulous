@@ -168,3 +168,38 @@ title = "Move neb done -c close+commit+rollback into backend_core under one with
 status = "closed"
 severity = "medium"
 created_at = "2026-11-28T02:30:26Z"
+
+[[items.tasks]]
+id = "TASK-0155"
+title = "Bound arboard clipboard calls in clipboard.rs with a worker-thread timeout and OSC 52 fallback (BUG-0022 / AUD-19)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-01T03:47:19Z"
+
+[[items.tasks]]
+id = "TASK-0156"
+title = "Fix CLI correctness and error-swallowing bugs in handle_sync, handle_start, handle_move, handle_sync_index, handle_init, and ComponentCommand::Rollback (BUG-0027 / AUD-24)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-01T03:47:19Z"
+
+[[items.tasks]]
+id = "TASK-0157"
+title = "Fix CLI hygiene: zeroize NEB_GIT_PAT, suppress --json stderr timer notes + add to TimerCommand::Start/Stop, case-insensitive timer IDs, strict ComponentCommand::Init --type, Linux-gated Wayland feature, and main.rs JSON escaping (BUG-0031 / AUD-31)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-01T03:47:19Z"
+
+[[items.tasks]]
+id = "TASK-0158"
+title = "Fix TUI CreateModal input UX: wrap multiline descriptions (BUG-0005), render fixed-position highlighted severity pills (BUG-0006), and support Shift+Enter/Alt+Enter/Ctrl+J line breaks in Description (BUG-0007)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-01T03:47:19Z"
+
+[[items.tasks]]
+id = "TASK-0159"
+title = "Fix TUI performance, dynamic phases, error surfacing, panic-hook restoration, dynamic hash-ID column width, and CloseModal Unicode display-width truncation (BUG-0028 / AUD-25, BUG-0029 / AUD-26)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-01T03:47:19Z"

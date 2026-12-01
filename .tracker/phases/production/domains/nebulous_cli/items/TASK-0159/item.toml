@@ -1,0 +1,20 @@
+schema_version = 2
+
+[item]
+id = "TASK-0159"
+type = "task"
+title = "Fix TUI performance, dynamic phases, error surfacing, panic-hook restoration, dynamic hash-ID column width, and CloseModal Unicode display-width truncation (BUG-0028 / AUD-25, BUG-0029 / AUD-26)"
+status = "open"
+severity = "medium"
+scope_ref = "nebulous_cli"
+created_at = "2026-12-01T03:47:19Z"
+updated_at = "2026-12-01T03:47:19Z"
+source_ref = "STEP 50F"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []

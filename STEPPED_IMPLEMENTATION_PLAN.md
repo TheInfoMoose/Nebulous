@@ -23,7 +23,7 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 - **Neon** never commits, never edits this file or the forbidden paths, and files bugs and scope lapses as **pending** neb items.
 - **Repeated failures** or a scope lapse defer the step. A step whose PRE_GATE then fails is deferred without running. Too many deferrals (`max(2, ceil(steps/3))`) stop the phase.
 
-**Phase goal (Phase 31):** Scope merge-pull rollback to merge-touched paths (`BUG-0044`) and harden MCP protocol framing, tool argument/enum/phase-alias validation, active-phase Orrery lookup (`BUG-0045`), multi-write component locks (`BUG-0034`), workspace-relative response paths, `git_fetch` `dry_run` defaults, and session-isolated `switch_project` (`BUG-0021`).
+**Phase goal (Phase 32):** Close Phase 31 review follow-ups (`BUG-0048`, `BUG-0049`) and resolve CLI/TUI stability, hygiene, and usability defects: bounded `arboard` clipboard timeout with OSC 52 fallback (`BUG-0022`), CLI command correctness and error propagation (`BUG-0027`, `BUG-0031`), TUI `CreateModal` description wrapping/newlines and severity highlighting (`BUG-0005`, `BUG-0006`, `BUG-0007`), and TUI performance, dynamic phases, error surfacing, panic-hook restoration, dynamic hash-ID column width, and `CloseModal` Unicode width truncation (`BUG-0028`, `BUG-0029`).
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = step ID); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -33,11 +33,12 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 49A** | `/goal` | Scope `rollback_merge_checkout` to merge-touched and reconciled derived paths so unrelated unstaged tracked-file edits are preserved (`BUG-0044`) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/git_safety.rs` | — |
-| 2 | **STEP 49B** | `/goal` | Handle EOF before header terminator and truncated message bodies in `read_next_jsonrpc_message` so `serve_io` emits `-32600` instead of crashing (`BUG-0021` / `AUD-18`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
-| 3 | **STEP 49C** | `/boost` | Enforce `deny_unknown_fields` (preserving `orrery`), strict enum validation, `resolve_phase_alias`, and active-phase `item_id_from_orrery_step` disambiguation across all 24 MCP tools (`BUG-0021` / `AUD-18`, `BUG-0045`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs`, `crates/backend_core/tests/mcp_orrery_context.rs` | `STEP 49B` |
-| 4 | **STEP 49D** | `/boost` | Lock multi-write component RMW paths under `with_write_lock` in MCP (`upsert_component_manifest`, `record_rolling_update`, `record_verification_run`, `rollback_to_pinned_release`) and CLI (`ComponentCommand::Pin`) (`BUG-0034`, `BUG-0021` / `AUD-18`) | `crates/backend_core/src/mcp/mod.rs`, `crates/nebulous_cli/src/commands/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | `STEP 49C` |
-| 5 | **STEP 49E** | `/goal` | Return workspace-relative paths from `create_item`/`upsert_component_manifest`, align `git_fetch` `dry_run` default to `true`, and isolate `switch_project` to session by default (`BUG-0021` / `AUD-18`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs`, `crates/backend_core/tests/workflow_integration.rs` | `STEP 49D` |
+| 1 | **STEP 50A** | `/goal` | Remove CWD `Path::exists()` probe in `mcp_auth_request`/`select_credential_account` (`BUG-0048`) and defer `write_component_manifest` until after `create_item` in `tool_record_rolling_update` (`BUG-0049`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/credential_hygiene.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
+| 2 | **STEP 50B** | `/goal` | Bound `arboard` clipboard calls in `clipboard.rs` with a worker-thread timeout and OSC 52 fallback (`BUG-0022` / `AUD-19`) | `crates/nebulous_cli/src/clipboard.rs` | — |
+| 3 | **STEP 50C** | `/goal` | Fix CLI correctness and error-swallowing bugs in `handle_sync`, `handle_start`, `handle_move`, `handle_sync_index`, `handle_init`, and `ComponentCommand::Rollback` (`BUG-0027` / `AUD-24`) | `crates/nebulous_cli/src/commands/mod.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | — |
+| 4 | **STEP 50D** | `/goal` | Fix CLI hygiene: zeroize `NEB_GIT_PAT`, suppress `--json` stderr timer notes + add to `TimerCommand::Start`/`Stop`, case-insensitive timer IDs, strict `ComponentCommand::Init --type`, Linux-gated Wayland feature, and `main.rs` JSON escaping (`BUG-0031` / `AUD-31`) | `crates/nebulous_cli/src/commands/mod.rs`, `crates/nebulous_cli/src/main.rs`, `crates/nebulous_cli/Cargo.toml`, `Cargo.lock`, `crates/nebulous_cli/tests/cli_integration.rs` | `STEP 50C` |
+| 5 | **STEP 50E** | `/goal` | Fix TUI `CreateModal` input UX: wrap multiline descriptions (`BUG-0005`), render fixed-position highlighted severity pills (`BUG-0006`), and support `Shift+Enter`/`Alt+Enter`/`Ctrl+J` line breaks in Description (`BUG-0007`) | `crates/nebulous_cli/src/tui/state.rs`, `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | — |
+| 6 | **STEP 50F** | `/boost` | Fix TUI performance, dynamic phases, error surfacing, panic-hook restoration, dynamic hash-ID column width, and `CloseModal` Unicode display-width truncation (`BUG-0028` / `AUD-25`, `BUG-0029` / `AUD-26`) | `crates/nebulous_cli/src/tui/state.rs`, `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/src/tui/mod.rs`, `crates/nebulous_cli/Cargo.toml`, `Cargo.lock`, `crates/nebulous_cli/tests/cli_integration.rs` | `STEP 50E` |
 
 ### Completed
 
@@ -252,21 +253,16 @@ Rows 1–12 are recorded from git history; their `POST_GATE`s weren't re-run whe
 | **STEP 48D** | **COMPLETED** (`673d5b4`) | `/goal` | Harden `parse_roadmap` code-fence/escape handling, scope `import_plan` `source_ref` per phase, and skip malformed `item.toml` in `source_ref` scans (`BUG-0026` / `AUD-23`, `TASK-0093`; `TASK-0146` closed; follow-up `BUG-0045`) | `crates/backend_core/src/planning/mod.rs`, `crates/backend_core/src/planning/import.rs`, `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/plan_import.rs` |
 | **STEP 48E** | **COMPLETED** (`690183c`) | `/goal` | Share `TrackerIndex` in `predict_defaults`, saturate timer elapsed minutes, remove duplicate timer call in `start_work_item`, and fix `count_phase_items`/`suggest_next_stage` (`BUG-0030` / `AUD-27`; `TASK-0147` closed) | `crates/backend_core/src/workflow/assist.rs`, `crates/backend_core/src/models/timer.rs`, `crates/backend_core/src/workflow/timer.rs`, `crates/backend_core/src/workflow/lifecycle.rs`, `crates/backend_core/tests/workflow_integration.rs` |
 | **STEP 48F** | **COMPLETED** (`e0b84c0`) | `/goal` | Share path normalization in `registry.rs`/`storage/mod.rs`, narrow `is_temp_atomic_path`, skip auth retry doubling in `fetch_repo_with_auth`, fix `ingestion` symlink/parse/`ensure_items_dir` hygiene, and remove legacy `.gitignore` entry (`BUG-0032` / `AUD-32`; `TASK-0148` closed; follow-ups `BUG-0046`/`BUG-0047`) | `crates/backend_core/src/models/registry.rs`, `crates/backend_core/src/storage/mod.rs`, `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/src/ingestion/mod.rs`, `.gitignore`, `crates/backend_core/tests/storage_integration.rs`, `crates/backend_core/tests/git_safety.rs` |
+| **STEP 49A** | **COMPLETED** (`ee271f1`) | `/goal` | Scope `rollback_merge_checkout` to merge-touched and reconciled derived paths so unrelated unstaged tracked-file edits are preserved (`BUG-0044`; `TASK-0149` closed) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/git_safety.rs` |
+| **STEP 49B** | **COMPLETED** (`2f22a68`) | `/goal` | Handle EOF before header terminator and truncated message bodies in `read_next_jsonrpc_message` so `serve_io` emits `-32600` instead of crashing (`BUG-0021` / `AUD-18`; `TASK-0150` closed) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` |
+| **STEP 49C** | **COMPLETED** (`58ab13d`) | `/boost` | Enforce `deny_unknown_fields` (preserving `orrery`), strict enum validation, `resolve_phase_alias`, and active-phase `item_id_from_orrery_step` disambiguation across all 24 MCP tools (`BUG-0021` / `AUD-18`, `BUG-0045`; `TASK-0151` closed) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs`, `crates/backend_core/tests/mcp_orrery_context.rs` |
+| **STEP 49D** | **COMPLETED** (`4d284ba`) | `/boost` | Lock multi-write component RMW paths under `with_write_lock` in MCP and CLI (`ComponentCommand::Pin`) (`BUG-0034`, `BUG-0021` / `AUD-18`; `TASK-0152` closed; follow-up `BUG-0049`) | `crates/backend_core/src/mcp/mod.rs`, `crates/nebulous_cli/src/commands/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs`, `crates/nebulous_cli/tests/cli_integration.rs` |
+| **STEP 49E** | **COMPLETED** (`c2ee3e2`) | `/goal` | Return workspace-relative paths from `create_item`/`upsert_component_manifest`, align `git_fetch` `dry_run` default to `true`, and isolate `switch_project` to session by default (`BUG-0021` / `AUD-18`; `TASK-0153` closed; follow-up `BUG-0048`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs`, `crates/backend_core/tests/workflow_integration.rs` |
 
 
 ### Future phases
 
 Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the contract step blocks just before each phase starts.
-
-- **Phase 32 — CLI & TUI Bug Fixes & Stability (Routine-to-Medium UI/CLI)**
-  - **Goal:** Fix clipboard X11 hangs, CLI output/error-swallowing bugs, user-reported TUI input bugs, and TUI performance, layout, and panic-hook defects with headless regression tests.
-  - **Done when:** `arboard` never hangs on stalled X11 sockets; CLI `sync`/`start`/`move`/`sync-index`/`init`/`timer`/`component init` handle SHAs, `--root`, case-insensitive IDs, errors, and `--json` cleanly; TUI description input wraps text and supports line breaks, severity selection highlights cleanly, hash IDs never clip, `CloseModal` uses Unicode display width, custom phases work, `/` filtering avoids per-keystroke disk reads, and the panic hook restores on exit.
-  - **Steps:**
-    - Bound `arboard` clipboard calls with a worker-thread timeout and OSC 52 fallback (`BUG-0022` / `AUD-19`)
-    - Fix CLI correctness and error-swallowing bugs in `handle_sync`, `handle_start`, `handle_move`, `handle_sync_index`, `handle_init`, and `Rollback` (`BUG-0027` / `AUD-24`)
-    - Fix CLI hygiene: zeroize `NEB_GIT_PAT`, `--json` stderr warnings, case-insensitive timer IDs, strict `ComponentCommand::Init --type`, Linux-gated Wayland feature, and `main.rs` JSON escaping (`BUG-0031` / `AUD-31`)
-    - Fix TUI input modals: description text wrapping, description line-break input, and severity field highlight display (`BUG-0005`, `BUG-0006`, `BUG-0007`)
-    - Fix TUI performance, dynamic phases, error surfacing, panic-hook restoration, dynamic hash-ID column width, and `CloseModal` Unicode truncation (`BUG-0028` / `AUD-25`, `BUG-0029` / `AUD-26`)
 
 - **Phase 33 — CI/Release Supply-Chain Hardening, Packaging & Documentation Parity (Routine)**
   - **Goal:** Harden GitHub workflows and installer/release scripts and reconcile all documentation against the verified codebase.
@@ -309,6 +305,9 @@ Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the c
 **Recorded decisions (2026-11-28, user):**
 - **Phase 30 scope:** Fold medium-severity Phase 29 follow-up `BUG-0039` (`pull_repo_with_auth` dirty workdir rollback on reconcile failure) into Phase 30 alongside the 5 planned Core Resilience steps (`BUG-0024`, `BUG-0025`, `BUG-0026`+`TASK-0093`, `BUG-0030`, `BUG-0032`); keep low-severity Phase 29 follow-ups `BUG-0040`–`BUG-0043` parked.
 - **Phase 31 scope:** Fold both medium-severity Phase 30 follow-ups (`BUG-0044` scoped merge rollback + `BUG-0045` MCP active-phase `orrery` step disambiguation) into Phase 31 alongside MCP Protocol & Tool Contract Hardening (`BUG-0021`, `BUG-0034`); keep low-severity Phase 30 follow-ups `BUG-0046`/`BUG-0047` parked.
+
+**Recorded decisions (2026-11-30, user):**
+- **Phase 32 scope:** Fold both Phase 31 review follow-ups (`BUG-0048` medium + `BUG-0049` low) into `STEP 50A` alongside the 5 planned Phase 32 CLI & TUI stability steps (`STEP 50B`–`STEP 50F`, 6 steps total); keep older low-severity items (`BUG-0040`–`BUG-0043`, `BUG-0046`, `BUG-0047`) parked.
 
 **Open before future phases:**
 1. **Before Phase 34 (`AUD-11` / `TASK-0109` Suite-3 MCP tools):** Should the 4 Suite-3 release-pin MCP tools (`record_rolling_update`, `record_verification_run`, `pin_stable_release`, `rollback_to_pinned_release`) be neutralized in place (non-breaking) or feature-gated/removed?
@@ -2167,6 +2166,370 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn mcp_create_item_and_upsert_component_return_relative_paths' crates/backend_core/tests/mcp_protocol.rs && grep -q 'fn mcp_switch_project_is_session_only_by_default_and_persists_when_requested' crates/backend_core/tests/mcp_protocol.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+
+---
+
+## Phase 32 Step Contracts
+
+### STEP 50A: Remove CWD `Path::exists()` probe in `mcp_auth_request`/`select_credential_account` and defer `write_component_manifest` in `tool_record_rolling_update` (`BUG-0048`, `BUG-0049`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 50A: Remove process-CWD filesystem probing from credential account validation (`BUG-0048`) and ensure `record_rolling_update` does not mutate `nebulous.component.toml` when `create_item` fails (`BUG-0049`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/mcp/mod.rs
+  - crates/backend_core/src/git_sync/mod.rs
+  - crates/backend_core/tests/credential_hygiene.rs
+  - crates/backend_core/tests/mcp_protocol.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/models/registry.rs:623-656 (validate_credential_account_name)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not weaken `validate_credential_account_name` path rejection rules (`/`, `.`, `~`, `..`, `\`, drive letters, absolute paths).
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Valid vault account names that happen to match an entry in the process CWD (e.g., `docs`, `src`, `scripts`) are accepted by MCP and `git_sync` account selection without probing process CWD, and a failed `record_rolling_update` leaves the component manifest unmodified.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/mcp/mod.rs` (`mcp_auth_request`) and `crates/backend_core/src/git_sync/mod.rs` (`select_credential_account`):
+     - Remove the `Path::new(raw).exists()` check and the associated `"is a filesystem path"` branch.
+     - Rely on `validate_credential_account_name(raw)` (wrapping errors in `ValidationError` mentioning `auth_override`) to reject filesystem paths (`/`, `.`, `~`, `..`, `\`, drive-letter paths, absolute paths, whitespace, control characters) purely by syntax without probing the filesystem or process CWD.
+     - Keep `select_credential_account`'s check that the validated account is bound in `bound` (`credential_accounts_in`).
+  2. `crates/backend_core/src/mcp/mod.rs` (`tool_record_rolling_update`):
+     - When `dependency_name` is not yet in `manifest.dependencies`, do NOT call `storage.write_component_manifest(&manifest)?` before `linked_item_id` update (`write_item_desc`) or `storage.create_item(...)` completes.
+     - Perform item creation/update first inside the existing `storage.with_write_lock` closure; only persist the new `ComponentDependency` on the component manifest after `create_item` / `write_item_desc` succeeds, right before `storage.record_component_rolling_update(&comp_id, entry)?`.
+     - If `create_item` fails (e.g., invalid `phase_id` or `scope_id`), `nebulous.component.toml` and `.tracker/project.toml` must remain unchanged with no new dependency and no rolling update entry.
+
+Must still work:
+  - `mcp_git_tools_refuse_raw_pats_and_unbound_accounts` in `credential_hygiene.rs` (absolute key file path `dir.path().join("id_ed25519")` is still rejected by `validate_credential_account_name` with an error containing `"auth_override"`).
+  - Existing `record_rolling_update` MCP tests (new dependency is still persisted on success so `pin_stable_release` captures it).
+
+Drops: none
+
+Tests:
+  - `auth_override_matching_cwd_entry_is_accepted` in `crates/backend_core/tests/credential_hygiene.rs`: bind a vault account whose name matches an existing entry in the test process CWD (pick an entry name present in `std::env::current_dir()`, e.g., `"Cargo.toml"` is valid syntax or a subdir like `"src"`/`"crates"` when present, or verify via `McpServer::call_tool("git_fetch", json!({"auth_override": cwd_name}))` and `resolve_git_auth_with_manager` with a bound account matching an existing CWD directory/file name without mutating process CWD) -> both `mcp_auth_request` (`git_fetch` dry_run) and `resolve_git_auth_with_manager` succeed rather than rejecting the account as a filesystem path, while path-like inputs (`/tmp/key`, `./id_ed25519`, `../key`, `~/key`) are still rejected.
+  - `record_rolling_update_does_not_mutate_manifest_when_create_item_fails` in `crates/backend_core/tests/mcp_protocol.rs`: upsert a component with no dependencies, call `record_rolling_update` with a new `dependency_name`, `create_tracking_item: true`, and a nonexistent `phase_id` (e.g. `"nonexistent_phase"`) -> call returns `Err`, and reading back the component manifest confirms `dependencies` is still empty and `rolling_updates` is still empty.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn auth_override_matching_cwd_entry_is_accepted' crates/backend_core/tests/credential_hygiene.rs && grep -q 'fn record_rolling_update_does_not_mutate_manifest_when_create_item_fails' crates/backend_core/tests/mcp_protocol.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 50B: Bound `arboard` clipboard calls with worker-thread timeout and OSC 52 fallback (`BUG-0022` / `AUD-19`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 50B: Wrap `arboard` clipboard writes in a bounded worker-thread timeout with OSC 52 fallback so stalled X11/Wayland sockets cannot freeze `neb start`, `neb context --copy`, or TUI `s`/`c` (`BUG-0022`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/nebulous_cli/src/clipboard.rs
+READ_ONLY_REFS:
+  - crates/nebulous_cli/src/commands/mod.rs:1038-1044 (try_copy_to_clipboard caller)
+  - crates/nebulous_cli/src/tui/state.rs:1204-1208, 1235-1241 (copy_text callers)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change `pub fn copy_text(text: &str) -> Result<CopyMethod, String>` or `pub enum CopyMethod` signatures.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: System clipboard calls never block callers indefinitely on a stalled X11/Wayland display; when the backend times out or errors, `copy_text` falls back to OSC 52 on a terminal `stderr` or returns a concise error.
+
+Contract & Behavior:
+  1. `crates/nebulous_cli/src/clipboard.rs`:
+     - Define a short default clipboard timeout constant (e.g., `DEFAULT_CLIPBOARD_TIMEOUT: Duration = Duration::from_millis(500)`).
+     - Add `pub fn copy_text_with_timeout<F, W>(text: &str, timeout: Duration, system_copy: F, osc52_writer: Option<&mut W>) -> Result<CopyMethod, String>` (where `F: FnOnce(String) -> Result<(), String> + Send + 'static` and `W: Write`), or an equivalent testable entrypoint with the name `copy_text_with_timeout`:
+       - Spawns a worker thread executing `system_copy(text.to_owned())` and sending its `Result<(), String>` over an `std::sync::mpsc` channel.
+       - Waits with `rx.recv_timeout(timeout)`.
+       - If the worker returns `Ok(())`, returns `Ok(CopyMethod::System)`.
+       - If the worker returns `Err(msg)`, times out (`RecvTimeoutError::Timeout`), or disconnects: attempts OSC 52 fallback when `osc52_writer` is `Some(writer)` (writing `osc52_sequence(text)` and flushing; on write+flush success returns `Ok(CopyMethod::Osc52)`).
+       - If OSC 52 fallback is unavailable or fails, returns `Err(...)` containing `"timed out"` on timeout or the backend error message otherwise.
+     - Implement `pub fn copy_text(text: &str) -> Result<CopyMethod, String>` in terms of `copy_text_with_timeout` using `DEFAULT_CLIPBOARD_TIMEOUT`, `arboard::Clipboard::new().and_then(|mut cb| cb.set_text(owned))`, and `std::io::stderr()` when `stderr.is_terminal()`.
+
+Must still work:
+  - `test_osc52_sequence` in `crates/nebulous_cli/src/clipboard.rs`.
+  - Existing CLI and TUI callers of `clipboard::copy_text`.
+
+Drops: none
+
+Tests:
+  - `copy_text_with_timeout_bounds_stalled_backend` in `crates/nebulous_cli/src/clipboard.rs`: pass a closure that blocks for 2 seconds with a 50 ms timeout and `osc52_writer: None` -> returns `Err` containing `"timed out"` in under 500 ms.
+  - `copy_text_with_timeout_falls_back_to_osc52_on_timeout` in `crates/nebulous_cli/src/clipboard.rs`: pass a stalled closure with a 50 ms timeout and `Some(&mut buf)` -> returns `Ok(CopyMethod::Osc52)` and `buf` equals `osc52_sequence(text)`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn copy_text_with_timeout' crates/nebulous_cli/src/clipboard.rs && grep -q 'fn copy_text_with_timeout_bounds_stalled_backend' crates/nebulous_cli/src/clipboard.rs && grep -q 'fn copy_text_with_timeout_falls_back_to_osc52_on_timeout' crates/nebulous_cli/src/clipboard.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 50C: Fix CLI correctness and error-swallowing bugs in `handle_sync`, `handle_start`, `handle_move`, `handle_sync_index`, `handle_init`, and `ComponentCommand::Rollback` (`BUG-0027` / `AUD-24`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 50C: Fix `handle_sync` returned SHA, `handle_start` `--root` CWD & capped-timer warning, `handle_move` single-arg item-ID guard, `handle_sync_index` task counter output, `handle_init` error reporting, and `ComponentCommand::Rollback` explicit `--item` error propagation (`BUG-0027`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/nebulous_cli/src/commands/mod.rs
+  - crates/nebulous_cli/tests/cli_integration.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/storage/id.rs:15-30 (parse_item_id_number)
+  - crates/backend_core/src/models/item.rs:135-160 (is_hash_item_id)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not refactor or split `commands/mod.rs` beyond the 6 targeted handlers.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: CLI commands report accurate post-sync SHAs and task counters, respect `--root` in `handle_start`, reject ambiguous single-arg item IDs in `neb move`, and surface failures instead of silently swallowing them.
+
+Contract & Behavior:
+  1. `handle_sync` (`crates/nebulous_cli/src/commands/mod.rs`):
+     - In the `item.is_some() || !paths.is_empty()` branch when `!commit_only`, capture `let sync_outcome = storage.git_sync_with_report(message, auth)?;`, set `duplicate_ids = sync_outcome.duplicate_ids;`, and return `sync_outcome.sha.or(Some(outcome.commit_sha))` instead of discarding `sync_outcome.sha`.
+  2. `handle_start` (`crates/nebulous_cli/src/commands/mod.rs`):
+     - Accept `cwd: Option<&Path>` from the command dispatcher (`resolve_context_cwd(&storage, cli.root.as_deref())`) instead of calling `std::env::current_dir().ok()` directly.
+     - Call `warn_if_capped(started.stopped_previous.as_ref())` when starting work stops a previous timer (before returning in non-JSON mode or consistently with `warn_if_capped`).
+  3. `handle_move` (`crates/nebulous_cli/src/commands/mod.rs`):
+     - In the single-arg `(None, Some(only_arg), None)` branch, check whether `only_arg` is an item ID (case-insensitively matching `parse_item_id_number(&only_arg.to_ascii_uppercase()).is_some()` or `is_hash_item_id(&only_arg.to_ascii_uppercase())`).
+     - If it looks like an item ID, return `Err(TrackerError::ValidationError(...))` stating that a target stage is required (e.g., `"Target stage is required after item ID '<only_arg>' (e.g. \`neb move <ID> prod\`)"`) instead of treating the item ID as a destination phase name.
+  4. `handle_sync_index` (`crates/nebulous_cli/src/commands/mod.rs`):
+     - Include `task={}` in the human-readable output: `counters: bug={}, feature={}, task={}` using `report.counters.task`.
+  5. `handle_init` (`crates/nebulous_cli/src/commands/mod.rs`):
+     - Do not silently swallow errors from `storage.ingest_project_directory(...)` or `register_project(...)`.
+     - Collect any error messages into `warnings: Vec<String>`. In JSON mode include `warnings` (with `#[serde(skip_serializing_if = "Vec::is_empty")]`) on `InitOutputJson`; in text mode print each warning (e.g., to `stderr` with `"Warning: ..."`). Initialization of `.tracker/` itself still succeeds when optional ingest/register warns.
+  6. `ComponentCommand::Rollback` (`crates/nebulous_cli/src/commands/mod.rs`):
+     - Distinguish an explicit `--item` argument from an inferred `rolling_updates` item ID.
+     - When `--item` was explicitly provided, propagate `storage.record_regression(item_id, Some(resolved_reason))?` so an invalid or missing `--item` fails the command instead of silently setting `regression_recorded = false`.
+     - When `target_item_id` was inferred (no `--item` flag), keep best-effort behavior.
+
+Must still work:
+  - Existing `neb move <stage>` (single-arg stage name/alias like `neb move prod`) and `neb move <ID> <stage>` tests.
+  - Existing `neb init --no-ingest --no-register`, `neb start`, `neb sync`, `neb sync-index`, and `neb component rollback` tests in `cli_integration.rs`.
+
+Drops: none
+
+Tests:
+  - `cli_move_single_item_id_arg_is_rejected` in `crates/nebulous_cli/tests/cli_integration.rs`: init a tracker with `BUG-0001` active, run `neb --root <root> move BUG-0001` -> exits non-zero with error mentioning target stage; verify `BUG-0001` did not move.
+  - `cli_sync_index_prints_task_counter` in `crates/nebulous_cli/tests/cli_integration.rs`: create a task (`TASK-0001`) and run `neb --root <root> sync-index` (text mode) -> stdout contains `task=1`.
+  - `cli_rollback_explicit_item_propagates_error` in `crates/nebulous_cli/tests/cli_integration.rs`: init a component with a pinned release, run `neb --root <root> component rollback <id> --no-restore --item BUG-9999` -> exits non-zero with error referencing `BUG-9999`.
+  - `cli_start_uses_root_cwd_and_warns_capped_timer` in `crates/nebulous_cli/tests/cli_integration.rs`: configure `metrics.max_session_minutes = 1`, seed an active timer on `BUG-0001` started 5 minutes ago, and run `neb --root <root> start BUG-0002 --no-copy` -> succeeds and stderr contains the capped-session warning for `BUG-0001`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn cli_move_single_item_id_arg_is_rejected' crates/nebulous_cli/tests/cli_integration.rs && grep -q 'fn cli_sync_index_prints_task_counter' crates/nebulous_cli/tests/cli_integration.rs && grep -q 'fn cli_rollback_explicit_item_propagates_error' crates/nebulous_cli/tests/cli_integration.rs && grep -q 'fn cli_start_uses_root_cwd_and_warns_capped_timer' crates/nebulous_cli/tests/cli_integration.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 50D: Fix CLI hygiene (`NEB_GIT_PAT` zeroize, `--json` stderr timer notes, case-insensitive timer IDs, strict `ComponentCommand::Init --type`, Linux-gated Wayland feature, and `main.rs` JSON escaping) (`BUG-0031` / `AUD-31`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 50D: Fix CLI hygiene across `commands/mod.rs`, `main.rs`, and `crates/nebulous_cli/Cargo.toml` (`BUG-0031` / `AUD-31`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/nebulous_cli/src/commands/mod.rs
+  - crates/nebulous_cli/src/main.rs
+  - crates/nebulous_cli/Cargo.toml
+  - Cargo.lock
+  - crates/nebulous_cli/tests/cli_integration.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/models/component.rs (ComponentType::from_str)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not alter existing JSON output keys or break `quarantined_timer_note_on_next` in text mode.
+
+[PRE_GATE]
+grep -q 'fn cli_move_single_item_id_arg_is_rejected' crates/nebulous_cli/tests/cli_integration.rs
+
+[MUTATION_SPEC]
+Goal: PAT env buffers are always zeroized, `--json` commands emit no prose warnings to `stderr`, timer ID filters are case-insensitive, invalid `--type` values on `component init` fail loudly, `arboard` enables `wayland-data-control` only on Linux, and `main.rs` error fallback never emits unescaped JSON.
+
+Contract & Behavior:
+  1. `read_pat_input` (`crates/nebulous_cli/src/commands/mod.rs`):
+     - Wrap `env_pat` in `Zeroizing::new` immediately at function entry so `env_pat` is zeroized on drop even when `pat_stdin == true` (including on error).
+     - When `pat_stdin == false`, trim the `Zeroizing<String>` in place (or truncate/drain whitespace in place without leaving an un-zeroized intermediate `String`) and return `None` if empty.
+  2. `warn_if_capped` and `note_quarantined_timer` (`crates/nebulous_cli/src/commands/mod.rs`):
+     - Pass `json: bool` to both helpers and do NOT print prose `eprintln!` lines when `json == true`.
+     - Call `note_quarantined_timer(storage, json)` on `TimerCommand::Start` and `TimerCommand::Stop` as well as `TimerCommand::Status`, `handle_next`, and `handle_start`.
+  3. `TimerCommand::Stop` and `TimerCommand::Status` (`crates/nebulous_cli/src/commands/mod.rs`):
+     - Compare `active.item_id` / `st.timer.item_id` against `expected_id` case-insensitively (`eq_ignore_ascii_case`), matching how `TimerCommand::Start` and `locate_item` handle IDs.
+  4. `ComponentCommand::Init` (`crates/nebulous_cli/src/commands/mod.rs`):
+     - When `--type` is explicitly provided and non-empty, parse via `ComponentType::from_str(raw)` and return `Err(TrackerError::ValidationError(...))` if invalid instead of falling back to `raw.to_string()`.
+  5. `crates/nebulous_cli/Cargo.toml`:
+     - Move `arboard`'s `wayland-data-control` feature under `[target.'cfg(target_os = "linux")'.dependencies]` (`arboard = { version = "3", features = ["wayland-data-control"] }`) and keep plain `arboard = "3"` in `[dependencies]` so non-Linux targets do not pull Linux-only Wayland features.
+  6. `crates/nebulous_cli/src/main.rs`:
+     - Replace the raw `format!("{{\"error\":\"{err}\"}}")` fallback with a safely JSON-escaped fallback (e.g., `serde_json::to_string(&err.to_string())` or a static valid JSON fallback string if serialization itself fails).
+
+Must still work:
+  - `quarantined_timer_note_on_next` in `cli_integration.rs` (text mode still writes the `.timer.toml.bak` note to `stderr`).
+  - Existing `read_pat_input`, `neb timer`, and `neb component init` tests.
+
+Drops:
+  - `neb component init --type <arbitrary>` no longer accepts unrecognized component types; callers must pass a valid `ComponentType` variant.
+  - `--json` commands no longer emit prose `Warning:`/`Note:` lines to `stderr` for capped or quarantined timers (JSON payloads already expose `capped_from`).
+
+Tests:
+  - `cli_timer_stop_and_status_accept_lowercase_id` in `crates/nebulous_cli/tests/cli_integration.rs`: start a timer on `BUG-0001`, run `neb --root <root> timer status bug-0001 --json` -> `active == true` and `item_id == "BUG-0001"`, then run `neb --root <root> timer stop bug-0001 --json` -> succeeds and stops the timer.
+  - `cli_component_init_rejects_invalid_type` in `crates/nebulous_cli/tests/cli_integration.rs`: run `neb --root <root> component init pkg --type not_a_real_type` -> exits non-zero with validation error and does not write `pkg/nebulous.component.toml`.
+  - `cli_json_mode_suppresses_stderr_timer_notes` in `crates/nebulous_cli/tests/cli_integration.rs`: seed a corrupt `.tracker/.timer.toml` and run `neb --root <root> --json next` and `neb --root <root> --json timer status` -> both succeed with valid JSON on `stdout` and empty `stderr`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'target_os = "linux"' crates/nebulous_cli/Cargo.toml && grep -q 'fn cli_timer_stop_and_status_accept_lowercase_id' crates/nebulous_cli/tests/cli_integration.rs && grep -q 'fn cli_component_init_rejects_invalid_type' crates/nebulous_cli/tests/cli_integration.rs && grep -q 'fn cli_json_mode_suppresses_stderr_timer_notes' crates/nebulous_cli/tests/cli_integration.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 50E: Fix TUI `CreateModal` description wrapping, line breaks, and severity highlight display (`BUG-0005`, `BUG-0006`, `BUG-0007`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 50E: Wrap multiline description text in `render_create_modal` (`BUG-0005`), render fixed-position highlighted severity options (`BUG-0006`), and support `Shift+Enter`/`Alt+Enter`/`Ctrl+J` line breaks in `CreateField::Description` (`BUG-0007`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/nebulous_cli/src/tui/state.rs
+  - crates/nebulous_cli/src/tui/render.rs
+  - crates/nebulous_cli/tests/cli_integration.rs
+READ_ONLY_REFS:
+  - crates/nebulous_cli/src/tui/mod.rs (render_to_buffer, render_to_string helpers)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change plain `Enter` submission behavior when no newline modifier is held.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Users typing long or multi-paragraph descriptions in the TUI `CreateModal` see wrapped multiline text and can insert line breaks without submitting, and selecting severity highlights the chosen option in place without shifting the field text horizontally.
+
+Contract & Behavior:
+  1. `crates/nebulous_cli/src/tui/state.rs` (`handle_modal_key` for `ActiveModal::Create`):
+     - When `create.focused_field == CreateField::Description`, pressing `Shift+Enter` (`KeyCode::Enter` with `KeyModifiers::SHIFT`), `Alt+Enter` (`KeyCode::Enter` with `KeyModifiers::ALT`), or `Ctrl+J` (`KeyCode::Char('j')` with `KeyModifiers::CONTROL`) appends `'\n'` to `create.description` and does NOT submit the modal.
+     - Plain `KeyCode::Enter` (no `SHIFT`/`ALT` modifier) continues to submit the modal via `submit_active_modal()`.
+  2. `crates/nebulous_cli/src/tui/render.rs` (`render_create_modal`):
+     - `CreateField::Description`:
+       - Label indicates newline support (e.g., `" [5] Description (optional Markdown, Shift+Enter newline) "`).
+       - Render `create.description` as multiline wrapped text (`Wrap { trim: false }`) inside the Description box instead of routing it through single-line `input_scroll_window`.
+       - Preserve explicit `'\n'` line breaks, display the trailing cursor `'█'` when focused, and vertically scroll the paragraph when wrapped lines exceed the visible inner height of the Description box so the cursor/bottom lines remain visible even at `80x24` and with long text.
+     - `CreateField::Severity`:
+       - Render the four severity choices (`[1] low`, `[2] medium`, `[3] high`, `[4] critical`) at fixed horizontal positions on one line (no variable-width severity prefix before the list and no `input_scroll_window` / trailing `█` shift).
+       - Apply a distinct highlight style (e.g., inverted `style_selected()` or `AMBER_BRIGHT` + `BOLD` on contrasting background) to the active `create.severity` option while keeping the other three options in non-highlighted style, so changing severity via `Left`/`Right`/`1`–`4`/`Space` moves only the highlight and never shifts the column positions of any option.
+     - Footer hint remains readable at `80x24` and includes the newline or modal controls without overflowing.
+
+Must still work:
+  - Existing headless TUI test in `cli_integration.rs` (including Title horizontal scroll window, Tabbing to Description and pressing plain `Enter` to create `BUG-0002`, and compact `80x24` layout assertions).
+  - Required-field lock behavior for Title, Scope, and Stage.
+
+Drops: none
+
+Tests:
+  - `tui_create_modal_description_wraps_and_supports_newlines` in `crates/nebulous_cli/tests/cli_integration.rs`: open `CreateModal`, fill Title, Tab to Description, type a first line longer than the `80x24` modal inner width (e.g., 90+ chars), send `KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT)`, type `"Second paragraph line"`, send `KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)`, type `"Third line"` -> assert modal is still open, `render_to_buffer(&mut app, 80, 24)` shows wrapped/multiline text with `"Second paragraph line"` and `"Third line"` on distinct rows inside the modal, then press plain `Enter` -> item is created and its saved `desc.md` contains the `'\n'` line breaks.
+  - `tui_create_modal_severity_highlights_without_shifting` in `crates/nebulous_cli/tests/cli_integration.rs`: open `CreateModal`, Tab to Severity, render at `80x24` for `Low`, `Medium`, `High`, and `Critical` (via `press_char('1')`..`'4'` and `KeyCode::Right`) -> assert the x-column of `"[1] low"`, `"[2] medium"`, `"[3] high"`, and `"[4] critical"` in `render_to_buffer(&mut app, 80, 24)` is identical across all four selections, and the active option's cell style differs from inactive options' cell style.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn tui_create_modal_description_wraps_and_supports_newlines' crates/nebulous_cli/tests/cli_integration.rs && grep -q 'fn tui_create_modal_severity_highlights_without_shifting' crates/nebulous_cli/tests/cli_integration.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 50F: Fix TUI performance, dynamic phases, error surfacing, panic-hook restoration, dynamic hash-ID column width, and `CloseModal` Unicode truncation (`BUG-0028` / `AUD-25`, `BUG-0029` / `AUD-26`)
+
+* **Recommended Command:** `/boost`
+
+```text
+[STEP_ID]
+STEP 50F: Support custom phases dynamically in TUI, eliminate per-keystroke disk reads and scope-cursor full refreshes, surface modal/action errors, restore the panic hook on exit, size the ID column for hash IDs, and use Unicode display width in `CloseModal` (`BUG-0028`, `BUG-0029`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/nebulous_cli/src/tui/state.rs
+  - crates/nebulous_cli/src/tui/render.rs
+  - crates/nebulous_cli/src/tui/mod.rs
+  - crates/nebulous_cli/Cargo.toml
+  - Cargo.lock
+  - crates/nebulous_cli/tests/cli_integration.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/models/project.rs (PhaseRegistryEntry, CANONICAL_PHASES)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change TUI keybindings for canonical 3-stage workspaces (`1`/`2`/`3` still select stages 1–3).
+
+[PRE_GATE]
+grep -q 'fn tui_create_modal_description_wraps_and_supports_newlines' crates/nebulous_cli/tests/cli_integration.rs
+
+[MUTATION_SPEC]
+Goal: Custom phases are navigable and movable in the TUI, `/` filtering and scope cursor movement run purely in memory without reloading disk/git, errors are surfaced clearly, `run_tui` restores the prior panic hook on exit, 11-char hash IDs never clip in `render_items_pane`, and `CloseModal` truncates unedited summaries by Unicode display width.
+
+Contract & Behavior:
+  1. Dynamic phases (`crates/nebulous_cli/src/tui/state.rs`, `crates/nebulous_cli/src/tui/render.rs`):
+     - Derive the TUI's ordered stage list `(phase_id, phase_title)` from `self.index.project.phases.registry` (falling back to `CANONICAL_PHASES` only if empty) instead of hardcoding `CANONICAL_PHASES`.
+     - Use this dynamic stage list in:
+       - `render_stage_and_timer_bar` (numbered `[1]`, `[2]`, ..., up to registered phases; fits cleanly at `80x24`).
+       - Numeric stage switching (`'1'`..`'9'` maps to `stages.get(idx)` when in bounds).
+       - `CreateModal` Stage `Left`/`Right` cycling.
+       - `MoveModal` (`MoveModalState` stores the dynamic `stages` list; `render_move_modal`, `Up`/`Down`, `1`..`9`, and `submit_active_modal` use it).
+  2. In-memory performance (`crates/nebulous_cli/src/tui/state.rs`):
+     - Cache `recurrence_count` per item in `TuiApp` (e.g., `HashMap<(String, String, String), u32>` populated during `refresh()`) so `rebuild_view()` does zero `read_item_manifest` disk reads during `/` filter keystrokes.
+     - In `move_selection_down` / `move_selection_up` for `PaneFocus::Scopes`, call `self.rebuild_view()` instead of `self.refresh()` so moving the Scopes cursor does not reload `TrackerIndex` or run `git2` status.
+  3. Error surfacing & panic safety (`crates/nebulous_cli/src/tui/state.rs`, `crates/nebulous_cli/src/tui/mod.rs`):
+     - In `submit_active_modal`, propagate or surface errors from `storage.create_phase` and `storage.create_scope` in `status_message` (and keep the modal open or return the error) instead of `let _ = ...`.
+     - In `action_start_work`, distinguish `NotFound` / no-open-item from actual backend errors and surface the real error message in `status_message` instead of mapping every error to `"No open or selected item to start."`.
+     - In `action_copy_context`, surface `export_agent_context` errors in `status_message` instead of silently ignoring `Err`.
+     - In `action_jump_whats_next`, replace `top_rec.item_id.unwrap()` with safe pattern matching (`let Some(target_id) = ... else { ... }`). If an active `filter_query` hides `target_id`, clear `self.filter_query` (and rebuild/refresh) so the jump lands on `target_id`, or report a clear `status_message` if still not found.
+     - In `crates/nebulous_cli/src/tui/mod.rs`, restore the previous global panic hook via an RAII guard when `run_tui` exits (normal exit or error) so repeated calls do not stack wrapper hooks. Provide a unit-testable helper/guard in `tui/mod.rs`.
+  4. Layout & Unicode width (`crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/Cargo.toml`):
+     - Add `unicode-width = "0.2"` to `crates/nebulous_cli/Cargo.toml`.
+     - In `render_items_pane`, compute the `ID` column width dynamically as `max(9, max_displayed_id_width)` (clamped reasonably, e.g. `<= 16`, so 10–11 char hash IDs like `BUG-7F3A2C`, `FEAT-7F3A2C`, `TASK-7F3A2C` render completely without clipping even at `80x24`).
+     - In `render_close_modal`, truncate unedited `close.summary` by Unicode display width (`UnicodeWidthChar` / `UnicodeWidthStr`) rather than `.chars().take(max_sum_chars)` so double-width CJK/emoji titles never overflow the modal border at `80x24`.
+
+Must still work:
+  - All existing headless TUI tests in `cli_integration.rs` at `80x24` (including canonical 3-stage navigation `1`/`2`/`3`, `m` MoveModal, `d` CloseModal, `/` filter, `r` reload, and scope creation confirmation).
+
+Drops: none
+
+Tests:
+  - `tui_dynamic_custom_phase_navigation_and_move` in `crates/nebulous_cli/tests/cli_integration.rs`: create a custom 4th phase (`"04_qa"`, `"QA Review"`) on a standard project, open `TuiApp`, verify stage bar at `80x24` includes `[4] QA Review`, press `'4'` -> `app.active_stage == "04_qa"`; switch back, open `MoveModal` (`'m'`), press `'4'` -> item moves into `"04_qa"`.
+  - `tui_hash_id_column_and_close_modal_unicode_width` in `crates/nebulous_cli/tests/cli_integration.rs`: configure `IdScheme::Hash`, create a feature with a long double-width CJK title (e.g., 40+ CJK chars) -> `render_to_buffer(&mut app, 80, 24)` renders the full 11-char `FEAT-XXXXXX` ID without truncation; open `CloseModal` (`'d'`) and render at `80x24` -> every row of the modal stays within the modal border with intact right-hand `│` border characters (no Unicode overflow).
+  - `tui_scope_navigation_and_filter_avoid_disk_reload` in `crates/nebulous_cli/tests/cli_integration.rs`: initialize `TuiApp` with two scopes and items, then remove or corrupt an item's `item.toml` on disk without pressing `'r'`, move the Scopes cursor (`Down`) and type a `/` filter query -> `TuiApp` updates items cleanly from memory without crashing or reloading disk state.
+  - `tui_jump_whats_next_clears_hiding_filter_and_surfaces_errors` in `crates/nebulous_cli/tests/cli_integration.rs`: set `filter_query` to a non-matching string so the top What's Next item is hidden, press `'w'` -> filter is cleared and the recommended item is selected; also verify panic-hook guard restoration in a unit test in `crates/nebulous_cli/src/tui/mod.rs`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'unicode-width' crates/nebulous_cli/Cargo.toml && grep -q 'fn tui_dynamic_custom_phase_navigation_and_move' crates/nebulous_cli/tests/cli_integration.rs && grep -q 'fn tui_hash_id_column_and_close_modal_unicode_width' crates/nebulous_cli/tests/cli_integration.rs && grep -q 'fn tui_scope_navigation_and_filter_avoid_disk_reload' crates/nebulous_cli/tests/cli_integration.rs && grep -q 'fn tui_jump_whats_next_clears_hiding_filter_and_surfaces_errors' crates/nebulous_cli/tests/cli_integration.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.
