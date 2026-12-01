@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0164"
 type = "task"
 title = "Reconcile args.rs List --type help (task/chore), README.md (viewed-stage 1/2/3, t/r, TASK-XXXX, id_scheme), and CHANGELOG.md [Unreleased] entries (TASK-0114 part 1 / AUD-29)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "nebulous_cli"
 created_at = "2026-12-01T11:49:50Z"
-updated_at = "2026-12-01T11:49:50Z"
+updated_at = "2026-12-01T12:13:17Z"
 source_ref = "STEP 51E"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 3
 iteration_count = 1
+last_timer_session = "TASK-0164@2026-12-01T12:10:01Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "c429c1b"
+summary = "STEP 51E: Reconcile `args.rs` `List --type` help, `README.md`, and `CHANGELOG.md` (`TASK-0114` part 1 / `AUD-29`) (phased check PASS)"
