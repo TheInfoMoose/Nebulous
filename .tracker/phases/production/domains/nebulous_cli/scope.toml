@@ -235,7 +235,7 @@ created_at = "2026-12-01T03:47:19Z"
 [[items.tasks]]
 id = "TASK-0160"
 title = "Fix TUI PanicHookGuard::drop unwind abort (BUG-0050), stage/timer bar tight fallback (BUG-0052), MoveModal dynamic stage key hint (BUG-0053), and footer [r] Reload legend (TASK-0114 TUI slice)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-01T11:49:50Z"
 
