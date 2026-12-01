@@ -315,9 +315,16 @@ created_at = "2026-12-01T04:42:46Z"
 [[items.bugs]]
 id = "BUG-0056"
 title = "MCP rollback_to_pinned_release dry_run: true does not validate explicit item_id"
-status = "pending"
+status = "closed"
 severity = "low"
 created_at = "2026-12-01T13:40:55Z"
+
+[[items.bugs]]
+id = "BUG-0057"
+title = "MCP git_commit_documented dry_run: true does not validate explicit item_id"
+status = "pending"
+severity = "low"
+created_at = "2026-12-01T20:33:36Z"
 
 [[items.features]]
 id = "FEAT-0001"
@@ -847,7 +854,7 @@ created_at = "2026-11-20T12:02:00Z"
 [[items.tasks]]
 id = "TASK-0109"
 title = "[AUD-11] Scope lapse: remove leftover OS/ISO rolling-release artifacts and review Orrery/harness coupling"
-status = "open"
+status = "closed"
 severity = "high"
 created_at = "2026-11-25T03:28:23Z"
 

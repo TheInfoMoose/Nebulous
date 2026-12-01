@@ -1,0 +1,17 @@
+[item]
+id = "BUG-0057"
+type = "bug"
+title = "MCP git_commit_documented dry_run: true does not validate explicit item_id"
+status = "pending"
+severity = "low"
+scope_ref = "backend_core"
+created_at = "2026-12-01T20:33:36Z"
+updated_at = "2026-12-01T20:33:41Z"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []
