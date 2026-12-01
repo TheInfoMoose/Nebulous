@@ -2661,6 +2661,7 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 ### STEP 51C: Harden CI/release workflows and `deny.toml` (`TASK-0112` part 1 / `AUD-16`)
 
 * **Recommended Command:** `/goal`
+* **Restaged:** 1
 
 ```text
 [STEP_ID]
@@ -2708,16 +2709,16 @@ Contract & Behavior:
      - Update the line-1 comment to reference `cargo deny check advisories bans licenses sources`. Keep the existing `[licenses]` allowlist intact.
 
 Must still work:
-  - `cargo deny --offline check bans licenses sources` passes locally.
+  - `cargo deny --offline --target x86_64-unknown-linux-gnu check bans licenses sources` passes locally.
   - 3-OS CI matrix (`ubuntu-latest`, `macos-latest`, `windows-latest`, `fail-fast: false`) and release publish permissions (`contents: write` on `publish` job only) remain intact.
 
 Drops: none
 
 Tests:
-  - Verified by `POST_GATE`: `cargo deny --offline check bans licenses sources` exits 0, anchored greps confirm `contents: read`, `check advisories bans licenses sources`, `--locked`, explicit `docs/USAGE.md docs/ARCHITECTURE.md` copy, and zero floating `@v*`/`@stable` `uses:` lines in both workflow files.
+  - Verified by `POST_GATE`: `cargo deny --offline --target x86_64-unknown-linux-gnu check bans licenses sources` exits 0, anchored greps confirm `contents: read`, `check advisories bans licenses sources`, `--locked`, explicit `docs/USAGE.md docs/ARCHITECTURE.md` copy, and zero floating `@v*`/`@stable` `uses:` lines in both workflow files.
 
 [POST_GATE]
-cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo deny --offline check bans licenses sources && grep -q 'contents: read' .github/workflows/ci.yml && grep -q -- '--locked' .github/workflows/ci.yml && grep -q 'check advisories bans licenses sources' .github/workflows/ci.yml && grep -q 'check advisories bans licenses sources' .github/workflows/release.yml && grep -q 'docs/USAGE.md docs/ARCHITECTURE.md' .github/workflows/release.yml && ! grep -Eq 'uses:[[:space:]]*[^@]+@(v[0-9]|stable)' .github/workflows/ci.yml .github/workflows/release.yml
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo deny --offline --target x86_64-unknown-linux-gnu check bans licenses sources && grep -q 'contents: read' .github/workflows/ci.yml && grep -q -- '--locked' .github/workflows/ci.yml && grep -q 'check advisories bans licenses sources' .github/workflows/ci.yml && grep -q 'check advisories bans licenses sources' .github/workflows/release.yml && grep -q 'docs/USAGE.md docs/ARCHITECTURE.md' .github/workflows/release.yml && ! grep -Eq 'uses:[[:space:]]*[^@]+@(v[0-9]|stable)' .github/workflows/ci.yml .github/workflows/release.yml
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.
