@@ -1,0 +1,20 @@
+schema_version = 2
+
+[item]
+id = "TASK-0169"
+type = "task"
+title = 'Neutralize backend_core source strings and default_rolling_dep_kind ("cargo"), keeping all Suite-3 MCP tool names/schemas non-breaking (TASK-0109 part 1 / AUD-11)'
+status = "open"
+severity = "medium"
+scope_ref = "backend_core"
+created_at = "2026-12-01T14:01:36Z"
+updated_at = "2026-12-01T14:01:36Z"
+source_ref = "STEP 52C"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []

@@ -1074,3 +1074,24 @@ title = "Remove CWD Path::exists() probe in mcp_auth_request/select_credential_a
 status = "closed"
 severity = "medium"
 created_at = "2026-12-01T03:47:19Z"
+
+[[items.tasks]]
+id = "TASK-0168"
+title = "Validate explicit item_id in MCP rollback_to_pinned_release dry_run: true path (BUG-0056)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-01T14:01:36Z"
+
+[[items.tasks]]
+id = "TASK-0169"
+title = 'Neutralize backend_core source strings and default_rolling_dep_kind ("cargo"), keeping all Suite-3 MCP tool names/schemas non-breaking (TASK-0109 part 1 / AUD-11)'
+status = "open"
+severity = "medium"
+created_at = "2026-12-01T14:01:36Z"
+
+[[items.tasks]]
+id = "TASK-0170"
+title = "Decouple TrackerError::UnsupportedSchema from the neb binary name and neutralize OS/ISO/GUI tokens in backend_core integration test fixtures (TASK-0109 part 2 / AUD-11)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-01T14:01:36Z"

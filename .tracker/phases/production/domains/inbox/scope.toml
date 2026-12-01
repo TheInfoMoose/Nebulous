@@ -174,3 +174,10 @@ title = "Amend STEP 51C POST_GATE cargo deny --offline target flag"
 status = "closed"
 severity = "high"
 created_at = "2026-12-01T12:05:00Z"
+
+[[items.tasks]]
+id = "TASK-0172"
+title = "Neutralize README.md and docs/USAGE.md OS/ISO examples and expand scripts/check-neutral.sh ratchet to guard against orbit_image, apt_sid, kernel_custom, libcosmic, and build_iso (TASK-0109 part 4 / AUD-11)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-01T14:01:36Z"

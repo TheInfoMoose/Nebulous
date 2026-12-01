@@ -252,3 +252,17 @@ title = "Reconcile args.rs List --type help (task/chore), README.md (viewed-stag
 status = "closed"
 severity = "medium"
 created_at = "2026-12-01T11:49:50Z"
+
+[[items.tasks]]
+id = "TASK-0167"
+title = "Fix TUI default footer width regression (BUG-0055) so [q] Quit, [/] Filter, [r] Reload, and [t] Task fit cleanly at 120 cols and [q] Quit remains unclipped down to 64 cols"
+status = "open"
+severity = "medium"
+created_at = "2026-12-01T14:01:36Z"
+
+[[items.tasks]]
+id = "TASK-0171"
+title = "Neutralize OS/ISO/GUI tokens in CLI args.rs help examples and cli_integration.rs test fixtures (TASK-0109 part 3 / AUD-11)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-01T14:01:36Z"

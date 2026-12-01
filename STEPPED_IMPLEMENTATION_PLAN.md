@@ -23,7 +23,7 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 - **Neon** never commits, never edits this file or the forbidden paths, and files bugs and scope lapses as **pending** neb items.
 - **Repeated failures** or a scope lapse defer the step. A step whose PRE_GATE then fails is deferred without running. Too many deferrals (`max(2, ceil(steps/3))`) stop the phase.
 
-**Phase goal (Phase 33):** Resolve Phase 32 review follow-ups (`BUG-0050`, `BUG-0051`, `BUG-0052`, `BUG-0053`), harden CI/release workflows and packaging scripts (`TASK-0112` / `AUD-16`), and reconcile CLI/TUI help and documentation parity (`TASK-0114` / `AUD-29`).
+**Phase goal (Phase 34):** Resolve Phase 33 review follow-ups (`BUG-0055`, `BUG-0056`) and execute the approved non-breaking `TASK-0109` (`AUD-11`) scope-lapse cleanup by neutralizing leftover OS/ISO/GUI tokens across backend, CLI, tests, and docs and ratcheting `scripts/check-neutral.sh`.
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = step ID); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -33,12 +33,12 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 51A** | `/goal` | Fix TUI `PanicHookGuard::drop` unwind abort (`BUG-0050`), stage/timer bar `tight` fallback (`BUG-0052`), `MoveModal` dynamic stage key hint (`BUG-0053`), and footer `[r] Reload` legend (`TASK-0114` TUI slice) | `crates/nebulous_cli/src/tui/mod.rs`, `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | — |
-| 2 | **STEP 51B** | `/goal` | Validate explicit `--item`/`item_id` before mutating `nebulous.component.toml` in CLI `ComponentCommand::Rollback` and propagate explicit `item_id` errors in MCP `tool_rollback_to_pinned_release` (`BUG-0051`) | `crates/nebulous_cli/src/commands/mod.rs`, `crates/backend_core/src/mcp/mod.rs`, `crates/nebulous_cli/tests/cli_integration.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
-| 3 | **STEP 51C** | `/goal` | Harden CI/release workflows and `deny.toml`: SHA-pin GitHub Actions, add `permissions: contents: read` and `--locked`, enforce `cargo deny check advisories bans licenses sources`, and package only `docs/USAGE.md` and `docs/ARCHITECTURE.md` (`TASK-0112` part 1 / `AUD-16`) | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `deny.toml` | — |
-| 4 | **STEP 51D** | `/goal` | Harden `scripts/bump-version.sh` (validate staged files with `release-check.sh --root` before mutating repo) and `scripts/install.sh` (fix `--prefix /` and `NEBULOUS_BIN_DIR` skipping build) (`TASK-0112` part 2 / `AUD-16`) | `scripts/bump-version.sh`, `scripts/install.sh` | — |
-| 5 | **STEP 51E** | `/goal` | Reconcile `args.rs` `List --type` help (`task`/`chore`), `README.md` (viewed-stage `1/2/3`, `t`/`r`, `TASK-XXXX`, `id_scheme`), and `CHANGELOG.md` `[Unreleased]` entries (`TASK-0114` part 1 / `AUD-29`) | `crates/nebulous_cli/src/args.rs`, `README.md`, `CHANGELOG.md` | — |
-| 6 | **STEP 51F** | `/goal` | Reconcile `docs/USAGE.md` (missing core CLI commands, `neb task` scope inference, `New Task` modal) and `docs/ARCHITECTURE.md` (`planning`, `storage::compat`, `clipboard`, `TASK-0001`, `id_scheme`, `.lock`/`.gitignore`/`.timer.toml.bak`) (`TASK-0114` part 2 / `AUD-29`) | `docs/USAGE.md`, `docs/ARCHITECTURE.md` | — |
+| 1 | **STEP 52A** | `/goal` | Fix TUI default footer width regression (`BUG-0055`) so `[q] Quit`, `[/] Filter`, `[r] Reload`, and `[t] Task` fit cleanly at `120` cols and `[q] Quit` remains unclipped down to `64` cols | `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | — |
+| 2 | **STEP 52B** | `/goal` | Validate explicit `item_id` in MCP `rollback_to_pinned_release` `dry_run: true` path (`BUG-0056`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
+| 3 | **STEP 52C** | `/goal` | Neutralize `backend_core` source strings and `default_rolling_dep_kind` (`"cargo"`), keeping all Suite-3 MCP tool names/schemas non-breaking (`TASK-0109` part 1 / `AUD-11`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/src/models/component.rs`, `crates/backend_core/src/watcher/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
+| 4 | **STEP 52D** | `/goal` | Decouple `TrackerError::UnsupportedSchema` from the `neb` binary name and neutralize OS/ISO/GUI tokens in `backend_core` integration test fixtures (`TASK-0109` part 2 / `AUD-11`) | `crates/backend_core/src/error.rs`, `crates/backend_core/tests/storage_integration.rs`, `crates/backend_core/tests/workflow_integration.rs` | — |
+| 5 | **STEP 52E** | `/goal` | Neutralize OS/ISO/GUI tokens in CLI `args.rs` help examples and `cli_integration.rs` test fixtures (`TASK-0109` part 3 / `AUD-11`) | `crates/nebulous_cli/src/args.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | — |
+| 6 | **STEP 52F** | `/goal` | Neutralize `README.md` and `docs/USAGE.md` OS/ISO examples and expand `scripts/check-neutral.sh` ratchet to guard against `orbit_image`, `apt_sid`, `kernel_custom`, `libcosmic`, and `build_iso` (`TASK-0109` part 4 / `AUD-11`) | `README.md`, `docs/USAGE.md`, `scripts/check-neutral.sh` | — |
 
 ### Completed
 
@@ -264,17 +264,17 @@ Rows 1–12 are recorded from git history; their `POST_GATE`s weren't re-run whe
 | **STEP 50D** | **COMPLETED** (`975812c`) | `/goal` | Fix CLI hygiene: zeroize `NEB_GIT_PAT`, suppress `--json` stderr timer notes + add to `TimerCommand::Start`/`Stop`, case-insensitive timer IDs, strict `ComponentCommand::Init --type`, Linux-gated Wayland feature, and `main.rs` JSON escaping (`BUG-0031` / `AUD-31`; `TASK-0157` closed) | `crates/nebulous_cli/src/commands/mod.rs`, `crates/nebulous_cli/src/main.rs`, `crates/nebulous_cli/Cargo.toml`, `Cargo.lock`, `crates/nebulous_cli/tests/cli_integration.rs` |
 | **STEP 50E** | **COMPLETED** (`fdf218c`) | `/goal` | Fix TUI `CreateModal` input UX: wrap multiline descriptions (`BUG-0005`), render fixed-position highlighted severity pills (`BUG-0006`), and support `Shift+Enter`/`Alt+Enter`/`Ctrl+J` line breaks in Description (`BUG-0007`; `TASK-0158` closed) | `crates/nebulous_cli/src/tui/state.rs`, `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/tests/cli_integration.rs` |
 | **STEP 50F** | **COMPLETED** (`7df45d0`) | `/boost` | Fix TUI performance, dynamic phases, error surfacing, panic-hook restoration, dynamic hash-ID column width, and `CloseModal` Unicode display-width truncation (`BUG-0028` / `AUD-25`, `BUG-0029` / `AUD-26`; `TASK-0159` closed; follow-ups `BUG-0050`, `BUG-0052`, `BUG-0053`) | `crates/nebulous_cli/src/tui/state.rs`, `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/src/tui/mod.rs`, `crates/nebulous_cli/Cargo.toml`, `Cargo.lock`, `crates/nebulous_cli/tests/cli_integration.rs` |
+| **STEP 51A** | **COMPLETED** (`c7a15b1`) | `/goal` | Fix TUI `PanicHookGuard::drop` unwind abort (`BUG-0050`), stage/timer bar `tight` fallback (`BUG-0052`), `MoveModal` dynamic stage key hint (`BUG-0053`), and footer `[r] Reload` legend (`TASK-0114` TUI slice; `TASK-0160` closed; follow-up `BUG-0055`) | `crates/nebulous_cli/src/tui/mod.rs`, `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/tests/cli_integration.rs` |
+| **STEP 51B** | **COMPLETED** (`eb8d308`) | `/goal` | Validate explicit `--item`/`item_id` before mutating `nebulous.component.toml` in CLI `ComponentCommand::Rollback` and propagate explicit `item_id` errors in MCP `tool_rollback_to_pinned_release` (`BUG-0051`; `TASK-0161` closed; pre-existing follow-up `BUG-0056`) | `crates/nebulous_cli/src/commands/mod.rs`, `crates/backend_core/src/mcp/mod.rs`, `crates/nebulous_cli/tests/cli_integration.rs`, `crates/backend_core/tests/mcp_protocol.rs` |
+| **STEP 51C** | **COMPLETED** (`901021b`) | `/goal` | Harden CI/release workflows and `deny.toml`: SHA-pin GitHub Actions, `permissions: contents: read`, `--locked`, `cargo deny check advisories bans licenses sources`, explicit docs packaging (`TASK-0112` part 1 / `AUD-16`; deferred once `01a2859`, restaged `5e201e9`; `TASK-0162` closed) | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `deny.toml` |
+| **STEP 51D** | **COMPLETED** (`ffc83e7`) | `/goal` | Harden `scripts/bump-version.sh` (`release-check.sh --root` pre-validation) and `scripts/install.sh` (`--prefix /` and `NEBULOUS_BIN_DIR` build skip) (`TASK-0112` part 2 / `AUD-16`; `TASK-0163` closed) | `scripts/bump-version.sh`, `scripts/install.sh` |
+| **STEP 51E** | **COMPLETED** (`c429c1b`) | `/goal` | Reconcile `args.rs` `List --type` help (`task`/`chore`), `README.md` (viewed-stage `1/2/3`, `t`/`r`, `TASK-XXXX`, `id_scheme`), and `CHANGELOG.md` `[Unreleased]` entries (`TASK-0114` part 1 / `AUD-29`; `TASK-0164` closed) | `crates/nebulous_cli/src/args.rs`, `README.md`, `CHANGELOG.md` |
+| **STEP 51F** | **COMPLETED** (`d88ac03`) | `/goal` | Reconcile `docs/USAGE.md` (missing core CLI commands, `neb task` scope inference, `New Task` modal) and `docs/ARCHITECTURE.md` (`planning`, `storage::compat`, `clipboard`, `TASK-0001`, `id_scheme`, `.lock`/`.gitignore`/`.timer.toml.bak`) (`TASK-0114` part 2 / `AUD-29`; `TASK-0165` closed) | `docs/USAGE.md`, `docs/ARCHITECTURE.md` |
 
 
 ### Future phases
 
 Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the contract step blocks just before each phase starts.
-
-- **Phase 34 — Dedicated Scope-Lapse Cleanup (Late / Isolated)**
-  - **Goal:** Clean up leftover OS/ISO rolling-release artifacts and evaluate Orrery/Argon coupling in isolation after all bug fixes are stable and CI-green.
-  - **Done when:** User decision on Suite-3 MCP release-pin tools (neutralize-in-place vs feature-gate/remove) is executed with zero unapproved regressions; OS-distro leftovers (`orbit_image`, `apt_sid`, `kernel_custom`, `libcosmic`) are removed; `scripts/check-neutral.sh` guards against re-introduction.
-  - **Steps:**
-    - Remove leftover OS/ISO rolling-release identifiers and execute approved Suite-3/Orrery coupling cleanup (`TASK-0109` / `AUD-11`)
 
 - **Phase 35 — MCP Registry & `.mcpb` Release (`v0.2.0`, Resuming Deferred Phase 25)**
   - **Goal:** Resume and ship the deferred Phase 25 MCP Registry (`io.github.TheInfoMoose/nebulous`) and Linux x86_64 `.mcpb` bundle release as `v0.2.0` on a fully audited, green codebase.
@@ -309,8 +309,12 @@ Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the c
 - **Phase 32 scope:** Fold both Phase 31 review follow-ups (`BUG-0048` medium + `BUG-0049` low) into `STEP 50A` alongside the 5 planned Phase 32 CLI & TUI stability steps (`STEP 50B`–`STEP 50F`, 6 steps total); keep older low-severity items (`BUG-0040`–`BUG-0043`, `BUG-0046`, `BUG-0047`) parked.
 - **Phase 33 scope:** Combined 6-step Phase 33 (`STEP 51A`–`STEP 51F`) resolving Phase 32 review follow-ups (`BUG-0050` high, `BUG-0051` medium, `BUG-0052` low, `BUG-0053` low) alongside planned Phase 33 CI/release/scripts hardening (`TASK-0112` / `AUD-16`) and documentation/help parity (`TASK-0114` / `AUD-29`); keep `BUG-0054` (low) and older low-severity items parked.
 
+**Recorded decisions (2026-12-01, user):**
+- **Phase 34 scope & `AUD-11` / `TASK-0109` Suite-3 MCP tools:** Neutralize in place (non-breaking): keep the 4 Suite-3 MCP tools (`record_rolling_update`, `record_verification_run`, `pin_stable_release`, `rollback_to_pinned_release`), their JSON schemas, and `ComponentType` variants working with neutral wording and `"cargo"` default dependency kind; scrub leftover OS/ISO/GUI tokens (`orbit_image`, `apt_sid`, `kernel_custom`, `libcosmic`, `build_iso.sh`, OS-builder prose) across source, tests, and docs; decouple `TrackerError::UnsupportedSchema` from `neb`; expand `scripts/check-neutral.sh` to guard against re-introduction.
+- **Phase 33 review follow-ups:** Fold both `BUG-0055` (medium TUI 120-col footer regression) and `BUG-0056` (low MCP `rollback_to_pinned_release` `dry_run` explicit `item_id` validation) into Phase 34 (`STEP 52A`–`52B`); keep older low-severity items parked.
+
 **Open before future phases:**
-1. **Before Phase 34 (`AUD-11` / `TASK-0109` Suite-3 MCP tools):** Should the 4 Suite-3 release-pin MCP tools (`record_rolling_update`, `record_verification_run`, `pin_stable_release`, `rollback_to_pinned_release`) be neutralized in place (non-breaking) or feature-gated/removed?
+- None currently open before Phase 35 (`v0.2.0` MCP Registry & `.mcpb` release).
 
 ### Parked
 
@@ -2878,6 +2882,322 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && grep -q 'neb sync-index' docs/USAGE.md && grep -q 'neb timer' docs/USAGE.md && grep -q 'neb metrics' docs/USAGE.md && grep -q 'neb reopen' docs/USAGE.md && grep -q 'New Task' docs/USAGE.md && grep -q 'planning' docs/ARCHITECTURE.md && grep -q 'compat' docs/ARCHITECTURE.md && grep -q 'clipboard' docs/ARCHITECTURE.md && grep -q '.timer.toml.bak' docs/ARCHITECTURE.md && grep -q 'TASK-0001' docs/ARCHITECTURE.md
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+
+---
+
+## Phase 34 Step Contracts
+
+### STEP 52A: Fix TUI default footer width regression (`BUG-0055`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 52A: Make `render_footer_bar` width-aware so the default footer fits within `120` columns without clipping `[q] Quit` (and retains `[q] Quit` unclipped down to `64` columns).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/nebulous_cli/src/tui/render.rs
+  - crates/nebulous_cli/tests/cli_integration.rs
+READ_ONLY_REFS:
+  - crates/nebulous_cli/src/tui/render.rs:570-618 (render_footer_bar)
+  - crates/nebulous_cli/tests/cli_integration.rs:2538-2558 (test_tui_t_key_opens_task_capture_and_creates_task)
+  - crates/nebulous_cli/tests/cli_integration.rs:3790-3860 (tui_stage_timer_bar_uses_tight_layout_and_dynamic_move_hint)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not alter keybindings, modal behavior, or the `status_message.is_some()` branch semantics.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: The default TUI footer (`status_message == None`) never clips `[q] Quit` or renders partially truncated labels at standard (`120`-col) or narrow (`64`-col) terminal widths, while keeping the full legend on wide terminals (`>= 131` cols).
+
+Contract & Behavior:
+  1. `crates/nebulous_cli/src/tui/render.rs` (`render_footer_bar`):
+     - When `app.status_message.is_none()`, format the default shortcut legend according to `area.width as usize`:
+       - For `area.width >= 131`: render the full 13-entry legend (`[1/2/3] Stage`, `[b] Bug`, `[f] Feat`, `[t] Task`, `[s] Start`, `[d] Done`, `[m] Move`, `[c] Context`, `[i] Ingest`, `[n] Next`, `[r] Reload`, `[/] Filter`, `[q] Quit`).
+       - For `118..=130` (including `120`): render a compact single-line legend whose total display width is `<= area.width` (specifically `<= 118` cols) and includes `[t] Task`, `[r] Reload`, `[/] Filter`, and `[q] Quit` unclipped (e.g., compacting `[1/2/3] Stage` -> `[1/2/3]`, `[c] Context` -> `[c] Ctx`, `[i] Ingest` -> `[i] Ing`).
+       - For narrower widths (`< 118`, including the minimum supported `64`-col viewport): pack whole shortcut entries from left to right while reserving room for a trailing `[q] Quit` so the rendered line fits within `area.width`, `[q] Quit` is always visible for `area.width >= 64`, and no entry is truncated mid-word.
+     - Preserve the `app.status_message.is_some()` branch (including `[REQUIRED FIELD LOCK]` alert styling).
+  2. `crates/nebulous_cli/tests/cli_integration.rs`:
+     - Update `tui_stage_timer_bar_uses_tight_layout_and_dynamic_move_hint` so the `120x24` `footer_line` assertion checks `[r]`, `Reload`, `[/]`, `Filter`, `[q]`, and `Quit`.
+     - Add a dedicated regression test `tui_default_footer_fits_120_and_64_cols_without_clipping_quit`.
+
+Must still work:
+  - `test_tui_t_key_opens_task_capture_and_creates_task` (asserts `[t] Task` at `120x36`).
+  - `tui_stage_timer_bar_uses_tight_layout_and_dynamic_move_hint` (`80x24` tight stage/timer bar and 2-stage `MoveModal`).
+  - Wide terminal (`>= 131` cols) displays all 13 full shortcut labels including `[c] Context`, `[i] Ingest`, `[r] Reload`, `[/] Filter`, and `[q] Quit`.
+
+Drops: none
+
+Tests:
+  - `tui_default_footer_fits_120_and_64_cols_without_clipping_quit`: initialize a standard `TrackerStorage` + `TuiApp` with `status_message = None` and call `render_to_string(&mut app, w, 24)` at `w = 135`, `120`, and `64` -> at `135`, the last line contains `[1/2/3] Stage`, `[c] Context`, `[r] Reload`, `[/] Filter`, and `[q] Quit`; at `120`, the last line contains `[t] Task`, `[r] Reload`, `[/] Filter`, and `[q] Quit` with `line.trim_end().ends_with("[q] Quit")`; at `64`, the last line contains `[q] Quit` and ends with `[q] Quit` without mid-word truncation.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn tui_default_footer_fits_120_and_64_cols_without_clipping_quit' crates/nebulous_cli/tests/cli_integration.rs && grep -q 'Quit' crates/nebulous_cli/tests/cli_integration.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 52B: Validate explicit `item_id` in MCP `rollback_to_pinned_release` `dry_run: true` (`BUG-0056`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 52B: Validate explicitly provided `item_id` in MCP `tool_rollback_to_pinned_release` when `dry_run: true` so preview and execution agree on missing items.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/mcp/mod.rs
+  - crates/backend_core/tests/mcp_protocol.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/mcp/mod.rs:2190-2285 (tool_rollback_to_pinned_release)
+  - crates/backend_core/tests/mcp_protocol.rs:1060-1120 (rollback_to_pinned_release tests)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not acquire a write lock or mutate disk in the `dry_run: true` branch.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Calling MCP `rollback_to_pinned_release` with `dry_run: true` (or omitted `dry_run`) and a nonexistent explicit `item_id` fails with `isError: true` instead of returning a false `Ok` preview.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/mcp/mod.rs` (`tool_rollback_to_pinned_release`):
+     - In the `if parsed.dry_run` branch, check `let explicit_item_id = non_empty(parsed.item_id.as_deref()).map(str::to_string);`.
+     - If `Some(ref item_id) = explicit_item_id`, call `storage.load_item_detail_by_id(item_id)?;` before building the preview JSON.
+     - If `explicit_item_id` is `None`, preserve the existing read-only fallback chain (`rolling_updates` -> active timer -> `select_best_active_item`), returning `"would_record_regression_on": null` when none exists.
+     - Keep `dry_run: true` strictly read-only (no write lock, no manifest or tracker writes).
+  2. `crates/backend_core/tests/mcp_protocol.rs`:
+     - Add regression test `rollback_to_pinned_release_dry_run_rejects_nonexistent_explicit_item_id`.
+
+Must still work:
+  - `rollback_to_pinned_release` with `dry_run: true` and omitted `item_id` succeeds even when no tracking item exists (`would_record_regression_on: null`).
+  - `rollback_to_pinned_release` with `dry_run: true` and an existing `item_id` returns `Ok` with `would_record_regression_on` set to that ID without mutating `nebulous.component.toml`.
+  - `rollback_to_pinned_release` with `dry_run: false` retains its existing pre-validation and rollback behavior.
+
+Drops: none
+
+Tests:
+  - `rollback_to_pinned_release_dry_run_rejects_nonexistent_explicit_item_id`: set up a pinned component and an existing item via `McpServer`, call `rollback_to_pinned_release` with default `dry_run` (omitted) and `"item_id": "BUG-9999"` and again with `"dry_run": true, "item_id": "BUG-9999"` -> both return `isError: true` and leave `nebulous.component.toml` unchanged; calling with `"dry_run": true` and the valid existing item ID returns `isError != true` with `structuredContent.dry_run == true` and `would_record_regression_on == <valid_id>`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn rollback_to_pinned_release_dry_run_rejects_nonexistent_explicit_item_id' crates/backend_core/tests/mcp_protocol.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 52C: Neutralize `backend_core` source strings and `default_rolling_dep_kind` (`TASK-0109` part 1 / `AUD-11`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 52C: Scrub leftover OS/ISO/GUI tokens from `backend_core` source files and align `default_rolling_dep_kind` to `"cargo"` while keeping all Suite-3 MCP tools non-breaking.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/mcp/mod.rs
+  - crates/backend_core/src/models/component.rs
+  - crates/backend_core/src/watcher/mod.rs
+  - crates/backend_core/tests/mcp_protocol.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/mcp/mod.rs:701-815 (Suite 2/3 tool definitions)
+  - crates/backend_core/src/mcp/mod.rs:2995-3010 (default_rolling_dep_kind)
+  - crates/backend_core/src/models/component.rs:410-423,623-626 (ComponentDependency, default_dependency_kind)
+  - crates/backend_core/src/watcher/mod.rs:30-40 (doc comment)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not remove or rename any MCP tool, JSON schema property, or `ComponentType` enum variant.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: `crates/backend_core/src/` contains zero `orbit_image`, `apt_sid`, `kernel_custom`, `libcosmic`, or `build_iso` tokens, and `record_rolling_update` defaults omitted `kind` to `"cargo"` consistent with `ComponentDependency`.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/mcp/mod.rs`:
+     - Update `upsert_component_manifest` schema descriptions: replace `orbit_image` example with `app_bundle`, and `'iso'` example with `'packaging'`.
+     - Update `record_rolling_update` tool and schema descriptions: replace rolling-distro/custom-kernel/APT/ISO wording (`linux-image-rt`, `apt_sid`, `kernel_custom`, `APT source URL`, `scripts/build_iso.sh`) with neutral package/dependency examples (`openssl or serde`, `cargo, npm, pip, git`, `registry URL`, `scripts/build.sh`).
+     - Change `default_rolling_dep_kind()` from `"apt_sid".to_string()` to `"cargo".to_string()` (matching `models/component.rs::default_dependency_kind`).
+     - Keep all 4 Suite-3 tool names (`record_rolling_update`, `record_verification_run`, `pin_stable_release`, `rollback_to_pinned_release`) and all property names/types/required arrays unchanged.
+  2. `crates/backend_core/src/models/component.rs`:
+     - Update `ComponentDependency` doc comment to use neutral examples `(e.g., cargo, npm, pip, git)` instead of `apt_sid, kernel_custom`.
+  3. `crates/backend_core/src/watcher/mod.rs`:
+     - Update doc comment to reference the TUI live-reload loop instead of `libcosmic` GUI subscription loop.
+  4. `crates/backend_core/tests/mcp_protocol.rs`:
+     - Add test `record_rolling_update_defaults_kind_to_cargo_and_schemas_are_neutral` (without embedding forbidden tokens in test source) verifying omitted `kind` persists `"cargo"` in `nebulous.component.toml` and `tools/list` still exposes all 4 Suite-3 tools with neutral examples (`"app_bundle"`, `"scripts/build.sh"`).
+
+Must still work:
+  - All 4 Suite-3 MCP tools remain registered with identical names, input property keys, and runtime behavior.
+  - Explicit `kind` values passed to `record_rolling_update` are preserved verbatim.
+
+Drops: none
+
+Tests:
+  - `record_rolling_update_defaults_kind_to_cargo_and_schemas_are_neutral`: initialize a project + component, call `tools/list` and verify all 4 Suite-3 tools are present with `"app_bundle"` and `"scripts/build.sh"` in schema descriptions; call `record_rolling_update` without `kind` and verify the resulting `rolling_updates[0].kind` in `nebulous.component.toml` equals `"cargo"`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn record_rolling_update_defaults_kind_to_cargo_and_schemas_are_neutral' crates/backend_core/tests/mcp_protocol.rs && ! grep -rqE 'orbit_image|apt_sid|kernel_custom|libcosmic|build_iso' crates/backend_core/src/
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 52D: Decouple `TrackerError::UnsupportedSchema` from `neb` and neutralize `backend_core` integration tests (`TASK-0109` part 2 / `AUD-11`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 52D: Decouple `TrackerError::UnsupportedSchema` display text from the `neb` CLI binary name and replace leftover `libcosmic`/`apt_sid`/`kernel_custom` fixture strings in `backend_core` integration tests.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/error.rs
+  - crates/backend_core/tests/storage_integration.rs
+  - crates/backend_core/tests/workflow_integration.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/error.rs:85-98 (UnsupportedSchema)
+  - crates/backend_core/tests/storage_integration.rs:150-165,1235-1315,1495-1525,1790-1830 (fixture strings)
+  - crates/backend_core/tests/workflow_integration.rs:845-860 (fixture strings)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not alter `TrackerError::UnsupportedSchema` variant fields or test assertions' coverage semantics.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: `TrackerError::UnsupportedSchema` uses library-neutral Nebulous wording instead of hardcoding the `neb` CLI binary name, and `crates/backend_core/tests/` contains zero `orbit_image`, `apt_sid`, `kernel_custom`, `libcosmic`, or `build_iso` tokens.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/error.rs`:
+     - Change `TrackerError::UnsupportedSchema`'s `#[error(...)]` format string from `"{path} has schema_version {found}; this neb supports up to {supported}. Upgrade neb."` to `"{path} has schema_version {found}; this Nebulous build supports up to {supported}. Upgrade Nebulous."`.
+     - Add an inline unit test `unsupported_schema_display_mentions_nebulous_not_cli_binary` verifying the formatted message includes the path, found version, supported version, and `"Nebulous"` without naming `"neb"`.
+  2. `crates/backend_core/tests/storage_integration.rs`:
+     - Replace `"Native libcosmic desktop GUI (`nebulous`)"` with a neutral description (e.g. `"Terminal dashboard UI (`nebulous_cli`)"`).
+     - Replace all `"kernel_custom"` and `"apt_sid"` dependency/channel fixture values (lines ~1242, 1249, 1305, 1500, 1516, 1798, 1820) with neutral values (`"cargo"`, `"git"`, or `"package"`), updating matching assertions in the same tests.
+  3. `crates/backend_core/tests/workflow_integration.rs`:
+     - Replace `"libcosmic"` in the test tech-stack fixture (~line 851) with `"ratatui"`.
+
+Must still work:
+  - All existing `storage_integration` and `workflow_integration` tests continue to test the exact same serialization, alias (`channel` -> `kind`), pinning, rollback, and schema-version behaviors.
+
+Drops: none
+
+Tests:
+  - `unsupported_schema_display_mentions_nebulous_not_cli_binary`: construct `TrackerError::UnsupportedSchema { path: PathBuf::from(".tracker/project.toml"), found: 9, supported: 1 }` and format with `to_string()` -> output contains `.tracker/project.toml`, `schema_version 9`, `up to 1`, and `Upgrade Nebulous.`, and does not contain `this neb`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'fn unsupported_schema_display_mentions_nebulous_not_cli_binary' crates/backend_core/src/error.rs && ! grep -rqE 'orbit_image|apt_sid|kernel_custom|libcosmic|build_iso' crates/backend_core/tests/ crates/backend_core/src/error.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 52E: Neutralize CLI `args.rs` help examples and `cli_integration.rs` fixtures (`TASK-0109` part 3 / `AUD-11`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 52E: Replace leftover `build_iso.sh`, `libcosmic`, and `kernel_custom` tokens in `crates/nebulous_cli/src/args.rs` and `crates/nebulous_cli/tests/cli_integration.rs`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/nebulous_cli/src/args.rs
+  - crates/nebulous_cli/tests/cli_integration.rs
+READ_ONLY_REFS:
+  - crates/nebulous_cli/src/args.rs:593-618 (ComponentCommand::Pin)
+  - crates/nebulous_cli/tests/cli_integration.rs:125-135,770-805,875-1035,1165-1185 (fixture strings)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change CLI subcommand names, flag names, or aliases.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: `crates/nebulous_cli/` contains zero `orbit_image`, `apt_sid`, `kernel_custom`, `libcosmic`, or `build_iso` tokens while preserving all CLI flags and test coverage.
+
+Contract & Behavior:
+  1. `crates/nebulous_cli/src/args.rs`:
+     - Update `ComponentCommand::Pin.build_script` doc comment (~line 602) from `(e.g. \`scripts/build_iso.sh\`)` to `(e.g. \`scripts/build.sh\`)`.
+  2. `crates/nebulous_cli/tests/cli_integration.rs`:
+     - Replace `"Native libcosmic desktop GUI (`nebulous`)"` (~line 130) with `"Terminal dashboard UI (`nebulous_cli`)"`.
+     - Replace `iso/build_iso.sh` (~lines 778, 883, 995, 1025) with `iso/build.sh` (keeping the fixture directory and assertions consistent).
+     - Replace `"kernel_custom"` (~lines 940, 1175) with `"cargo"` (or `"package"`), keeping matching assertions consistent.
+
+Must still work:
+  - All CLI subcommands, aliases, `--help` formatting, component pin/rollback/promote workflows, and MCP integration tests in `cli_integration.rs`.
+
+Drops: none
+
+Tests:
+  - Existing `cli_integration` test suite exercises `neb component pin`, `neb component rollback`, `neb git commit`, and MCP `record_rolling_update` end-to-end with the neutralized fixture values; `POST_GATE` verifies zero leftover tokens across `crates/nebulous_cli/`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'scripts/build.sh' crates/nebulous_cli/src/args.rs && ! grep -rqE 'orbit_image|apt_sid|kernel_custom|libcosmic|build_iso' crates/nebulous_cli/
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 52F: Neutralize `README.md` and `docs/USAGE.md` OS/ISO examples and ratchet `scripts/check-neutral.sh` (`TASK-0109` part 4 / `AUD-11`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 52F: Scrub leftover OS/ISO wording and examples from `README.md` and `docs/USAGE.md` and expand `scripts/check-neutral.sh` to guard against `orbit_image`, `apt_sid`, `kernel_custom`, `libcosmic`, and `build_iso`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - README.md
+  - docs/USAGE.md
+  - scripts/check-neutral.sh
+READ_ONLY_REFS:
+  - README.md:1-40 (intro & Key Features)
+  - docs/USAGE.md:117-150 (Stage 2 component pinning examples)
+  - scripts/check-neutral.sh:1-79 (PATTERN and allowlist)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not weaken existing `scripts/check-neutral.sh` tokens or add entries to `ALLOWLIST`.
+
+[PRE_GATE]
+! grep -rqE 'orbit_image|apt_sid|kernel_custom|libcosmic|build_iso' crates/
+
+[MUTATION_SPEC]
+Goal: User-facing docs (`README.md`, `docs/USAGE.md`) describe Nebulous neutrally without OS/ISO-builder framing, and `scripts/check-neutral.sh` permanently blocks re-introduction of `orbit_image`, `apt_sid`, `kernel_custom`, `libcosmic`, and `build_iso` with an empty allowlist.
+
+Contract & Behavior:
+  1. `README.md`:
+     - Line ~7: replace `rolling-release OS builders` with neutral wording (e.g. `multi-component engineering teams`).
+     - Line ~22: replace `OS build modules` with neutral wording (e.g. `build modules`).
+  2. `docs/USAGE.md`:
+     - Replace the `orbit_image` / `os_image` / `scripts/build_iso.sh` / `linux-image-rt` / `Kernel 6.12-rc1 ... initramfs ZFS ... VM boot check` component-pinning example (~lines 120–148) with a neutral application/service component example (e.g. component `app_bundle` in directory `packaging`, `--type build_scripts`, `--script scripts/build.sh`, neutral `--dep` versions like `openssl=3.3.2,serde=1.0.215`, and a neutral rollback `--reason`).
+  3. `scripts/check-neutral.sh`:
+     - Expand `PATTERN` from `'novos|debian|dpkg|squashfs|xorriso|calamares|xanmod|qemu'` to `'novos|debian|dpkg|squashfs|xorriso|calamares|xanmod|qemu|orbit_image|apt_sid|kernel_custom|libcosmic|build_iso'`, and update the header comment to match.
+     - Keep `ALLOWLIST` empty (0 allowlisted files, 0 lines).
+
+Must still work:
+  - `bash -n scripts/check-neutral.sh` exits 0.
+  - `bash scripts/check-neutral.sh` exits 0 with `0 allowlisted file(s), 0 line(s) left to scrub`.
+  - `bash scripts/bump-version.sh --dry-run 0.2.0` still succeeds.
+
+Drops: none
+
+Tests:
+  - Verified by `POST_GATE`: full Rust base gate, `bash -n scripts/check-neutral.sh`, `bash scripts/check-neutral.sh` exiting 0 with empty allowlist, and anchored greps confirming the expanded `PATTERN` and neutral `docs/USAGE.md` example.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash -n scripts/check-neutral.sh && bash scripts/check-neutral.sh && grep -q 'orbit_image|apt_sid|kernel_custom|libcosmic|build_iso' scripts/check-neutral.sh && grep -q 'scripts/build.sh' docs/USAGE.md
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

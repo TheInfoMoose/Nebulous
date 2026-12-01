@@ -1,0 +1,20 @@
+schema_version = 2
+
+[item]
+id = "TASK-0170"
+type = "task"
+title = "Decouple TrackerError::UnsupportedSchema from the neb binary name and neutralize OS/ISO/GUI tokens in backend_core integration test fixtures (TASK-0109 part 2 / AUD-11)"
+status = "open"
+severity = "medium"
+scope_ref = "backend_core"
+created_at = "2026-12-01T14:01:36Z"
+updated_at = "2026-12-01T14:01:36Z"
+source_ref = "STEP 52D"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []
