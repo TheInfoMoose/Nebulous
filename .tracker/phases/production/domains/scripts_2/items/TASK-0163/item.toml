@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0163"
 type = "task"
 title = "Harden scripts/bump-version.sh (validate staged files with release-check.sh --root before mutating repo) and scripts/install.sh (fix --prefix / and NEBULOUS_BIN_DIR skipping build) (TASK-0112 part 2 / AUD-16)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "scripts_2"
 created_at = "2026-12-01T11:49:50Z"
-updated_at = "2026-12-01T11:49:50Z"
+updated_at = "2026-12-01T12:10:01Z"
 source_ref = "STEP 51D"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 3
 iteration_count = 1
+last_timer_session = "TASK-0163@2026-12-01T12:06:15Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "ffc83e7"
+summary = "STEP 51D: Harden `scripts/bump-version.sh` and `scripts/install.sh` (`TASK-0112` part 2 / `AUD-16`) (phased check PASS)"

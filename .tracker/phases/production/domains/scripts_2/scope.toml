@@ -47,6 +47,6 @@ created_at = "2026-11-26T14:47:34Z"
 [[items.tasks]]
 id = "TASK-0163"
 title = "Harden scripts/bump-version.sh (validate staged files with release-check.sh --root before mutating repo) and scripts/install.sh (fix --prefix / and NEBULOUS_BIN_DIR skipping build) (TASK-0112 part 2 / AUD-16)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-01T11:49:50Z"
