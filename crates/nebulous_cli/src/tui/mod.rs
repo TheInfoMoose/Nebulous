@@ -3,7 +3,9 @@ pub mod state;
 pub mod theme;
 
 use std::io;
+use std::panic::PanicHookInfo;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use backend_core::{Result, TrackerError, TrackerStorage, TrackerWatcher};
@@ -70,6 +72,43 @@ impl Drop for TerminalCleanupGuard {
     }
 }
 
+type PanicHook = dyn Fn(&PanicHookInfo<'_>) + Sync + Send + 'static;
+
+/// RAII guard that installs a panic hook wrapper and restores the exact prior
+/// hook on drop so repeated `run_tui` calls never stack wrapper closures.
+struct PanicHookGuard {
+    previous: Arc<Mutex<Option<Box<PanicHook>>>>,
+}
+
+impl PanicHookGuard {
+    fn install<F>(on_panic: F) -> Self
+    where
+        F: Fn() + Sync + Send + 'static,
+    {
+        let previous = Arc::new(Mutex::new(Some(std::panic::take_hook())));
+        let prev_for_hook = Arc::clone(&previous);
+        std::panic::set_hook(Box::new(move |info| {
+            on_panic();
+            if let Ok(guard) = prev_for_hook.lock() {
+                if let Some(ref hook) = *guard {
+                    hook(info);
+                }
+            }
+        }));
+        Self { previous }
+    }
+}
+
+impl Drop for PanicHookGuard {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.previous.lock() {
+            if let Some(prev_hook) = guard.take() {
+                std::panic::set_hook(prev_hook);
+            }
+        }
+    }
+}
+
 /// Launches the interactive retro Amber-on-Black TUI in the active terminal.
 pub fn run_tui(storage: TrackerStorage, cwd: Option<PathBuf>) -> Result<()> {
     let mut app = TuiApp::new(storage, cwd)?;
@@ -81,14 +120,10 @@ pub fn run_tui(storage: TrackerStorage, cwd: Option<PathBuf>) -> Result<()> {
         }
     };
 
-    // Restore the terminal before the default panic hook runs; otherwise the panic
+    // Restore the terminal before the previous panic hook runs; otherwise the panic
     // text is printed into the alternate screen and lost, leaving the shell in raw mode.
-    // Both calls are idempotent, so TerminalCleanupGuard running after the hook is harmless.
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        restore_terminal();
-        previous(info);
-    }));
+    // The guard restores the exact prior hook when run_tui exits (normally or via error).
+    let _panic_guard = PanicHookGuard::install(restore_terminal);
 
     enable_raw_mode().map_err(|source| TrackerError::Io {
         path: PathBuf::from("/dev/tty"),
@@ -156,4 +191,65 @@ pub fn run_tui(storage: TrackerStorage, cwd: Option<PathBuf>) -> Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PanicHookGuard;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    #[test]
+    fn panic_hook_guard_restores_previous_hook_without_stacking() {
+        // Save the test harness's original hook and ensure it is always restored.
+        struct RestoreOriginal(Option<Box<super::PanicHook>>);
+        impl Drop for RestoreOriginal {
+            fn drop(&mut self) {
+                if let Some(orig) = self.0.take() {
+                    std::panic::set_hook(orig);
+                }
+            }
+        }
+        let _restore_orig = RestoreOriginal(Some(std::panic::take_hook()));
+
+        let sentinel_calls = Arc::new(AtomicUsize::new(0));
+        let sentinel_clone = Arc::clone(&sentinel_calls);
+        std::panic::set_hook(Box::new(move |_| {
+            sentinel_clone.fetch_add(1, Ordering::SeqCst);
+        }));
+
+        let wrapper_calls = Arc::new(AtomicUsize::new(0));
+        {
+            let wc = Arc::clone(&wrapper_calls);
+            let _guard = PanicHookGuard::install(move || {
+                wc.fetch_add(1, Ordering::SeqCst);
+            });
+            let _ = std::panic::catch_unwind(|| panic!("inside first guard"));
+            assert_eq!(wrapper_calls.load(Ordering::SeqCst), 1);
+            assert_eq!(sentinel_calls.load(Ordering::SeqCst), 1);
+        }
+
+        // After drop, wrapper must not fire; sentinel must still be active.
+        let _ = std::panic::catch_unwind(|| panic!("after first guard dropped"));
+        assert_eq!(wrapper_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(sentinel_calls.load(Ordering::SeqCst), 2);
+
+        // Second install/drop cycle must not stack on the first wrapper.
+        let second_calls = Arc::new(AtomicUsize::new(0));
+        {
+            let sc = Arc::clone(&second_calls);
+            let _guard = PanicHookGuard::install(move || {
+                sc.fetch_add(1, Ordering::SeqCst);
+            });
+            let _ = std::panic::catch_unwind(|| panic!("inside second guard"));
+            assert_eq!(wrapper_calls.load(Ordering::SeqCst), 1);
+            assert_eq!(second_calls.load(Ordering::SeqCst), 1);
+            assert_eq!(sentinel_calls.load(Ordering::SeqCst), 3);
+        }
+
+        let _ = std::panic::catch_unwind(|| panic!("after second guard dropped"));
+        assert_eq!(wrapper_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(second_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(sentinel_calls.load(Ordering::SeqCst), 4);
+    }
 }

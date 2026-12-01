@@ -3373,3 +3373,316 @@ fn tui_create_modal_severity_highlights_without_shifting() {
     app.press_key(KeyCode::Right).unwrap();
     assert_eq!(inspect(&mut app, 3), baseline);
 }
+
+#[test]
+fn tui_dynamic_custom_phase_navigation_and_move() {
+    use backend_core::{CreateItemInput, ItemType};
+    use nebulous_cli::tui::{render_to_string, TuiApp};
+
+    let temp = TempDir::new().expect("create temp dir for dynamic phase TUI test");
+    let root = temp.path();
+
+    let storage = TrackerStorage::init_standard(root, "TuiDynamicPhaseTest").unwrap();
+    storage
+        .create_phase("04_qa", "QA Review", false)
+        .expect("create custom 4th phase");
+    let (_, created) = storage
+        .create_item(CreateItemInput {
+            phase_id: Some("pre_production".to_string()),
+            scope_id: Some("inbox".to_string()),
+            severity: Severity::High,
+            ..CreateItemInput::new(ItemType::Bug, "Move into custom QA phase")
+        })
+        .unwrap();
+    let item_id = created.manifest.item.id;
+
+    let mut app = TuiApp::new(storage, None).unwrap();
+    let rendered = render_to_string(&mut app, 80, 24);
+    assert!(
+        rendered.contains("[4] QA Review"),
+        "stage bar at 80x24 must include '[4] QA Review', got:\n{rendered}"
+    );
+
+    // Press '4' to switch to the custom 4th phase
+    app.press_char('4').unwrap();
+    assert_eq!(app.active_stage, "04_qa");
+
+    // Switch back to stage 1, open MoveModal ('m'), and move item into stage 4 ('4')
+    app.press_char('1').unwrap();
+    assert_eq!(app.active_stage, "pre_production");
+    app.press_char('m').unwrap();
+    let move_modal_rendered = render_to_string(&mut app, 80, 24);
+    assert!(
+        move_modal_rendered.contains("[4] QA Review (04_qa)"),
+        "MoveModal must display custom phase '[4] QA Review (04_qa)', got:\n{move_modal_rendered}"
+    );
+
+    app.press_char('4').unwrap();
+    assert!(
+        app.modal.is_none(),
+        "MoveModal must close after pressing '4'"
+    );
+    assert_eq!(app.active_stage, "04_qa");
+    assert!(
+        app.items
+            .iter()
+            .any(|row| row.id == item_id && row.phase_id == "04_qa"),
+        "item {item_id} must move into custom phase '04_qa'"
+    );
+}
+
+#[test]
+fn tui_hash_id_column_and_close_modal_unicode_width() {
+    use backend_core::models::project::IdScheme;
+    use backend_core::{CreateItemInput, ItemType};
+    use nebulous_cli::tui::{locked_centered_rect, render_to_buffer, TuiApp};
+    use ratatui::layout::Rect;
+
+    let temp = TempDir::new().expect("create temp dir for hash ID and Unicode CloseModal test");
+    let root = temp.path();
+
+    let storage = TrackerStorage::init_standard(root, "TuiHashUnicodeTest").unwrap();
+    let mut project = storage.read_project().unwrap();
+    project.project.id_scheme = IdScheme::Hash;
+    storage.write_project(&project).unwrap();
+
+    // 48 double-width CJK characters (96 display columns)
+    let cjk_title = "日本語テスト確認用の長いタイトル".repeat(3);
+    assert!(cjk_title.chars().count() >= 40);
+
+    let (_, created) = storage
+        .create_item(CreateItemInput {
+            phase_id: Some("pre_production".to_string()),
+            scope_id: Some("inbox".to_string()),
+            severity: Severity::High,
+            ..CreateItemInput::new(ItemType::Feature, cjk_title)
+        })
+        .unwrap();
+    let item_id = created.manifest.item.id;
+    assert_eq!(
+        item_id.len(),
+        11,
+        "hash feature ID must be 11 chars (FEAT-XXXXXX), got {item_id}"
+    );
+
+    let mut app = TuiApp::new(storage, None).unwrap();
+    let main_buf = render_to_buffer(&mut app, 80, 24);
+    let main_rows: Vec<String> = (0..24)
+        .map(|y| {
+            (0..80)
+                .map(|x| main_buf.cell((x, y)).unwrap().symbol())
+                .collect::<String>()
+        })
+        .collect();
+    assert!(
+        main_rows.iter().any(|r| r.contains(&item_id)),
+        "11-char hash ID '{item_id}' must render completely without clipping at 80x24:\n{}",
+        main_rows.join("\n")
+    );
+
+    // Open CloseModal ('d') and verify Unicode summary never overflows the right-hand border
+    app.press_char('d').unwrap();
+    assert!(app.modal.is_some(), "CloseModal must be open");
+    let close_buf = render_to_buffer(&mut app, 80, 24);
+    let modal_rect = locked_centered_rect(62, 14, 74, Rect::new(0, 0, 80, 24));
+    let left_x = modal_rect.x;
+    let right_x = modal_rect.x + modal_rect.width - 1;
+    for y in (modal_rect.y + 1)..(modal_rect.y + modal_rect.height - 1) {
+        let left_sym = close_buf.cell((left_x, y)).unwrap().symbol();
+        let right_sym = close_buf.cell((right_x, y)).unwrap().symbol();
+        assert_eq!(
+            left_sym, "│",
+            "expected intact left modal border '│' at ({left_x}, {y}), got '{left_sym}'"
+        );
+        assert_eq!(
+            right_sym, "│",
+            "expected intact right modal border '│' at ({right_x}, {y}), got '{right_sym}'"
+        );
+    }
+}
+
+#[test]
+fn tui_scope_navigation_and_filter_avoid_disk_reload() {
+    use backend_core::{CreateItemInput, ItemType};
+    use crossterm::event::KeyCode;
+    use nebulous_cli::tui::{PaneFocus, TuiApp};
+
+    let temp = TempDir::new().expect("create temp dir for in-memory scope/filter test");
+    let root = temp.path();
+
+    let storage = TrackerStorage::init_standard(root, "TuiInMemoryTest").unwrap();
+    storage
+        .create_scope(
+            Some("pre_production"),
+            "alpha",
+            "crates/alpha",
+            vec!["rust".to_string()],
+            None,
+        )
+        .unwrap();
+    storage
+        .create_scope(
+            Some("pre_production"),
+            "beta",
+            "crates/beta",
+            vec!["rust".to_string()],
+            None,
+        )
+        .unwrap();
+
+    let (loc_alpha, _) = storage
+        .create_item(CreateItemInput {
+            phase_id: Some("pre_production".to_string()),
+            scope_id: Some("alpha".to_string()),
+            severity: Severity::High,
+            ..CreateItemInput::new(ItemType::Bug, "Alpha memory bug")
+        })
+        .unwrap();
+    let (loc_beta, _) = storage
+        .create_item(CreateItemInput {
+            phase_id: Some("pre_production".to_string()),
+            scope_id: Some("beta".to_string()),
+            severity: Severity::Medium,
+            ..CreateItemInput::new(ItemType::Task, "Beta memory task")
+        })
+        .unwrap();
+
+    let mut app = TuiApp::new(storage, None).unwrap();
+    assert_eq!(app.items.len(), 2);
+
+    // Corrupt alpha item.toml and remove beta item.toml on disk without pressing 'r'
+    let alpha_toml = root
+        .join(".tracker/phases")
+        .join(&loc_alpha.phase_id)
+        .join("domains")
+        .join(&loc_alpha.scope_id)
+        .join("items")
+        .join(&loc_alpha.stub.id)
+        .join("item.toml");
+    fs::write(&alpha_toml, "{{{ corrupted toml").unwrap();
+
+    let beta_toml = root
+        .join(".tracker/phases")
+        .join(&loc_beta.phase_id)
+        .join("domains")
+        .join(&loc_beta.scope_id)
+        .join("items")
+        .join(&loc_beta.stub.id)
+        .join("item.toml");
+    fs::remove_file(&beta_toml).unwrap();
+
+    // Move Scopes cursor (Down) across all scopes purely from memory without reloading disk
+    app.focus = PaneFocus::Scopes;
+    let mut seen_alpha = false;
+    let mut seen_beta = false;
+    for _ in 0..app.scopes.len() {
+        app.press_key(KeyCode::Down).unwrap();
+        let current_scope = app.scopes[app.selected_scope_idx].scope_id.as_deref();
+        if current_scope == Some("alpha") {
+            assert_eq!(app.items.len(), 1);
+            assert_eq!(app.items[0].id, loc_alpha.stub.id);
+            seen_alpha = true;
+        } else if current_scope == Some("beta") {
+            assert_eq!(app.items.len(), 1);
+            assert_eq!(app.items[0].id, loc_beta.stub.id);
+            seen_beta = true;
+        }
+    }
+    assert!(
+        seen_alpha,
+        "scope navigation must visit 'alpha' from memory"
+    );
+    assert!(seen_beta, "scope navigation must visit 'beta' from memory");
+    assert_eq!(
+        app.selected_scope_idx, 0,
+        "cycling through all scopes must wrap back to ALL SCOPES"
+    );
+    assert_eq!(app.items.len(), 2);
+
+    // Move Up once then Down once to verify move_selection_up also works purely in memory
+    app.press_key(KeyCode::Up).unwrap();
+    assert_ne!(app.selected_scope_idx, 0);
+    app.press_key(KeyCode::Down).unwrap();
+    assert_eq!(app.selected_scope_idx, 0);
+    assert_eq!(app.items.len(), 2);
+
+    app.press_char('/').unwrap();
+    app.type_text("Alpha").unwrap();
+    app.press_key(KeyCode::Enter).unwrap();
+    assert_eq!(app.items.len(), 1);
+    assert_eq!(app.items[0].id, loc_alpha.stub.id);
+}
+
+#[test]
+fn tui_jump_whats_next_clears_hiding_filter_and_surfaces_errors() {
+    use backend_core::{CreateItemInput, ItemType};
+    use crossterm::event::KeyCode;
+    use nebulous_cli::tui::TuiApp;
+
+    let temp = TempDir::new().expect("create temp dir for What's Next jump & error surfacing test");
+    let root = temp.path();
+
+    let storage = TrackerStorage::init_standard(root, "TuiJumpErrorTest").unwrap();
+    let (loc, _) = storage
+        .create_item(CreateItemInput {
+            phase_id: Some("pre_production".to_string()),
+            scope_id: Some("inbox".to_string()),
+            severity: Severity::Critical,
+            ..CreateItemInput::new(ItemType::Bug, "Top priority blocker")
+        })
+        .unwrap();
+    let item_id = loc.stub.id.clone();
+
+    let mut app = TuiApp::new(storage, None).unwrap();
+    assert_eq!(app.items.len(), 1);
+
+    // Apply a non-matching filter so the recommended item is hidden
+    app.press_char('/').unwrap();
+    app.type_text("zzz_no_match").unwrap();
+    app.press_key(KeyCode::Enter).unwrap();
+    assert!(
+        app.items.is_empty(),
+        "non-matching filter must hide all items"
+    );
+
+    // Trigger What's Next jump ('n'): filter must be cleared and recommended item selected
+    app.press_char('n').unwrap();
+    assert!(
+        app.filter_query.is_empty(),
+        "What's Next jump must clear a hiding filter"
+    );
+    assert_eq!(app.items.len(), 1);
+    assert_eq!(app.items[app.selected_item_idx].id, item_id);
+
+    // Corrupt item.toml on disk and verify action_copy_context ('c') and action_start_work ('s')
+    // surface the actual backend error instead of silently ignoring or misreporting it
+    let item_toml = root
+        .join(".tracker/phases")
+        .join(&loc.phase_id)
+        .join("domains")
+        .join(&loc.scope_id)
+        .join("items")
+        .join(&item_id)
+        .join("item.toml");
+    fs::write(&item_toml, "{{{ invalid toml").unwrap();
+
+    app.press_char('c').unwrap();
+    let copy_msg = app
+        .status_message
+        .as_deref()
+        .expect("copy context error must populate status_message");
+    assert!(
+        copy_msg.contains("Failed to export context"),
+        "expected copy context error in status_message, got: {copy_msg}"
+    );
+
+    app.press_char('s').unwrap();
+    let start_msg = app
+        .status_message
+        .as_deref()
+        .expect("start work error must populate status_message");
+    assert!(
+        start_msg.contains("Failed to start work"),
+        "expected real backend error in status_message, got: {start_msg}"
+    );
+}

@@ -1,10 +1,11 @@
-use backend_core::{ItemStatus, Severity, TimerStatus, CANONICAL_PHASES};
+use backend_core::{ItemStatus, Severity, TimerStatus};
 use jiff::Timestamp;
 use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Cell, Clear, List, ListItem, Paragraph, Row, Table, Wrap};
 use ratatui::Frame;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::tui::state::{
     input_scroll_window, ActiveModal, CloseField, CloseModalState, CreateField, CreateModalState,
@@ -165,41 +166,86 @@ fn render_nebula_header(frame: &mut Frame, banner: crate::tui::theme::NebulaBann
     frame.render_widget(header_para, inner);
 }
 
-fn render_stage_and_timer_bar(frame: &mut Frame, app: &TuiApp, area: Rect) {
+fn build_stage_spans(
+    stages: &[(String, String)],
+    active_stage: &str,
+    prefix: &str,
+    sep: &str,
+    active_pad: bool,
+) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
-    spans.push(Span::styled(" STAGES: ", style_dim()));
-
-    for (idx, (stage_id, stage_title)) in CANONICAL_PHASES.iter().enumerate() {
+    if !prefix.is_empty() {
+        spans.push(Span::styled(prefix.to_string(), style_dim()));
+    }
+    for (idx, (stage_id, stage_title)) in stages.iter().enumerate() {
         let num = idx + 1;
-        let is_active = app.active_stage == *stage_id;
+        let is_active = active_stage == stage_id;
         if idx > 0 {
-            spans.push(Span::styled(" │ ", style_dark()));
+            spans.push(Span::styled(sep.to_string(), style_dark()));
         }
         if is_active {
-            spans.push(Span::styled(
-                format!("▶ [{num}] {stage_title} ◀"),
-                style_bright(),
-            ));
+            let label = if active_pad {
+                format!("▶ [{num}] {stage_title} ◀")
+            } else {
+                format!("▶[{num}] {stage_title}◀")
+            };
+            spans.push(Span::styled(label, style_bright()));
         } else {
             spans.push(Span::styled(format!("[{num}] {stage_title}"), style_dim()));
         }
     }
+    spans
+}
 
-    spans.push(Span::styled("   ║   ", style_dark()));
-    spans.push(Span::styled("Scope: ", style_dim()));
-    spans.push(Span::styled(app.inferred_scope.clone(), style_base()));
+fn spans_display_width(spans: &[Span<'_>]) -> usize {
+    spans
+        .iter()
+        .map(|s| UnicodeWidthStr::width(s.content.as_ref()))
+        .sum()
+}
 
-    spans.push(Span::styled("   ║   ", style_dark()));
-    if let Some(ref timer) = app.active_timer {
-        spans.push(Span::styled(
+fn render_stage_and_timer_bar(frame: &mut Frame, app: &TuiApp, area: Rect) {
+    let stages = app.stages();
+    let max_width = area.width as usize;
+
+    let timer_span = if let Some(ref timer) = app.active_timer {
+        Span::styled(
             format!("⏱ {} {}m", timer.timer.item_id, live_minutes(timer)),
             style_alert(),
-        ));
+        )
     } else {
-        spans.push(Span::styled("⏱ IDLE", style_dim()));
-    }
+        Span::styled("⏱ IDLE", style_dim())
+    };
+    let timer_width = UnicodeWidthStr::width(timer_span.content.as_ref());
 
-    let divider = "─".repeat(area.width as usize);
+    let mut full_spans = build_stage_spans(&stages, &app.active_stage, " STAGES: ", " │ ", true);
+    full_spans.push(Span::styled("   ║   ", style_dark()));
+    full_spans.push(Span::styled("Scope: ", style_dim()));
+    full_spans.push(Span::styled(app.inferred_scope.clone(), style_base()));
+    full_spans.push(Span::styled("   ║   ", style_dark()));
+    full_spans.push(timer_span.clone());
+
+    let spans = if spans_display_width(&full_spans) <= max_width {
+        full_spans
+    } else {
+        let mut compact = build_stage_spans(&stages, &app.active_stage, " ", " │ ", true);
+        if spans_display_width(&compact) <= max_width {
+            if spans_display_width(&compact) + 3 + timer_width <= max_width {
+                compact.push(Span::styled(" ║ ", style_dark()));
+                compact.push(timer_span);
+            }
+            compact
+        } else {
+            let mut tight = build_stage_spans(&stages, &app.active_stage, " ", "│", false);
+            if spans_display_width(&tight) + 3 + timer_width <= max_width {
+                tight.push(Span::styled(" ║ ", style_dark()));
+                tight.push(timer_span);
+            }
+            tight
+        }
+    };
+
+    let divider = "─".repeat(max_width);
     let lines = vec![
         Line::from(spans),
         Line::from(Span::styled(divider, style_dark())),
@@ -400,9 +446,16 @@ fn render_items_pane(frame: &mut Frame, app: &mut TuiApp, area: Rect) {
             .collect()
     };
 
-    // Column width locks: ID Length(9), Sev Length(6), Status Length(11), Title Min(18)
+    // Dynamic ID column width: at least 9, expanding up to 16 for hash IDs (e.g. FEAT-7F3A2C)
+    let max_id_width = app
+        .items
+        .iter()
+        .map(|item| UnicodeWidthStr::width(item.id.as_str()))
+        .max()
+        .unwrap_or(0);
+    let id_col_width = max_id_width.clamp(9, 16) as u16;
     let widths = [
-        Constraint::Length(9),
+        Constraint::Length(id_col_width),
         Constraint::Length(6),
         Constraint::Length(11),
         Constraint::Min(18),
@@ -852,6 +905,22 @@ pub fn render_create_modal(frame: &mut Frame, create: &CreateModalState, area: R
     );
 }
 
+/// Truncates `text` to fit within `max_width` terminal display columns using
+/// Unicode character widths so double-width CJK/emoji glyphs never overflow.
+fn truncate_to_display_width(text: &str, max_width: usize) -> String {
+    let mut out = String::new();
+    let mut used_width = 0usize;
+    for ch in text.chars() {
+        let ch_width = UnicodeWidthChar::width(ch).unwrap_or(0);
+        if used_width + ch_width > max_width {
+            break;
+        }
+        out.push(ch);
+        used_width += ch_width;
+    }
+    out
+}
+
 /// Renders the `Done / Close` modal with pre-filled summary, Git `HEAD` SHA, and `[REQUIRED FIELD LOCK]`.
 pub fn render_close_modal(frame: &mut Frame, close: &CloseModalState, area: Rect) {
     let modal_rect = locked_centered_rect(62, 14, 74, area);
@@ -909,14 +978,7 @@ pub fn render_close_modal(frame: &mut Frame, close: &CloseModalState, area: Rect
     };
     let max_sum_chars = field_width.saturating_sub(2);
     let (sum_win, sum_offset) = if !close.summary_edited {
-        (
-            close
-                .summary
-                .chars()
-                .take(max_sum_chars)
-                .collect::<String>(),
-            0,
-        )
+        (truncate_to_display_width(&close.summary, max_sum_chars), 0)
     } else {
         input_scroll_window(&close.summary, max_sum_chars)
     };
@@ -1008,9 +1070,10 @@ pub fn render_close_modal(frame: &mut Frame, close: &CloseModalState, area: Rect
     frame.render_widget(Paragraph::new(footer).style(panel_base), chunks[3]);
 }
 
-/// Renders the 1-key stage move modal (`[1] Pre-Production`, `[2] Production`, `[3] Post-Production`).
+/// Renders the 1-key stage move modal for all registered project stages.
 pub fn render_move_modal(frame: &mut Frame, mv: &MoveModalState, area: Rect) {
-    let modal_rect = locked_centered_rect(56, 11, 68, area);
+    let min_height = (mv.stages.len() as u16).saturating_add(7).max(11);
+    let modal_rect = locked_centered_rect(56, min_height, 68, area);
     frame.render_widget(Clear, modal_rect);
     let panel_base = Style::default().fg(AMBER_PRIMARY).bg(PANEL_BG);
     let panel_bright = Style::default()
@@ -1040,7 +1103,7 @@ pub fn render_move_modal(frame: &mut Frame, mv: &MoveModalState, area: Rect) {
     )));
     lines.push(Line::from(""));
 
-    for (idx, (stage_id, stage_title)) in CANONICAL_PHASES.iter().enumerate() {
+    for (idx, (stage_id, stage_title)) in mv.stages.iter().enumerate() {
         let num = idx + 1;
         let is_selected = idx == mv.selected_stage_idx;
         let prefix = if is_selected { "▶ " } else { "  " };
@@ -1056,10 +1119,15 @@ pub fn render_move_modal(frame: &mut Frame, mv: &MoveModalState, area: Rect) {
     }
 
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
-        "Press [1/2/3] or [Enter] to Move │ [Esc] Cancel",
-        panel_dim,
-    )));
+    let shortcut_hint = if mv.stages.len() <= 3 {
+        "Press [1/2/3] or [Enter] to Move │ [Esc] Cancel".to_string()
+    } else {
+        format!(
+            "Press [1-{}] or [Enter] to Move │ [Esc] Cancel",
+            mv.stages.len().min(9)
+        )
+    };
+    lines.push(Line::from(Span::styled(shortcut_hint, panel_dim)));
 
     frame.render_widget(Paragraph::new(lines).style(panel_base), inner);
 }

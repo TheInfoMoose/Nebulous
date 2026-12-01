@@ -1,9 +1,10 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use backend_core::{
     resolve_phase_alias, CreateItemInput, IngestionOptions, ItemDetail, ItemLocation, ItemStatus,
-    ItemType, Result, Severity, TimerStatus, TrackerIndex, TrackerStorage, WhatsNextReport,
-    CANONICAL_PHASES,
+    ItemType, Result, Severity, TimerStatus, TrackerError, TrackerIndex, TrackerStorage,
+    WhatsNextReport, CANONICAL_PHASES,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::widgets::{ListState, TableState};
@@ -143,6 +144,7 @@ pub struct MoveModalState {
     pub item_id: String,
     pub item_title: String,
     pub current_stage: String,
+    pub stages: Vec<(String, String)>,
     pub selected_stage_idx: usize,
 }
 
@@ -233,6 +235,7 @@ pub struct TuiApp {
     pub modal: Option<ActiveModal>,
     pub status_message: Option<String>,
     pub should_quit: bool,
+    pub recurrence_counts: HashMap<(String, String, String), u32>,
 }
 
 impl TuiApp {
@@ -278,9 +281,33 @@ impl TuiApp {
             modal: None,
             status_message,
             should_quit: false,
+            recurrence_counts: HashMap::new(),
         };
         app.refresh()?;
         Ok(app)
+    }
+
+    /// Returns the ordered `(phase_id, phase_title)` stages from the project's phase registry,
+    /// falling back to `CANONICAL_PHASES` only when the registry is empty.
+    pub fn stages(&self) -> Vec<(String, String)> {
+        Self::stages_from_index(&self.index)
+    }
+
+    fn stages_from_index(index: &TrackerIndex) -> Vec<(String, String)> {
+        if index.project.phases.registry.is_empty() {
+            CANONICAL_PHASES
+                .iter()
+                .map(|(id, title)| ((*id).to_string(), (*title).to_string()))
+                .collect()
+        } else {
+            index
+                .project
+                .phases
+                .registry
+                .iter()
+                .map(|entry| (entry.id.clone(), entry.title.clone()))
+                .collect()
+        }
     }
 
     /// Reloads the `.tracker/` index, scopes, items, "What's Next" report, and selected item inspector.
@@ -290,6 +317,22 @@ impl TuiApp {
         self.whats_next = self.storage.compute_whats_next(self.cwd.as_deref())?;
         self.active_timer = self.whats_next.active_timer.clone();
         self.inferred_scope = self.whats_next.inferred_scope.clone();
+        self.recurrence_counts.clear();
+        for phase in &index.phases {
+            for sc in &phase.scopes {
+                for (_, stub) in sc.manifest.items.iter() {
+                    let count = self
+                        .storage
+                        .read_item_manifest(&phase.phase_id, &sc.scope_id, &stub.id)
+                        .map(|m| m.history.recurrence_count)
+                        .unwrap_or(0);
+                    self.recurrence_counts.insert(
+                        (phase.phase_id.clone(), sc.scope_id.clone(), stub.id.clone()),
+                        count,
+                    );
+                }
+            }
+        }
         self.index = index;
         self.rebuild_view();
         Ok(())
@@ -410,9 +453,9 @@ impl TuiApp {
                         }
                     }
                     let recurrence_count = self
-                        .storage
-                        .read_item_manifest(&phase.phase_id, &sc.scope_id, &stub.id)
-                        .map(|m| m.history.recurrence_count)
+                        .recurrence_counts
+                        .get(&(phase.phase_id.clone(), sc.scope_id.clone(), stub.id.clone()))
+                        .copied()
                         .unwrap_or(0);
 
                     self.items.push(ItemRow {
@@ -572,16 +615,22 @@ impl TuiApp {
             return;
         };
 
-        let selected_stage_idx = match current_stage.as_str() {
-            "pre_production" => 1,
-            "production" => 2,
-            _ => 0,
+        let stages = self.stages();
+        let selected_stage_idx = if stages.is_empty() {
+            0
+        } else {
+            let current_idx = stages
+                .iter()
+                .position(|(id, _)| id == &current_stage)
+                .unwrap_or(0);
+            (current_idx + 1) % stages.len()
         };
 
         self.modal = Some(ActiveModal::Move(MoveModalState {
             item_id,
             item_title,
             current_stage,
+            stages,
             selected_stage_idx,
         }));
     }
@@ -631,7 +680,14 @@ impl TuiApp {
                     if let Some((_, title)) =
                         CANONICAL_PHASES.iter().find(|(id, _)| *id == stage_id)
                     {
-                        let _ = self.storage.create_phase(&stage_id, *title, false);
+                        if let Err(err) = self.storage.create_phase(&stage_id, *title, false) {
+                            create.focused_field = CreateField::Stage;
+                            create.required_lock_field = Some(CreateField::Stage);
+                            self.modal = Some(ActiveModal::Create(create));
+                            self.status_message =
+                                Some(format!("Failed to create stage '{stage_id}': {err}"));
+                            return Ok(());
+                        }
                     }
                 }
                 if scope_id != "inbox" && self.storage.read_scope(&stage_id, &scope_id).is_err() {
@@ -643,13 +699,20 @@ impl TuiApp {
                         ));
                         return Ok(());
                     }
-                    let _ = self.storage.create_scope(
+                    if let Err(err) = self.storage.create_scope(
                         Some(&stage_id),
                         &scope_id,
                         &scope_id,
                         Vec::new(),
                         None,
-                    );
+                    ) {
+                        create.focused_field = CreateField::Scope;
+                        create.required_lock_field = Some(CreateField::Scope);
+                        self.modal = Some(ActiveModal::Create(create));
+                        self.status_message =
+                            Some(format!("Failed to create scope '{scope_id}': {err}"));
+                        return Ok(());
+                    }
                 }
                 let desc_opt = {
                     let trimmed = create.description.trim();
@@ -747,10 +810,11 @@ impl TuiApp {
                 self.status_message = Some(msg);
             }
             ActiveModal::Move(mv) => {
-                let target_stage = CANONICAL_PHASES
-                    .get(mv.selected_stage_idx)
-                    .map(|(id, _)| *id)
-                    .unwrap_or("production");
+                let Some((target_stage, _)) = mv.stages.get(mv.selected_stage_idx) else {
+                    self.status_message =
+                        Some("No target stage available to move item.".to_string());
+                    return Ok(());
+                };
                 let (loc, _) = self.storage.move_item_to_phase(&mv.item_id, target_stage)?;
                 self.modal = None;
                 self.active_stage = loc.phase_id.clone();
@@ -786,14 +850,13 @@ impl TuiApp {
             KeyCode::Char('q') | KeyCode::Esc => {
                 self.should_quit = true;
             }
-            KeyCode::Char('1') => {
-                self.switch_stage("pre_production")?;
-            }
-            KeyCode::Char('2') => {
-                self.switch_stage("production")?;
-            }
-            KeyCode::Char('3') => {
-                self.switch_stage("post_production")?;
+            KeyCode::Char(ch @ '1'..='9') => {
+                let idx = (ch as usize) - ('1' as usize);
+                let stages = self.stages();
+                if let Some((stage_id, _)) = stages.get(idx) {
+                    let stage_id = stage_id.clone();
+                    self.switch_stage(&stage_id)?;
+                }
             }
             KeyCode::Tab | KeyCode::Char('l') | KeyCode::Right => {
                 self.focus = self.focus.next();
@@ -939,11 +1002,13 @@ impl TuiApp {
                         };
                     }
                     CreateField::Stage => {
-                        create.stage = match create.stage.as_str() {
-                            "pre_production" => "post_production".to_string(),
-                            "production" => "pre_production".to_string(),
-                            _ => "production".to_string(),
-                        };
+                        let stages = Self::stages_from_index(&self.index);
+                        if !stages.is_empty() {
+                            let current = resolve_phase_alias(create.stage.trim());
+                            let idx = stages.iter().position(|(id, _)| id == current).unwrap_or(0);
+                            let prev = if idx == 0 { stages.len() - 1 } else { idx - 1 };
+                            create.stage = stages[prev].0.clone();
+                        }
                         if create.required_lock_field == Some(CreateField::Stage)
                             && !create.stage.trim().is_empty()
                         {
@@ -981,11 +1046,13 @@ impl TuiApp {
                         };
                     }
                     CreateField::Stage => {
-                        create.stage = match create.stage.as_str() {
-                            "pre_production" => "production".to_string(),
-                            "production" => "post_production".to_string(),
-                            _ => "pre_production".to_string(),
-                        };
+                        let stages = Self::stages_from_index(&self.index);
+                        if !stages.is_empty() {
+                            let current = resolve_phase_alias(create.stage.trim());
+                            let idx = stages.iter().position(|(id, _)| id == current).unwrap_or(0);
+                            let next = (idx + 1) % stages.len();
+                            create.stage = stages[next].0.clone();
+                        }
                         if create.required_lock_field == Some(CreateField::Stage)
                             && !create.stage.trim().is_empty()
                         {
@@ -1121,24 +1188,19 @@ impl TuiApp {
                 _ => {}
             },
             ActiveModal::Move(mv) => match key.code {
-                KeyCode::Char('1') => {
-                    mv.selected_stage_idx = 0;
-                    return self.submit_active_modal();
+                KeyCode::Char(ch @ '1'..='9') => {
+                    let idx = (ch as usize) - ('1' as usize);
+                    if idx < mv.stages.len() {
+                        mv.selected_stage_idx = idx;
+                        return self.submit_active_modal();
+                    }
                 }
-                KeyCode::Char('2') => {
-                    mv.selected_stage_idx = 1;
-                    return self.submit_active_modal();
+                KeyCode::Down | KeyCode::Char('j') | KeyCode::Tab if !mv.stages.is_empty() => {
+                    mv.selected_stage_idx = (mv.selected_stage_idx + 1) % mv.stages.len();
                 }
-                KeyCode::Char('3') => {
-                    mv.selected_stage_idx = 2;
-                    return self.submit_active_modal();
-                }
-                KeyCode::Down | KeyCode::Char('j') | KeyCode::Tab => {
-                    mv.selected_stage_idx = (mv.selected_stage_idx + 1) % CANONICAL_PHASES.len();
-                }
-                KeyCode::Up | KeyCode::Char('k') | KeyCode::BackTab => {
+                KeyCode::Up | KeyCode::Char('k') | KeyCode::BackTab if !mv.stages.is_empty() => {
                     mv.selected_stage_idx = if mv.selected_stage_idx == 0 {
-                        CANONICAL_PHASES.len() - 1
+                        mv.stages.len() - 1
                     } else {
                         mv.selected_stage_idx - 1
                     };
@@ -1158,7 +1220,7 @@ impl TuiApp {
                     self.scope_list_state.select(Some(self.selected_scope_idx));
                     self.selected_item_idx = 0;
                     self.detail_scroll = 0;
-                    self.refresh()?;
+                    self.rebuild_view();
                 }
             }
             PaneFocus::Items => {
@@ -1188,7 +1250,7 @@ impl TuiApp {
                     self.scope_list_state.select(Some(self.selected_scope_idx));
                     self.selected_item_idx = 0;
                     self.detail_scroll = 0;
-                    self.refresh()?;
+                    self.rebuild_view();
                 }
             }
             PaneFocus::Items => {
@@ -1212,13 +1274,28 @@ impl TuiApp {
 
     fn action_start_work(&mut self) -> Result<()> {
         let explicit_id = self.items.get(self.selected_item_idx).map(|r| r.id.clone());
-        let Ok(started) =
-            self.storage
+        let started =
+            match self
+                .storage
                 .start_work_item(explicit_id.as_deref(), None, self.cwd.as_deref())
-        else {
-            self.status_message = Some("No open or selected item to start.".to_string());
-            return Ok(());
-        };
+            {
+                Ok(started) => started,
+                Err(TrackerError::NotFound { .. }) => {
+                    self.status_message = Some("No open or selected item to start.".to_string());
+                    return Ok(());
+                }
+                Err(TrackerError::ValidationError(ref msg))
+                    if explicit_id.is_none()
+                        && msg.contains("No active timer or single in_progress item found") =>
+                {
+                    self.status_message = Some("No open or selected item to start.".to_string());
+                    return Ok(());
+                }
+                Err(err) => {
+                    self.status_message = Some(format!("Failed to start work: {err}"));
+                    return Ok(());
+                }
+            };
         let copy_status = match crate::clipboard::copy_text(&started.context.bounded_prompt) {
             Ok(crate::clipboard::CopyMethod::System) => "agent context copied".to_string(),
             Ok(crate::clipboard::CopyMethod::Osc52) => "agent context sent via OSC 52".to_string(),
@@ -1249,18 +1326,23 @@ impl TuiApp {
             return;
         };
 
-        if let Ok(bundle) = self.storage.export_agent_context(&id) {
-            let copy_status = match crate::clipboard::copy_text(&bundle.bounded_prompt) {
-                Ok(crate::clipboard::CopyMethod::System) => "agent context copied".to_string(),
-                Ok(crate::clipboard::CopyMethod::Osc52) => {
-                    "agent context sent via OSC 52".to_string()
-                }
-                Err(err) => format!("clipboard unavailable: {err}"),
-            };
-            self.selected_agent_prompt = Some(bundle.bounded_prompt);
-            self.status_message = Some(format!(
-                "Prepared bounded agent context for {id} ({copy_status})."
-            ));
+        match self.storage.export_agent_context(&id) {
+            Ok(bundle) => {
+                let copy_status = match crate::clipboard::copy_text(&bundle.bounded_prompt) {
+                    Ok(crate::clipboard::CopyMethod::System) => "agent context copied".to_string(),
+                    Ok(crate::clipboard::CopyMethod::Osc52) => {
+                        "agent context sent via OSC 52".to_string()
+                    }
+                    Err(err) => format!("clipboard unavailable: {err}"),
+                };
+                self.selected_agent_prompt = Some(bundle.bounded_prompt);
+                self.status_message = Some(format!(
+                    "Prepared bounded agent context for {id} ({copy_status})."
+                ));
+            }
+            Err(err) => {
+                self.status_message = Some(format!("Failed to export context for {id}: {err}"));
+            }
         }
     }
 
@@ -1292,7 +1374,11 @@ impl TuiApp {
             return Ok(());
         };
 
-        let target_id = top_rec.item_id.unwrap();
+        let Some(target_id) = top_rec.item_id else {
+            self.status_message =
+                Some("No recommended work item in What's Next queue.".to_string());
+            return Ok(());
+        };
         if let Some(ref phase_id) = top_rec.phase_id {
             if phase_id != &self.active_stage {
                 self.active_stage = phase_id.clone();
@@ -1300,12 +1386,21 @@ impl TuiApp {
         }
         self.selected_scope_idx = 0; // ALL SCOPES
         self.refresh()?;
+        if !self.items.iter().any(|i| i.id == target_id) && !self.filter_query.is_empty() {
+            self.filter_query.clear();
+            self.filter_editing = false;
+            self.rebuild_view();
+        }
         if let Some(pos) = self.items.iter().position(|i| i.id == target_id) {
             self.selected_item_idx = pos;
             self.item_table_state.select(Some(pos));
             self.focus = PaneFocus::Items;
             self.load_selected_item_detail();
             self.status_message = Some(format!("Jumped to What's Next focus: {target_id}"));
+        } else {
+            self.status_message = Some(format!(
+                "Recommended item {target_id} was not found in the current view."
+            ));
         }
         Ok(())
     }
