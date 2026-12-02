@@ -1144,3 +1144,45 @@ title = "Route MCP git_commit_documented dry_run: true through validate_document
 status = "closed"
 severity = "medium"
 created_at = "2026-12-02T01:01:21Z"
+
+[[items.tasks]]
+id = "TASK-0184"
+title = "Synchronize NEBULOUS_CONFIG_DIR test access in credential_hygiene.rs (BUG-0040) and tighten fetch_repo_with_auth_does_not_double_retry_auth_failure to observed == 1 (BUG-0046)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-02T04:57:19Z"
+
+[[items.tasks]]
+id = "TASK-0185"
+title = "Add allow_strip_passphrase policy variants to KeyPairManager::import_ssh_key_file and TrackerStorage::import_ssh_keypair (BUG-0042)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-02T04:57:19Z"
+
+[[items.tasks]]
+id = "TASK-0186"
+title = "Share storage::atomic::is_temp_atomic_path between git_sync and workflow::assist::infer_scope_from_git_dirty_files (BUG-0047)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-02T04:57:19Z"
+
+[[items.tasks]]
+id = "TASK-0187"
+title = "Add HEAD CAS protection and surface doc-rollback errors in git_commit_documented (BUG-0041)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-02T04:57:19Z"
+
+[[items.tasks]]
+id = "TASK-0188"
+title = "Skip .tracker/ rollback in close_item_and_commit when HEAD already advanced before a post-commit error (BUG-0043)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-02T04:57:19Z"
+
+[[items.tasks]]
+id = "TASK-0189"
+title = "Make MCP tool_record_rolling_update write component manifest once and roll back created/edited tracking items on manifest write failure (BUG-0054)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-02T04:57:19Z"

@@ -23,7 +23,7 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 - **Neon** never commits, never edits this file or the forbidden paths, and files bugs and scope lapses as **pending** neb items.
 - **Repeated failures** or a scope lapse defer the step. A step whose PRE_GATE then fails is deferred without running. Too many deferrals (`max(2, ceil(steps/3))`) stop the phase.
 
-**Phase goal (Phase 36):** Unblock the Linux/Windows CI matrix (`RUSTSEC-2026-0620` `curve25519-dalek >= 5.1.0` and Windows `cargo clippy --all-targets` test fixes) and resolve the Phase 35 review MCP follow-ups (`BUG-0060` explicit `--root` fallback hazard for `.mcpb`, `BUG-0059` `git_commit_documented` `dry_run` validation, plus `CHANGELOG.md` `[Unreleased]` sync) ahead of tagging `v0.2.0`.
+**Phase goal (Phase 37):** Clear all 7 parked low-severity `backend_core` bugs (`BUG-0040`, `BUG-0041`, `BUG-0042`, `BUG-0043`, `BUG-0046`, `BUG-0047`, `BUG-0054`): synchronize `NEBULOUS_CONFIG_DIR` test access and tighten the fetch-auth retry assertion, add SSH passphrase-stripping policy variants on `import_ssh_key_file` and `TrackerStorage::import_ssh_keypair`, share `is_temp_atomic_path` with `workflow::assist`, add `HEAD` CAS and rollback error surfacing to `git_commit_documented`, prevent `close_item_and_commit` from rolling back `.tracker/` after `HEAD` advances, and roll back tracking-item mutations in MCP `record_rolling_update` when component manifest writes fail.
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = step ID); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -33,11 +33,12 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 54A** | `/goal` | Update `curve25519-dalek` (`>= 5.1.0`) in `Cargo.lock` to clear `RUSTSEC-2026-0620` CI `cargo deny` failure | `Cargo.lock` | — |
-| 2 | **STEP 54B** | `/goal` | Fix Windows CI `cargo clippy --all-targets -- -D warnings` errors in `storage_integration.rs` and `credential_hygiene.rs` | `crates/backend_core/tests/storage_integration.rs`, `crates/backend_core/tests/credential_hygiene.rs` | — |
-| 3 | **STEP 54C** | `/goal` | Preserve explicit `--root` in `McpServer::discover` so `resolve_active_storage` never falls back to global `active_project` or CWD (`BUG-0060`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
-| 4 | **STEP 54D** | `/goal` | Route MCP `git_commit_documented` `dry_run: true` through `validate_documented_commit` (`BUG-0059`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
-| 5 | **STEP 54E** | `/goal` | Update `CHANGELOG.md` `[Unreleased]` for Phase 36 MCP fixes (`BUG-0060`, `BUG-0059`) and `curve25519-dalek` security update | `CHANGELOG.md` | — |
+| 1 | **STEP 55A** | `/goal` | Synchronize `NEBULOUS_CONFIG_DIR` test access in `credential_hygiene.rs` (`BUG-0040`) and tighten `fetch_repo_with_auth_does_not_double_retry_auth_failure` to `observed == 1` (`BUG-0046`) | `crates/backend_core/tests/credential_hygiene.rs`, `crates/backend_core/tests/git_safety.rs` | — |
+| 2 | **STEP 55B** | `/goal` | Add `allow_strip_passphrase` policy variants to `KeyPairManager::import_ssh_key_file` and `TrackerStorage::import_ssh_keypair` (`BUG-0042`) | `crates/backend_core/src/crypto/keys.rs`, `crates/backend_core/tests/credential_hygiene.rs` | `STEP 55A` |
+| 3 | **STEP 55C** | `/goal` | Share `storage::atomic::is_temp_atomic_path` between `git_sync` and `workflow::assist::infer_scope_from_git_dirty_files` (`BUG-0047`) | `crates/backend_core/src/storage/atomic.rs`, `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/src/workflow/assist.rs`, `crates/backend_core/tests/workflow_integration.rs` | — |
+| 4 | **STEP 55D** | `/goal` | Add `HEAD` CAS protection and surface doc-rollback errors in `git_commit_documented` (`BUG-0041`) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/tests/git_safety.rs` | — |
+| 5 | **STEP 55E** | `/goal` | Skip `.tracker/` rollback in `close_item_and_commit` when `HEAD` already advanced before a post-commit error (`BUG-0043`) | `crates/backend_core/src/workflow/lifecycle.rs` | — |
+| 6 | **STEP 55F** | `/goal` | Make MCP `tool_record_rolling_update` write component manifest once and roll back created/edited tracking items on manifest write failure (`BUG-0054`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
 
 ### Completed
 
@@ -281,18 +282,23 @@ Rows 1–12 are recorded from git history; their `POST_GATE`s weren't re-run whe
 | **STEP 53D** | **COMPLETED** (`ea92717`) | `/goal` | Update `.github/workflows/release.yml` to pack, hash, and smoke-test `.mcpb` and attach it to GitHub Releases (`TASK-0104` / deferred `STEP 43D`; `TASK-0176` closed) | `.github/workflows/release.yml` |
 | **STEP 53E** | **COMPLETED** (`ba2c7c8`) | `/goal` | Add `publish-registry` job behind `mcp-registry` approval with cosign-verified `mcp-publisher` in `.github/workflows/release.yml` (`TASK-0105` / deferred `STEP 43E`; `TASK-0177` closed) | `.github/workflows/release.yml` |
 | **STEP 53F** | **COMPLETED** (`dee3e9f`) | `/goal` | Update `CHANGELOG.md`, `README.md`, and `docs/USAGE.md` for Phase 34–35 changes and `v0.2.0` `.mcpb`/MCP Registry release (`TASK-0106` / deferred `STEP 43F`; `TASK-0178` closed) | `CHANGELOG.md`, `README.md`, `docs/USAGE.md` |
+| **STEP 54A** | **COMPLETED** (`1da3022`) | `/goal` | Update `curve25519-dalek` (`>= 5.1.0`) in `Cargo.lock` to clear `RUSTSEC-2026-0620` CI `cargo deny` failure (`TASK-0179` closed) | `Cargo.lock` |
+| **STEP 54B** | **COMPLETED** (`049a269`) | `/goal` | Fix Windows CI `cargo clippy --all-targets -- -D warnings` errors in `storage_integration.rs` and `credential_hygiene.rs` (`TASK-0180` closed) | `crates/backend_core/tests/storage_integration.rs`, `crates/backend_core/tests/credential_hygiene.rs` |
+| **STEP 54C** | **COMPLETED** (`fe4564c`) | `/goal` | Preserve explicit `--root` in `McpServer::discover` so `resolve_active_storage` never falls back to global `active_project` or CWD (`BUG-0060` closed; `TASK-0181` closed) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` |
+| **STEP 54D** | **COMPLETED** (`5f9ebcb`) | `/goal` | Route MCP `git_commit_documented` `dry_run: true` through `validate_documented_commit` (`BUG-0059` closed; `TASK-0182` closed) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` |
+| **STEP 54E** | **COMPLETED** (`15ab7c7`) | `/goal` | Update `CHANGELOG.md` `[Unreleased]` for Phase 36 MCP fixes (`BUG-0060`, `BUG-0059`) and `curve25519-dalek` security update (`TASK-0183` closed) | `CHANGELOG.md` |
 
 
 ### Future phases
 
 Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the contract step blocks just before each phase starts.
 
-- **Post-Phase 36 `[USER]` Release & Verification (`v0.2.0`):**
+- **Post-Phase 37 `[USER]` Release & Verification (`v0.2.0`):**
   - Push `main` (without tag) and confirm CI matrix green across Linux/macOS/Windows.
   - Create protected GitHub environment `mcp-registry` with required reviewer before tagging.
   - Run `scripts/bump-version.sh 0.2.0`, commit, tag `v0.2.0`, push, inspect the released `.mcpb` (`TASK-0107`), approve `publish-registry`, and verify the live MCP Registry listing (`TASK-0108`).
 - **Future maintenance phases (as prioritized after `v0.2.0`):**
-  - Low-severity parked bug fixes (`BUG-0040`–`BUG-0043`, `BUG-0046`, `BUG-0047`, `BUG-0054`) and parked tasks (`TASK-0085`, `TASK-0086`, `TASK-0094`, `TASK-0110` KDF migration, `TASK-0111`, `TASK-0113`, `TASK-0116`).
+  - Parked tasks (`TASK-0085` `jiff` 1.0, `TASK-0086` stagnant pending warnings, `TASK-0094` MCP `2026-07-28` `server/discover`, `TASK-0110` KDF migration, `TASK-0111` `ssh-key` 0.7.0 stable, `TASK-0113` `commands/mod.rs` split, `TASK-0116` `lib.rs` wildcard re-exports).
 
 ### Open Questions
 
@@ -328,6 +334,9 @@ Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the c
 
 **Recorded decisions (2026-12-01, Phase 36, user):**
 - **Phase 36 scope:** Focused 5-step pre-`v0.2.0` phase (`STEP 54A`–`STEP 54E`) combining both active CI matrix blockers (`RUSTSEC-2026-0620` `curve25519-dalek 5.0.0 -> >= 5.1.0` on Ubuntu `cargo deny`, and Windows `cargo clippy --all-targets` failures in `storage_integration.rs` + `credential_hygiene.rs`) with both Phase 35 MCP review follow-ups (`BUG-0060` explicit `--root` fallback hazard for `.mcpb` and `BUG-0059` `git_commit_documented` `dry_run: true` validation) and `CHANGELOG.md` `[Unreleased]` sync; keep older low-severity parked items (`BUG-0040`–`BUG-0043`, `BUG-0046`, `BUG-0047`, `BUG-0054`) parked.
+
+**Recorded decisions (2026-12-01, Phase 37, user):**
+- **Phase 37 scope:** 6-step low-severity parked bug sweep (`STEP 55A`–`STEP 55F`) clearing all 7 remaining pending `backend_core` bugs (`BUG-0040`, `BUG-0041`, `BUG-0042`, `BUG-0043`, `BUG-0046`, `BUG-0047`, `BUG-0054`); keep parked tasks (`TASK-0085`, `TASK-0086`, `TASK-0094`, `TASK-0110` KDF migration, `TASK-0111`, `TASK-0113`, `TASK-0116`) parked.
 
 **Open before future phases:**
 - None currently open before `v0.2.0` user release steps (`TASK-0107`, `TASK-0108`).
@@ -3798,6 +3807,343 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && bash scripts/bump-version.sh --dry-run 0.2.0 && grep -qx '## \[Unreleased\]' CHANGELOG.md && grep -qx '## \[0.1.0\] - 2026-11-18' CHANGELOG.md && grep -qF 'TrackerRootNotFound' CHANGELOG.md && grep -qF 'validate_documented_commit' CHANGELOG.md && grep -qF 'RUSTSEC-2026-0620' CHANGELOG.md && test "$(git show HEAD:CHANGELOG.md | sed -n '/^## \[0.1.0\]/,$p' | sha256sum)" = "$(sed -n '/^## \[0.1.0\]/,$p' CHANGELOG.md | sha256sum)" && grep -q '^version = "0.1.0"' Cargo.toml
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+## Phase 37 Step Contracts
+
+### STEP 55A: Synchronize `NEBULOUS_CONFIG_DIR` test access in `credential_hygiene.rs` (`BUG-0040`) and tighten `git_safety.rs` retry assertion (`BUG-0046`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 55A: Guard process-global `NEBULOUS_CONFIG_DIR` access in `credential_hygiene.rs` with a shared `Mutex` (`BUG-0040`) and tighten `fetch_repo_with_auth_does_not_double_retry_auth_failure` to assert `observed == 1` (`BUG-0046`). (Advances: BUG-0040, BUG-0046)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/tests/credential_hygiene.rs
+  - crates/backend_core/tests/git_safety.rs
+READ_ONLY_REFS:
+  - crates/backend_core/tests/credential_hygiene.rs:219-340 (vault_ssh_key_is_used_from_memory_and_ssh_cache_is_never_created, vault_only_manager_does_not_fall_back_to_global_keyring_store)
+  - crates/backend_core/tests/git_safety.rs:890-961 (fetch_repo_with_auth_does_not_double_retry_auth_failure)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify production code under `crates/backend_core/src/`.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Eliminate the parallel test race on process-global `NEBULOUS_CONFIG_DIR` in `credential_hygiene.rs` and ensure `fetch_repo_with_auth_does_not_double_retry_auth_failure` fails if the mock 401 server is never contacted.
+
+Contract & Behavior:
+  1. `crates/backend_core/tests/credential_hygiene.rs`:
+     - Define a module-level `static CONFIG_DIR_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());` (handling lock poisoning via `unwrap_or_else(|e| e.into_inner())` so one panicking test does not cascade).
+     - Guard every reader and mutator of `NEBULOUS_CONFIG_DIR` / `nebulous_config_dir()` in `credential_hygiene.rs` with `CONFIG_DIR_ENV_LOCK`, including:
+       - `vault_ssh_key_is_used_from_memory_and_ssh_cache_is_never_created` (hold the lock from before reading `nebulous_config_dir()` through the final `global_cache.exists()` assertion).
+       - `vault_only_manager_does_not_fall_back_to_global_keyring_store` (promote its env guard to a reusable module-level guard struct that acquires `CONFIG_DIR_ENV_LOCK` before reading/setting `NEBULOUS_CONFIG_DIR` and restores the previous env value inside `Drop` before releasing the mutex guard).
+     - Keep all existing assertions in both tests intact.
+  2. `crates/backend_core/tests/git_safety.rs`:
+     - In `fetch_repo_with_auth_does_not_double_retry_auth_failure`, replace the `assert!(observed <= 1, ...)` check with `assert_eq!(observed, 1, ...)` so `observed == 0` (server never contacted) fails the test and `observed > 1` (double retry) fails the test.
+
+Must still work:
+  - All existing tests in `credential_hygiene` and `git_safety` pass under parallel `cargo test --workspace` execution without flakiness.
+  - Cross-platform compilation under Linux, macOS, and Windows with `-D warnings` (no unused imports or dead-code warnings).
+
+Drops: none
+
+Tests:
+  - `vault_ssh_key_is_used_from_memory_and_ssh_cache_is_never_created` and `vault_only_manager_does_not_fall_back_to_global_keyring_store` in `credential_hygiene.rs`: run concurrently in the same test binary while holding `CONFIG_DIR_ENV_LOCK` -> both pass without seeing each other's `NEBULOUS_CONFIG_DIR`.
+  - `fetch_repo_with_auth_does_not_double_retry_auth_failure` in `git_safety.rs`: runs `fetch_repo_with_auth` against the local 401 mock HTTP listener -> `result.is_err()` and `assert_eq!(observed, 1, ...)`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'static CONFIG_DIR_ENV_LOCK' crates/backend_core/tests/credential_hygiene.rs && grep -qE 'observed, 1' crates/backend_core/tests/git_safety.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 55B: Add `allow_strip_passphrase` policy variants to `KeyPairManager::import_ssh_key_file` and `TrackerStorage::import_ssh_keypair` (`BUG-0042`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 55B: Add `KeyPairManager::import_ssh_key_file_with_policy` and `TrackerStorage::import_ssh_keypair_with_policy` so every SSH import entry point supports `allow_strip_passphrase` policy gating (`BUG-0042`). (Advances: BUG-0042)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/crypto/keys.rs
+  - crates/backend_core/tests/credential_hygiene.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/crypto/keys.rs:126-210 (KeyPairManager::import_ssh_keypair, import_ssh_keypair_with_policy, import_ssh_key_file)
+  - crates/backend_core/src/crypto/keys.rs:380-424 (TrackerStorage::keypair_manager, import_ssh_keypair, delete_ssh_keypair)
+  - crates/backend_core/tests/credential_hygiene.rs:537-620 (import_ssh_keypair_with_policy_guards_passphrase_stripping)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change the signatures or default behavior of existing `import_ssh_keypair` or `import_ssh_key_file` methods.
+
+[PRE_GATE]
+grep -qE 'static CONFIG_DIR_ENV_LOCK' crates/backend_core/tests/credential_hygiene.rs
+
+[MUTATION_SPEC]
+Goal: Expose policy-guarded SSH key import variants on both `KeyPairManager` (file path) and `TrackerStorage` (project-bound credential account) with identical passphrase-stripping semantics to `KeyPairManager::import_ssh_keypair_with_policy`.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/crypto/keys.rs`:
+     - Add `pub fn import_ssh_key_file_with_policy(&self, account: &str, private_key_path: impl AsRef<Path>, passphrase: Option<&str>, allow_strip_passphrase: bool) -> Result<SshKeyPairRecord>` on `KeyPairManager`:
+       - Reads `private_key_path` into `Zeroizing<String>` (returning `TrackerError::Io { path, source }` on read failure) and delegates to `self.import_ssh_keypair_with_policy(account, &raw, passphrase, allow_strip_passphrase)`.
+     - Update `KeyPairManager::import_ssh_key_file` to delegate to `self.import_ssh_key_file_with_policy(account, private_key_path, passphrase, true)` (preserving existing signature and behavior).
+     - Add `pub fn import_ssh_keypair_with_policy(&self, private_key_openssh: &str, passphrase: Option<&str>, allow_strip_passphrase: bool) -> Result<SshKeyPairRecord>` on `TrackerStorage`:
+       - Resolves `account = self.require_credential_account()?` and `manager = self.keypair_manager()?`, then delegates to `manager.import_ssh_keypair_with_policy(&account, private_key_openssh, passphrase, allow_strip_passphrase)`.
+     - Update `TrackerStorage::import_ssh_keypair` to delegate to `self.import_ssh_keypair_with_policy(private_key_openssh, passphrase, true)` (preserving existing signature and behavior).
+  2. Policy invariants (inherited from `KeyPairManager::import_ssh_keypair_with_policy`):
+     - Encrypted OpenSSH key with `allow_strip_passphrase == false` returns `Err(TrackerError::ValidationError(_))` mentioning `allow_strip_passphrase` and does not persist anything to the vault/keyring.
+     - Encrypted OpenSSH key with `allow_strip_passphrase == true` and valid passphrase decrypts, persists, and returns `Ok(record)` with `record.passphrase_stripped == true`.
+     - Unencrypted OpenSSH key with `allow_strip_passphrase == false` succeeds with `record.passphrase_stripped == false`.
+
+Must still work:
+  - Existing `KeyPairManager::import_ssh_key_file`, `KeyPairManager::import_ssh_keypair`, `KeyPairManager::import_ssh_keypair_with_policy`, and `TrackerStorage::import_ssh_keypair` callers and tests remain untouched and green.
+  - `TrackerStorage::import_ssh_keypair_with_policy` tests must isolate `NEBULOUS_CONFIG_DIR` under `CONFIG_DIR_ENV_LOCK` and clean up any stored test account via `delete_ssh_keypair()` so host keyrings are never polluted.
+
+Drops: none
+
+Tests:
+  - `import_ssh_key_file_with_policy_guards_passphrase_stripping` in `crates/backend_core/tests/credential_hygiene.rs`: writes an encrypted OpenSSH key and an unencrypted OpenSSH key to a `TempDir`, calls `KeyPairManager::vault_only(...).import_ssh_key_file_with_policy(...)` -> rejects encrypted key when `allow_strip_passphrase == false` (`ValidationError`, `!has_ssh_keypair`), accepts encrypted key when `allow_strip_passphrase == true` (`passphrase_stripped == true`), and accepts unencrypted key when `allow_strip_passphrase == false` (`passphrase_stripped == false`).
+  - `tracker_storage_import_ssh_keypair_with_policy_guards_passphrase_stripping` in `crates/backend_core/tests/credential_hygiene.rs`: under `CONFIG_DIR_ENV_LOCK` with `NEBULOUS_CONFIG_DIR` pointing at a `TempDir`, binds a reserved test account (`testuser/policy_storage`), calls `storage.import_ssh_keypair_with_policy(...)` -> rejects encrypted key with `allow_strip_passphrase == false` (`ValidationError`, key not persisted), accepts encrypted key with `allow_strip_passphrase == true` (`passphrase_stripped == true`), accepts unencrypted key with `allow_strip_passphrase == false` (`passphrase_stripped == false`), and deletes the test keypair on cleanup.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'pub fn import_ssh_key_file_with_policy\(' crates/backend_core/src/crypto/keys.rs && grep -qE 'pub fn import_ssh_keypair_with_policy\(' crates/backend_core/src/crypto/keys.rs && grep -qE 'fn import_ssh_key_file_with_policy_guards_passphrase_stripping' crates/backend_core/tests/credential_hygiene.rs && grep -qE 'fn tracker_storage_import_ssh_keypair_with_policy_guards_passphrase_stripping' crates/backend_core/tests/credential_hygiene.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 55C: Share `storage::atomic::is_temp_atomic_path` between `git_sync` and `workflow::assist` (`BUG-0047`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 55C: Move `is_temp_atomic_path` into `storage::atomic` as a shared `pub(crate)` helper and use it in `workflow::assist::infer_scope_from_git_dirty_files` instead of `norm.contains(".tmp.")` (`BUG-0047`). (Advances: BUG-0047)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/storage/atomic.rs
+  - crates/backend_core/src/git_sync/mod.rs
+  - crates/backend_core/src/workflow/assist.rs
+  - crates/backend_core/tests/workflow_integration.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/storage/atomic.rs:182-223 (create_unique_temp_file temp filename format)
+  - crates/backend_core/src/git_sync/mod.rs:610-645 (is_temp_atomic_path, temp_atomic_filter)
+  - crates/backend_core/src/git_sync/mod.rs:2346-2359 (is_temp_atomic_path_only_matches_atomic_temp_suffix)
+  - crates/backend_core/src/workflow/assist.rs:886-937 (infer_scope_from_git_dirty_files)
+  - crates/backend_core/tests/workflow_integration.rs:1672-1775 (test_infer_scope_from_context_all_priority_levels)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change atomic temp filename generation in `create_unique_temp_file` or touch `watcher/mod.rs`.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Ensure legitimate workspace files containing `.tmp.` (such as `crates/backend_core/src/foo.tmp.rs`) participate in git-based scope inference while Nebulous atomic write temps (`.<name>.tmp.<pid>.<seq>`) are still skipped using one shared matcher.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/storage/atomic.rs`:
+     - Export `pub(crate) fn is_temp_atomic_path(path: &str) -> bool` with the exact predicate matching Nebulous atomic temp basenames (`.tmp.<digits>.<digits>` at the end of the basename, handling both `/` and `\` separators; rejecting non-atomic names like `src/foo.tmp.rs`, `src/notes.tmp.txt`, `.tmp.abc.def`).
+  2. `crates/backend_core/src/git_sync/mod.rs`:
+     - Remove the duplicate private `fn is_temp_atomic_path` definition and import `crate::storage::atomic::is_temp_atomic_path`.
+     - Keep all existing callers (`temp_atomic_filter`, status/staging checks) and the existing unit test `is_temp_atomic_path_only_matches_atomic_temp_suffix` passing unchanged.
+  3. `crates/backend_core/src/workflow/assist.rs`:
+     - Import `crate::storage::atomic::is_temp_atomic_path`.
+     - In `infer_scope_from_git_dirty_files`, replace `norm.contains(".tmp.")` with `is_temp_atomic_path(&norm)` so legitimate `.tmp.` workspace files are matched against scopes while Nebulous atomic temp files are skipped.
+
+Must still work:
+  - `test_infer_scope_from_context_all_priority_levels` and `whats_next_inferred_scope_matches_infer_scope_from_context` in `workflow_integration.rs`.
+  - `is_temp_atomic_path_only_matches_atomic_temp_suffix` in `git_sync/mod.rs`.
+  - `.tracker` and `.tracker/...` paths remain ignored by `infer_scope_from_git_dirty_files`.
+
+Drops: none
+
+Tests:
+  - `infer_scope_includes_non_atomic_tmp_files_and_skips_atomic_temp_files` in `crates/backend_core/tests/workflow_integration.rs`: initializes a git-backed tracker with two non-inbox scopes (`backend_core` targeting `crates/backend_core` and `cli_app` targeting `crates/cli_app`, clean initial commit); creates only `crates/backend_core/src/foo.tmp.rs` -> `storage.infer_scope_from_context(None)` returns `"backend_core"`; removes `foo.tmp.rs` and creates only an atomic temp file `crates/backend_core/.item.toml.tmp.1234.5` -> `storage.infer_scope_from_context(None)` skips it and returns `"inbox"`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'pub\(crate\) fn is_temp_atomic_path\(' crates/backend_core/src/storage/atomic.rs && grep -qE 'is_temp_atomic_path' crates/backend_core/src/workflow/assist.rs && grep -qE 'fn infer_scope_includes_non_atomic_tmp_files_and_skips_atomic_temp_files' crates/backend_core/tests/workflow_integration.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 55D: Add `HEAD` CAS protection and surface doc-rollback errors in `git_commit_documented` (`BUG-0041`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 55D: Replace unconditional force ref update in `git_commit_documented` (`auto_append_to_desc`) with `HEAD` compare-and-swap protection and surface rollback errors if restoring `.tracker/` fails (`BUG-0041`). (Advances: BUG-0041)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/git_sync/mod.rs
+  - crates/backend_core/tests/git_safety.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/git_sync/mod.rs:2081-2251 (TrackerStorage::git_commit_documented)
+  - crates/backend_core/src/workflow/lifecycle.rs:639-668 (rollback_close_and_commit error-surfacing pattern)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change `DocumentedCommitInput`, `DocumentedCommitOutcome`, or non-auto-append commit semantics.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Prevent `git_commit_documented` (when `auto_append_to_desc` is enabled) from silently overwriting concurrent commits on the branch or detached `HEAD`, and surface any `.tracker/` rollback errors instead of discarding them.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/git_sync/mod.rs` — `HEAD` compare-and-swap in `git_commit_documented`:
+     - Capture the initial `HEAD` symbolic target (`Option<String>`) alongside `parent_commit` before writing commits.
+     - Extract a testable helper (e.g., `advance_head_cas`) used by the `auto_append_to_desc` path when advancing the ref to `doc_commit_oid`:
+       - Re-read `HEAD` and verify its symbolic target still matches the initial target; if `HEAD` switched branches or toggled attached/detached state, return `Err(TrackerError::GitError(_))` without modifying any ref.
+       - When `expected_parent_oid` is `Some(parent_oid)`: atomically update the target ref (`symbolic` branch ref, or `"HEAD"` when detached) using `repo.reference_matching(target_ref, new_oid, true, parent_oid, log_message)`; if the ref moved concurrently, fail with `TrackerError::GitError` and leave the concurrent commit intact.
+       - When `expected_parent_oid` is `None` (unborn branch): require a symbolic branch target and create it with `repo.reference(symbolic, new_oid, false, log_message)` (`force = false`) so a concurrently created branch is never overwritten.
+  2. `crates/backend_core/src/git_sync/mod.rs` — rollback error surfacing on `doc_result` failure:
+     - Extract a testable helper (e.g., `rollback_documented_fix`) invoked in the `Err(err)` arm of `doc_result`.
+     - Restore `item.toml`/`desc.md` (`write_item_detail`) and parent indexes (`sync_parent_indexes_for_item`), collecting any errors from either call instead of discarding them with `let _ =`.
+     - If both rollback steps succeed, return the original `err`. If either rollback step fails, return `TrackerError::GitError` containing both the original error message and every rollback error message (matching the pattern in `lifecycle.rs::rollback_close_and_commit`).
+
+Must still work:
+  - Normal `git_commit_documented` commits with `auto_append_to_desc = true` on symbolic branches, detached `HEAD`, and unborn initial repositories.
+  - All existing `git_safety` and `workflow_integration` documented-commit tests.
+
+Drops: none
+
+Tests:
+  - `advance_head_cas_rejects_concurrent_head_move_and_branch_switch` in `crates/backend_core/src/git_sync/mod.rs` (`mod tests`): exercises the CAS helper against a real `git2::Repository` for (a) concurrent commit on same branch -> returns `Err` and leaves the concurrent commit at `HEAD`, (b) `HEAD` switched to another branch -> returns `Err` and leaves both branches untouched, (c) unborn branch already created concurrently -> returns `Err` and preserves the existing branch commit, and (d) matching symbolic branch, matching detached `HEAD`, and matching unborn branch -> all succeed and advance `HEAD`.
+  - `rollback_documented_fix_surfaces_rollback_errors` in `crates/backend_core/src/git_sync/mod.rs` (`mod tests`): initializes a tracker with an item, replaces `.tracker` with a regular file (deterministic across OSes and root), calls the doc rollback helper with a simulated `TrackerError::GitError` -> returned `TrackerError::GitError` includes the original error and both rollback errors (item detail + parent index sync).
+  - `git_commit_documented_rolls_back_doc_edit_when_ref_update_fails` in `crates/backend_core/tests/git_safety.rs`: creates a lockfile at `<git_dir>/<symbolic_head_ref>.lock` (resolved dynamically from `HEAD`, never hardcoding `main`/`master`) so ref update fails inside `doc_result` after `write_item_detail`, calls `storage.git_commit_documented(...)` with `auto_append_to_desc = true` and a linked `item_id` -> returns `Err`, `HEAD` is unchanged, and `item.toml` (`history.previous_fixes`) plus `desc.md` match the pre-call snapshot.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'reference_matching' crates/backend_core/src/git_sync/mod.rs && grep -qE 'fn advance_head_cas_rejects_concurrent_head_move_and_branch_switch' crates/backend_core/src/git_sync/mod.rs && grep -qE 'fn rollback_documented_fix_surfaces_rollback_errors' crates/backend_core/src/git_sync/mod.rs && grep -qE 'fn git_commit_documented_rolls_back_doc_edit_when_ref_update_fails' crates/backend_core/tests/git_safety.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 55E: Skip `.tracker/` rollback in `close_item_and_commit` when `HEAD` already advanced (`BUG-0043`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 55E: Guard `close_item_and_commit` rollback on whether `HEAD` actually changed so post-commit index sync failures never revert `.tracker/` on disk behind a committed `HEAD` (`BUG-0043`). (Advances: BUG-0043)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/workflow/lifecycle.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/workflow/lifecycle.rs:567-668 (close_item_and_commit, rollback_close_and_commit)
+  - crates/backend_core/src/workflow/lifecycle.rs:1170-1297 (init_git_tracker, close_item_and_commit tests)
+  - crates/backend_core/src/git_sync/mod.rs:2081-2251 (git_commit_documented, sync_user_index_paths call)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change `close_item_and_commit`'s public signature or alter rollback behavior when `HEAD` did not advance.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Ensure `close_item_and_commit` never leaves `.tracker/` on disk rolled back to `open` while `HEAD` already contains the closing commit(s) if a post-commit step such as `sync_user_index_paths` fails.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/workflow/lifecycle.rs` (`TrackerStorage::close_item_and_commit`):
+     - Inside `self.with_write_lock`, after `validate_documented_commit` succeeds and before mutating `.tracker/` or calling `git_commit_documented`, record `head_before: Option<git2::Oid>` from the discovered repository (`repo.head().ok().and_then(|h| h.peel_to_commit().ok()).map(|c| c.id())`).
+     - When `commit_result` returns `Err(commit_err)`:
+       - Re-read `head_after: Option<git2::Oid>` from the repository.
+       - If `head_after != head_before` (including unborn `None` -> `Some(oid)`):
+         - Do **not** call `rollback_close_and_commit`; preserve the closed/merged `.tracker/` state on disk and keep the stopped timer stopped so disk matches `HEAD`.
+         - Return `Err(TrackerError::GitError(_))` stating that `HEAD` already advanced (including the new short SHA when available), `.tracker/` on disk was preserved rather than rolled back, and including the underlying `commit_err` message.
+       - If `head_after == head_before`:
+         - Call `self.rollback_close_and_commit(&loc, &detail_snapshot, timer_snapshot.as_ref(), commit_err)` exactly as before.
+
+Must still work:
+  - `close_item_and_commit_waits_for_write_lock` and `close_item_and_commit_surfaces_rollback_failure` in `lifecycle.rs`.
+  - Normal `close_item_and_commit` (`neb done -c`) success path and pre-commit rollback path (e.g., validation failure or ref-update failure).
+
+Drops: none
+
+Tests:
+  - `close_item_and_commit_preserves_tracker_when_head_already_advanced` in `crates/backend_core/src/workflow/lifecycle.rs` (`mod tests`): uses `init_git_tracker()`, starts a timer on `BUG-0001`, creates `.git/index.lock` so `git_commit_documented` advances `HEAD` and then fails in `sync_user_index_paths`, calls `storage.close_item_and_commit("BUG-0001", "resolve bug after commit", None, false, &[])` -> returns `Err(TrackerError::GitError(msg))` mentioning both `HEAD` advancing and the underlying index failure, `HEAD` has advanced with the closing commit, `BUG-0001` remains `ItemStatus::Closed` on disk, and `read_active_timer()` is `None` (timer not restored).
+  - `close_item_and_commit_rolls_back_when_head_did_not_advance` in `crates/backend_core/src/workflow/lifecycle.rs` (`mod tests`): uses `init_git_tracker()`, starts a timer on `BUG-0001`, resolves the current symbolic branch from `HEAD` and creates `<git_dir>/<symbolic_ref>.lock` so `git_commit_documented` fails before advancing `HEAD`, calls `storage.close_item_and_commit(...)` -> returns `Err`, `HEAD` is unchanged, `BUG-0001` is restored to `ItemStatus::Open` on disk, and `read_active_timer()` still returns the active timer on `BUG-0001`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn close_item_and_commit_preserves_tracker_when_head_already_advanced' crates/backend_core/src/workflow/lifecycle.rs && grep -qE 'fn close_item_and_commit_rolls_back_when_head_did_not_advance' crates/backend_core/src/workflow/lifecycle.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 55F: Roll back tracking-item mutations in MCP `tool_record_rolling_update` on manifest write failure (`BUG-0054`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 55F: Persist component dependency and rolling-update changes in one manifest write inside MCP `tool_record_rolling_update` and roll back newly created or edited tracking items if writing the manifest fails (`BUG-0054`). (Advances: BUG-0054)
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/mcp/mod.rs
+  - crates/backend_core/tests/mcp_protocol.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/mcp/mod.rs:1879-2005 (McpServer::tool_record_rolling_update)
+  - crates/backend_core/src/ingestion/mod.rs:536-649 (read_component_manifest, write_component_manifest)
+  - crates/backend_core/src/ingestion/mod.rs:800-828 (record_component_rolling_update)
+  - crates/backend_core/tests/mcp_protocol.rs:977-1045 (record_rolling_update_does_not_mutate_manifest_when_create_item_fails)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change the MCP `record_rolling_update` JSON schema, tool name, response keys, or `TrackerStorage::record_component_rolling_update` public API.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Guarantee MCP `record_rolling_update` leaves neither an orphaned tracking item (and incremented `project.toml` counter) nor an orphaned `desc.md` append if persisting `nebulous.component.toml` fails after the tracking-item step.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/mcp/mod.rs` (`McpServer::tool_record_rolling_update`, inside `storage.with_write_lock`):
+     - Snapshot rollback state before mutating tracking items:
+       - Existing `tracked_item_id` branch: snapshot `(loc, original_description_markdown)` before calling `storage.write_item_desc(...)`.
+       - `create_tracking_item` branch: snapshot `project.counters` (`storage.read_project()?.counters`) before calling `storage.create_item(...)`, and retain the created `ItemLocation`.
+     - Apply both the dependency upsert (insert missing `ComponentDependency` or update existing matching dependency's `current_version = new_ver`) and `manifest.rolling_updates.push(entry)` in memory, then persist with a single `storage.write_component_manifest(&manifest)` call (and read back or normalize `updated_manifest` so the returned JSON matches the persisted manifest identically to before).
+     - If persisting the component manifest fails:
+       - If a new tracking item was created in this call: remove its item directory (`storage.item_dir(&loc.phase_id, &loc.scope_id, &loc.stub.id)`), restore `project.toml` `counters` to the pre-create snapshot via `storage.write_project`, and run `storage.reconcile_indexes()` so `scope.toml` and `phase.toml` contain zero trace of the rolled-back item.
+       - If an existing item's `desc.md` was appended in this call: restore `original_description_markdown` via `storage.write_item_desc(...)`.
+       - Collect any rollback failure(s) instead of ignoring them; if rollback also fails, return an error containing both the original manifest-write error and all rollback failure details.
+
+Must still work:
+  - `record_rolling_update_does_not_mutate_manifest_when_create_item_fails` in `mcp_protocol.rs` (pre-manifest failure still leaves `nebulous.component.toml` and `project.toml` byte-identical).
+  - `record_rolling_update_defaults_kind_to_cargo_and_schemas_are_neutral` and lock-contention tests in `mcp_protocol.rs`.
+  - Response JSON shape (`component_id`, `tracked_item_id`, `item_id`, `rolling_update`, `component`) and existing dependency `current_version` updates on success.
+
+Drops: none
+
+Tests:
+  - `record_rolling_update_rolls_back_created_item_when_manifest_write_fails` in `crates/backend_core/tests/mcp_protocol.rs`: registers component `deploy`, replaces `deploy/nebulous.component.toml` with a directory so `read_component_manifest` falls back to `project.toml` while `write_component_manifest` fails deterministically cross-platform; calls MCP `record_rolling_update` (`create_tracking_item: true`) -> returns error, `storage.load_index()` reports zero items, `project.counters` (`bug`, `feature`, `task`) are all `0`, no item directory remains on disk, and `deploy`'s `dependencies` and `rolling_updates` in `project.toml` remain empty.
+  - `record_rolling_update_rolls_back_desc_edit_when_manifest_write_fails` in `crates/backend_core/tests/mcp_protocol.rs`: registers component `deploy`, creates `BUG-0001` and captures its `desc.md` bytes, replaces `deploy/nebulous.component.toml` with a directory, calls MCP `record_rolling_update` with `tracked_item_id: "BUG-0001"` -> returns error, `BUG-0001`'s `desc.md` is byte-for-byte identical to the pre-call snapshot, and `deploy`'s `dependencies` and `rolling_updates` remain empty.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn record_rolling_update_rolls_back_created_item_when_manifest_write_fails' crates/backend_core/tests/mcp_protocol.rs && grep -qE 'fn record_rolling_update_rolls_back_desc_edit_when_manifest_write_fails' crates/backend_core/tests/mcp_protocol.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

@@ -1,0 +1,20 @@
+schema_version = 2
+
+[item]
+id = "TASK-0184"
+type = "task"
+title = "Synchronize NEBULOUS_CONFIG_DIR test access in credential_hygiene.rs (BUG-0040) and tighten fetch_repo_with_auth_does_not_double_retry_auth_failure to observed == 1 (BUG-0046)"
+status = "open"
+severity = "medium"
+scope_ref = "backend_core"
+created_at = "2026-12-02T04:57:19Z"
+updated_at = "2026-12-02T04:57:19Z"
+source_ref = "STEP 55A"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []
