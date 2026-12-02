@@ -718,3 +718,183 @@ fn auth_override_matching_cwd_entry_is_accepted() {
         );
     }
 }
+
+fn generate_test_openssh_key_pems(seed: u8, passphrase: &str) -> (String, String) {
+    struct TestCryptoRng;
+
+    impl ssh_key::rand_core::TryRng for TestCryptoRng {
+        type Error = std::convert::Infallible;
+
+        fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+            Ok(rand::RngCore::next_u32(&mut rand::rngs::OsRng))
+        }
+
+        fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+            Ok(rand::RngCore::next_u64(&mut rand::rngs::OsRng))
+        }
+
+        fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
+            rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, dst);
+            Ok(())
+        }
+    }
+
+    impl ssh_key::rand_core::TryCryptoRng for TestCryptoRng {}
+
+    let unencrypted_key = PrivateKey::new(
+        KeypairData::Ed25519(Ed25519Keypair::from_seed(&[seed; 32])),
+        "testuser@example.com",
+    )
+    .expect("build test ed25519 key");
+    let unenc_pem = unencrypted_key
+        .to_openssh(LineEnding::LF)
+        .expect("serialize unencrypted test key")
+        .to_string();
+    let enc_pem = unencrypted_key
+        .encrypt(&mut TestCryptoRng, passphrase)
+        .expect("encrypt test key")
+        .to_openssh(LineEnding::LF)
+        .expect("serialize encrypted test key")
+        .to_string();
+    (unenc_pem, enc_pem)
+}
+
+#[test]
+fn import_ssh_key_file_with_policy_guards_passphrase_stripping() {
+    let dir = TempDir::new().unwrap();
+    let manager = KeyPairManager::vault_only(dir.path().join("vault")).unwrap();
+    let (unenc_pem, enc_pem) = generate_test_openssh_key_pems(0x43, "test-passphrase");
+
+    let enc_path = dir.path().join("id_ed25519_enc");
+    let unenc_path = dir.path().join("id_ed25519_plain");
+    std::fs::write(&enc_path, &enc_pem).expect("write encrypted test key file");
+    std::fs::write(&unenc_path, &unenc_pem).expect("write unencrypted test key file");
+
+    let err = manager
+        .import_ssh_key_file_with_policy(
+            "testuser/file_strict",
+            &enc_path,
+            Some("test-passphrase"),
+            false,
+        )
+        .expect_err("encrypted key file must be refused when allow_strip_passphrase is false");
+    assert!(
+        matches!(err, TrackerError::ValidationError(_)),
+        "expected ValidationError, got: {err:?}"
+    );
+    assert!(
+        err.to_string().contains("allow_strip_passphrase"),
+        "error must mention allow_strip_passphrase, got: {err}"
+    );
+    assert!(
+        !manager.has_ssh_keypair("testuser/file_strict"),
+        "refused key file import must not persist key material"
+    );
+
+    let stripped = manager
+        .import_ssh_key_file_with_policy(
+            "testuser/file_strict",
+            &enc_path,
+            Some("test-passphrase"),
+            true,
+        )
+        .expect("encrypted key file should import when allow_strip_passphrase is true");
+    assert!(
+        stripped.passphrase_stripped,
+        "record from encrypted file import must report passphrase_stripped == true"
+    );
+    assert_eq!(stripped.comment.as_deref(), Some("testuser@example.com"));
+    assert!(manager.has_ssh_keypair("testuser/file_strict"));
+
+    let plain = manager
+        .import_ssh_key_file_with_policy("testuser/file_plain", &unenc_path, None, false)
+        .expect("unencrypted key file should import when allow_strip_passphrase is false");
+    assert!(
+        !plain.passphrase_stripped,
+        "unencrypted key file import must report passphrase_stripped == false"
+    );
+    assert_eq!(plain.comment.as_deref(), Some("testuser@example.com"));
+    assert!(manager.has_ssh_keypair("testuser/file_plain"));
+}
+
+#[test]
+fn tracker_storage_import_ssh_keypair_with_policy_guards_passphrase_stripping() {
+    struct KeypairCleanupGuard<'a>(&'a TrackerStorage);
+    impl Drop for KeypairCleanupGuard<'_> {
+        fn drop(&mut self) {
+            if let Ok(manager) = self.0.keypair_manager() {
+                if manager.has_ssh_keypair("testuser/policy_storage") {
+                    if let Err(err) = self.0.delete_ssh_keypair() {
+                        eprintln!("cleanup failed for testuser/policy_storage: {err}");
+                    }
+                }
+            }
+        }
+    }
+
+    let dir = TempDir::new().unwrap();
+    let cfg_dir = dir.path().join("cfg");
+    let repo_dir = dir.path().join("repo");
+    std::fs::create_dir_all(&repo_dir).unwrap();
+
+    let _env_guard = ConfigDirEnvGuard::set(&cfg_dir);
+    let storage = init_tracker_repo(&repo_dir, "https://example.com/org/repo.git");
+    storage
+        .bind_credential_account("testuser/policy_storage")
+        .expect("bind reserved test account");
+    if storage
+        .keypair_manager()
+        .expect("keypair_manager")
+        .has_ssh_keypair("testuser/policy_storage")
+    {
+        storage
+            .delete_ssh_keypair()
+            .expect("pre-cleanup stale test keypair");
+    }
+    let _cleanup = KeypairCleanupGuard(&storage);
+
+    let (unenc_pem, enc_pem) = generate_test_openssh_key_pems(0x44, "test-passphrase");
+
+    let err = storage
+        .import_ssh_keypair_with_policy(&enc_pem, Some("test-passphrase"), false)
+        .expect_err("encrypted key must be refused when allow_strip_passphrase is false");
+    assert!(
+        matches!(err, TrackerError::ValidationError(_)),
+        "expected ValidationError, got: {err:?}"
+    );
+    assert!(
+        err.to_string().contains("allow_strip_passphrase"),
+        "error must mention allow_strip_passphrase, got: {err}"
+    );
+    assert!(
+        !storage
+            .keypair_manager()
+            .expect("keypair_manager")
+            .has_ssh_keypair("testuser/policy_storage"),
+        "refused storage key import must not persist key material"
+    );
+
+    let stripped = storage
+        .import_ssh_keypair_with_policy(&enc_pem, Some("test-passphrase"), true)
+        .expect("encrypted key should import when allow_strip_passphrase is true");
+    assert!(
+        stripped.passphrase_stripped,
+        "record from encrypted storage import must report passphrase_stripped == true"
+    );
+    assert_eq!(stripped.comment.as_deref(), Some("testuser@example.com"));
+    assert!(storage
+        .keypair_manager()
+        .expect("keypair_manager")
+        .has_ssh_keypair("testuser/policy_storage"));
+
+    let plain = storage
+        .import_ssh_keypair_with_policy(&unenc_pem, None, false)
+        .expect("unencrypted key should import when allow_strip_passphrase is false");
+    assert!(
+        !plain.passphrase_stripped,
+        "unencrypted storage import must report passphrase_stripped == false"
+    );
+    assert_eq!(plain.comment.as_deref(), Some("testuser@example.com"));
+
+    storage.delete_ssh_keypair().expect("cleanup test keypair");
+}

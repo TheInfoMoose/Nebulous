@@ -200,12 +200,24 @@ impl KeyPairManager {
         private_key_path: impl AsRef<Path>,
         passphrase: Option<&str>,
     ) -> Result<SshKeyPairRecord> {
+        self.import_ssh_key_file_with_policy(account, private_key_path, passphrase, true)
+    }
+
+    /// Reads an OpenSSH private key file from disk and imports it into [`SecureStorage`] under
+    /// `account`, guarding whether an encrypted key's passphrase may be stripped before persistence.
+    pub fn import_ssh_key_file_with_policy(
+        &self,
+        account: &str,
+        private_key_path: impl AsRef<Path>,
+        passphrase: Option<&str>,
+        allow_strip_passphrase: bool,
+    ) -> Result<SshKeyPairRecord> {
         let path = private_key_path.as_ref();
         let raw = Zeroizing::new(fs::read_to_string(path).map_err(|source| TrackerError::Io {
             path: path.to_path_buf(),
             source,
         })?);
-        self.import_ssh_keypair(account, &raw, passphrase)
+        self.import_ssh_keypair_with_policy(account, &raw, passphrase, allow_strip_passphrase)
     }
 
     /// Retrieves the stored [`SshKeyPairRecord`] for `account` from [`SecureStorage`].
@@ -396,9 +408,25 @@ impl TrackerStorage {
         private_key_openssh: &str,
         passphrase: Option<&str>,
     ) -> Result<SshKeyPairRecord> {
+        self.import_ssh_keypair_with_policy(private_key_openssh, passphrase, true)
+    }
+
+    /// Imports an OpenSSH private key for this project into [`SecureStorage`], guarding whether
+    /// an encrypted key's passphrase may be stripped before persistence.
+    pub fn import_ssh_keypair_with_policy(
+        &self,
+        private_key_openssh: &str,
+        passphrase: Option<&str>,
+        allow_strip_passphrase: bool,
+    ) -> Result<SshKeyPairRecord> {
         let account = self.require_credential_account()?;
         let manager = self.keypair_manager()?;
-        manager.import_ssh_keypair(&account, private_key_openssh, passphrase)
+        manager.import_ssh_keypair_with_policy(
+            &account,
+            private_key_openssh,
+            passphrase,
+            allow_strip_passphrase,
+        )
     }
 
     /// Retrieves the stored [`SshKeyPairRecord`] for this project from [`SecureStorage`].
