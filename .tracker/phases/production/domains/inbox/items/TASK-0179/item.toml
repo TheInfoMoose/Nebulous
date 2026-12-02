@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0179"
 type = "task"
 title = "Update curve25519-dalek (>= 5.1.0) in Cargo.lock to clear RUSTSEC-2026-0620 CI cargo deny failure"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "inbox"
 created_at = "2026-12-02T01:01:21Z"
-updated_at = "2026-12-02T01:01:21Z"
+updated_at = "2026-12-02T01:34:31Z"
 source_ref = "STEP 54A"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 2
 iteration_count = 1
+last_timer_session = "TASK-0179@2026-12-02T01:32:19Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-02"
+commit = "1da3022"
+summary = "STEP 54A: Update `curve25519-dalek` (`>= 5.1.0`) in `Cargo.lock` (`RUSTSEC-2026-0620`) (phased check PASS)"
