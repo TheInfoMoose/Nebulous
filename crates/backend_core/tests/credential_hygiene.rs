@@ -28,6 +28,7 @@ static CONFIG_DIR_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 struct ConfigDirEnvGuard {
     prev: Option<std::ffi::OsString>,
+    prev_disable_keyring: Option<Option<std::ffi::OsString>>,
     _lock: std::sync::MutexGuard<'static, ()>,
 }
 
@@ -38,7 +39,26 @@ impl ConfigDirEnvGuard {
             .unwrap_or_else(|e| e.into_inner());
         let prev = std::env::var_os("NEBULOUS_CONFIG_DIR");
         std::env::set_var("NEBULOUS_CONFIG_DIR", value);
-        Self { prev, _lock: lock }
+        Self {
+            prev,
+            prev_disable_keyring: None,
+            _lock: lock,
+        }
+    }
+
+    fn set_vault_only(value: impl AsRef<std::ffi::OsStr>) -> Self {
+        let lock = CONFIG_DIR_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let prev = std::env::var_os("NEBULOUS_CONFIG_DIR");
+        let prev_disable_keyring = std::env::var_os("NEBULOUS_DISABLE_KEYRING");
+        std::env::set_var("NEBULOUS_CONFIG_DIR", value);
+        std::env::set_var("NEBULOUS_DISABLE_KEYRING", "1");
+        Self {
+            prev,
+            prev_disable_keyring: Some(prev_disable_keyring),
+            _lock: lock,
+        }
     }
 }
 
@@ -47,6 +67,12 @@ impl Drop for ConfigDirEnvGuard {
         match &self.prev {
             Some(v) => std::env::set_var("NEBULOUS_CONFIG_DIR", v),
             None => std::env::remove_var("NEBULOUS_CONFIG_DIR"),
+        }
+        if let Some(prev_disable) = &self.prev_disable_keyring {
+            match prev_disable {
+                Some(v) => std::env::set_var("NEBULOUS_DISABLE_KEYRING", v),
+                None => std::env::remove_var("NEBULOUS_DISABLE_KEYRING"),
+            }
         }
     }
 }
@@ -837,11 +863,19 @@ fn tracker_storage_import_ssh_keypair_with_policy_guards_passphrase_stripping() 
     let repo_dir = dir.path().join("repo");
     std::fs::create_dir_all(&repo_dir).unwrap();
 
-    let _env_guard = ConfigDirEnvGuard::set(&cfg_dir);
+    let _env_guard = ConfigDirEnvGuard::set_vault_only(&cfg_dir);
     let storage = init_tracker_repo(&repo_dir, "https://example.com/org/repo.git");
     storage
         .bind_credential_account("testuser/policy_storage")
         .expect("bind reserved test account");
+    assert!(
+        !storage
+            .keypair_manager()
+            .expect("keypair_manager")
+            .storage()
+            .uses_keyring(),
+        "policy storage test must stay isolated from the host OS keyring"
+    );
     if storage
         .keypair_manager()
         .expect("keypair_manager")
@@ -897,4 +931,49 @@ fn tracker_storage_import_ssh_keypair_with_policy_guards_passphrase_stripping() 
     assert_eq!(plain.comment.as_deref(), Some("testuser@example.com"));
 
     storage.delete_ssh_keypair().expect("cleanup test keypair");
+}
+
+#[test]
+fn config_dir_env_guard_set_vault_only_restores_disable_keyring() {
+    let dir = TempDir::new().unwrap();
+    let cfg_dir = dir.path().join("cfg");
+
+    let (prior_config_dir, prior_disable_keyring) = {
+        let _lock = CONFIG_DIR_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        (
+            std::env::var_os("NEBULOUS_CONFIG_DIR"),
+            std::env::var_os("NEBULOUS_DISABLE_KEYRING"),
+        )
+    };
+
+    {
+        let _guard = ConfigDirEnvGuard::set_vault_only(&cfg_dir);
+        assert_eq!(
+            std::env::var_os("NEBULOUS_DISABLE_KEYRING"),
+            Some(std::ffi::OsString::from("1")),
+            "NEBULOUS_DISABLE_KEYRING must be set to \"1\" while set_vault_only guard is live"
+        );
+        assert!(
+            !SecureStorage::new()
+                .expect("SecureStorage::new")
+                .uses_keyring(),
+            "SecureStorage::new must not use OS keyring while set_vault_only guard is live"
+        );
+    }
+
+    let _verify_lock = CONFIG_DIR_ENV_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    assert_eq!(
+        std::env::var_os("NEBULOUS_DISABLE_KEYRING"),
+        prior_disable_keyring,
+        "NEBULOUS_DISABLE_KEYRING must be restored to its exact prior state after drop"
+    );
+    assert_eq!(
+        std::env::var_os("NEBULOUS_CONFIG_DIR"),
+        prior_config_dir,
+        "NEBULOUS_CONFIG_DIR must be restored to its exact prior state after drop"
+    );
 }
