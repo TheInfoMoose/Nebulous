@@ -14,8 +14,8 @@ use crate::models::time::{now_timestamp_string, today_date_string};
 use crate::models::{
     load_global_registry, load_global_registry_from, resolve_phase_alias, set_active_project,
     set_active_project_in, ComponentDependency, ComponentManifest, ComponentType,
-    GlobalProjectRegistry, ItemStatus, ItemType, PinnedReleaseConfig, RegisteredProject,
-    RollingUpdateEntry, Severity, VerificationRecord,
+    GlobalProjectRegistry, ItemStatus, ItemType, PinnedReleaseConfig, ProjectCounters,
+    RegisteredProject, RollingUpdateEntry, Severity, VerificationRecord,
 };
 use crate::planning::{import_plan, parse_roadmap};
 use crate::storage::{
@@ -1893,10 +1893,24 @@ impl McpServer {
                         .filter(|v| !v.trim().is_empty())
                 });
 
+            enum TrackingMutationRollback {
+                None,
+                CreatedItem {
+                    loc: ItemLocation,
+                    prev_counters: ProjectCounters,
+                },
+                AppendedDesc {
+                    loc: ItemLocation,
+                    original_desc: String,
+                },
+            }
+
+            let mut rollback = TrackingMutationRollback::None;
             let mut linked_item_id =
                 non_empty(parsed.tracked_item_id.as_deref()).map(str::to_string);
             if let Some(ref existing_id) = linked_item_id {
                 if let Ok((loc, mut detail)) = storage.load_item_detail_by_id(existing_id) {
+                    let original_desc = detail.description_markdown.clone();
                     let today = today_date_string();
                     let script_note = parsed
                         .build_script_path
@@ -1915,9 +1929,11 @@ impl McpServer {
                         &loc.stub.id,
                         &detail.description_markdown,
                     )?;
-                    linked_item_id = Some(loc.stub.id);
+                    linked_item_id = Some(loc.stub.id.clone());
+                    rollback = TrackingMutationRollback::AppendedDesc { loc, original_desc };
                 }
             } else if parsed.create_tracking_item {
+                let prev_counters = storage.read_project()?.counters;
                 let index = storage.load_index()?;
                 let target_phase = resolve_phase_alias(
                     non_empty(parsed.phase_id.as_deref())
@@ -1959,20 +1975,25 @@ impl McpServer {
                     description: Some(desc),
                     ..CreateItemInput::new(item_type, title)
                 })?;
-                linked_item_id = Some(loc.stub.id);
+                linked_item_id = Some(loc.stub.id.clone());
+                rollback = TrackingMutationRollback::CreatedItem { loc, prev_counters };
             }
 
-            // Ensure dependency exists on the component manifest so `pin_stable_release` captures it.
-            // Deferred until after item creation/update succeeds so failures leave the manifest untouched.
-            if !manifest.dependencies.iter().any(|d| d.name == dep_name) {
+            // Apply dependency upsert and rolling-update entry in memory, then persist in one write.
+            if let Some(dep) = manifest
+                .dependencies
+                .iter_mut()
+                .find(|d| d.name == dep_name)
+            {
+                dep.current_version = new_ver.clone();
+            } else {
                 manifest.dependencies.push(ComponentDependency {
                     name: dep_name.clone(),
                     kind: parsed.kind.trim().to_string(),
                     version_constraint: "*".to_string(),
-                    current_version: prev_ver.clone().unwrap_or_default(),
+                    current_version: new_ver.clone(),
                     upstream_source: parsed.upstream_source.clone().unwrap_or_default(),
                 });
-                storage.write_component_manifest(&manifest)?;
             }
 
             let entry = RollingUpdateEntry {
@@ -1989,8 +2010,73 @@ impl McpServer {
                 summary: non_empty(parsed.summary.as_deref()).map(str::to_string),
                 verification_run: None,
             };
+            manifest.rolling_updates.push(entry);
 
-            let updated_manifest = storage.record_component_rolling_update(&comp_id, entry)?;
+            if let Err(manifest_err) = storage.write_component_manifest(&manifest) {
+                let mut rollback_errors = Vec::new();
+                match rollback {
+                    TrackingMutationRollback::None => {}
+                    TrackingMutationRollback::CreatedItem { loc, prev_counters } => {
+                        match storage.item_dir(&loc.phase_id, &loc.scope_id, &loc.stub.id) {
+                            Ok(dir) => {
+                                if dir.exists() {
+                                    if let Err(err) = std::fs::remove_dir_all(&dir) {
+                                        rollback_errors.push(format!(
+                                            "remove item directory '{}': {err}",
+                                            dir.display()
+                                        ));
+                                    }
+                                }
+                            }
+                            Err(err) => {
+                                rollback_errors.push(format!("resolve item directory: {err}"));
+                            }
+                        }
+                        match storage.read_project() {
+                            Ok(mut project) => {
+                                project.counters = prev_counters;
+                                if let Err(err) = storage.write_project(&project) {
+                                    rollback_errors
+                                        .push(format!("restore project counters: {err}"));
+                                }
+                            }
+                            Err(err) => {
+                                rollback_errors.push(format!(
+                                    "read project to restore counters: {err}"
+                                ));
+                            }
+                        }
+                        if let Err(err) = storage.reconcile_indexes() {
+                            rollback_errors.push(format!("reconcile indexes: {err}"));
+                        }
+                    }
+                    TrackingMutationRollback::AppendedDesc { loc, original_desc } => {
+                        if let Err(err) = storage.write_item_desc(
+                            &loc.phase_id,
+                            &loc.scope_id,
+                            &loc.stub.id,
+                            &original_desc,
+                        ) {
+                            rollback_errors.push(format!(
+                                "restore item '{}' description: {err}",
+                                loc.stub.id
+                            ));
+                        }
+                    }
+                }
+                if rollback_errors.is_empty() {
+                    return Err(manifest_err);
+                }
+                return Err(TrackerError::ValidationError(format!(
+                    "{manifest_err}; rollback also failed: {}",
+                    rollback_errors.join("; ")
+                )));
+            }
+
+            let updated_manifest = storage.read_component_manifest(&comp_id).unwrap_or_else(|_| {
+                manifest.normalize_paths();
+                manifest
+            });
             Ok((linked_item_id, updated_manifest))
         })?;
         let recorded = updated_manifest.rolling_updates.last().cloned();

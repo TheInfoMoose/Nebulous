@@ -1045,6 +1045,188 @@ fn record_rolling_update_does_not_mutate_manifest_when_create_item_fails() {
 }
 
 #[test]
+fn record_rolling_update_rolls_back_created_item_when_manifest_write_fails() {
+    let temp = tempfile::TempDir::new().expect("create temp dir");
+    let root = temp.path().to_path_buf();
+    let storage = TrackerStorage::init_standard(&root, "RollingRollbackCreateTest")
+        .expect("init standard tracker");
+
+    let comp_dir = root.join("deploy");
+    fs::create_dir_all(&comp_dir).expect("create deploy dir");
+    let mut server = McpServer::new(Some(storage.clone()));
+    server
+        .call_tool(
+            "upsert_component_manifest",
+            serde_json::json!({
+                "id": "deploy",
+                "name": "Deploy Scripts",
+                "relative_path": "deploy",
+                "component_type": "build_scripts"
+            }),
+        )
+        .expect("component upsert should succeed");
+
+    // Replace nebulous.component.toml with a directory so read_component_manifest falls back to
+    // project.toml while write_component_manifest fails deterministically cross-platform.
+    let manifest_path = comp_dir.join("nebulous.component.toml");
+    fs::remove_file(&manifest_path).expect("remove manifest file");
+    fs::create_dir(&manifest_path).expect("create directory blocking manifest path");
+
+    let err = server
+        .call_tool(
+            "record_rolling_update",
+            serde_json::json!({
+                "component_id": "deploy",
+                "dependency_name": "upstream-pkg",
+                "new_version": "2.0.0",
+                "create_tracking_item": true
+            }),
+        )
+        .expect_err("record_rolling_update must fail when manifest write fails");
+    assert!(
+        !err.to_string().is_empty(),
+        "expected non-empty error message"
+    );
+
+    let index = storage
+        .load_index()
+        .expect("load index after failed record_rolling_update");
+    assert!(
+        index.all_items().is_empty(),
+        "expected zero items in index after rollback, got: {:?}",
+        index
+            .all_items()
+            .into_iter()
+            .map(|loc| loc.stub.id)
+            .collect::<Vec<_>>()
+    );
+
+    let project = storage
+        .read_project()
+        .expect("read project.toml after rollback");
+    assert_eq!(project.counters.bug, 0, "bug counter must remain 0");
+    assert_eq!(project.counters.feature, 0, "feature counter must remain 0");
+    assert_eq!(project.counters.task, 0, "task counter must remain 0");
+
+    for phase in &index.phases {
+        for scope in &phase.scopes {
+            let items_dir = root
+                .join(".tracker/phases")
+                .join(&phase.phase_id)
+                .join("domains")
+                .join(&scope.scope_id)
+                .join("items");
+            if items_dir.is_dir() {
+                let entries: Vec<_> = fs::read_dir(&items_dir)
+                    .expect("read items dir")
+                    .flatten()
+                    .collect();
+                assert!(
+                    entries.is_empty(),
+                    "expected no item directories remaining in {}, found: {:?}",
+                    items_dir.display(),
+                    entries
+                );
+            }
+        }
+    }
+
+    let deploy = project
+        .components
+        .find("deploy")
+        .expect("deploy component must remain registered in project.toml");
+    assert!(
+        deploy.dependencies.is_empty(),
+        "deploy dependencies must remain empty, got: {:?}",
+        deploy.dependencies
+    );
+    assert!(
+        deploy.rolling_updates.is_empty(),
+        "deploy rolling_updates must remain empty, got: {:?}",
+        deploy.rolling_updates
+    );
+}
+
+#[test]
+fn record_rolling_update_rolls_back_desc_edit_when_manifest_write_fails() {
+    let temp = tempfile::TempDir::new().expect("create temp dir");
+    let root = temp.path().to_path_buf();
+    let storage = TrackerStorage::init_standard(&root, "RollingRollbackDescTest")
+        .expect("init standard tracker");
+
+    let comp_dir = root.join("deploy");
+    fs::create_dir_all(&comp_dir).expect("create deploy dir");
+    let mut server = McpServer::new(Some(storage.clone()));
+    server
+        .call_tool(
+            "upsert_component_manifest",
+            serde_json::json!({
+                "id": "deploy",
+                "name": "Deploy Scripts",
+                "relative_path": "deploy",
+                "component_type": "build_scripts"
+            }),
+        )
+        .expect("component upsert should succeed");
+
+    let (loc, _) = storage
+        .create_item(CreateItemInput::new(ItemType::Bug, "Existing deploy bug"))
+        .expect("create BUG-0001");
+    assert_eq!(loc.stub.id, "BUG-0001");
+
+    let desc_path = storage
+        .item_desc_path(&loc.phase_id, &loc.scope_id, &loc.stub.id)
+        .expect("resolve BUG-0001 desc.md path");
+    let desc_before = fs::read(&desc_path).expect("read BUG-0001 desc.md before");
+
+    // Replace nebulous.component.toml with a directory so read_component_manifest falls back to
+    // project.toml while write_component_manifest fails deterministically cross-platform.
+    let manifest_path = comp_dir.join("nebulous.component.toml");
+    fs::remove_file(&manifest_path).expect("remove manifest file");
+    fs::create_dir(&manifest_path).expect("create directory blocking manifest path");
+
+    let err = server
+        .call_tool(
+            "record_rolling_update",
+            serde_json::json!({
+                "component_id": "deploy",
+                "dependency_name": "upstream-pkg",
+                "new_version": "2.0.0",
+                "tracked_item_id": "BUG-0001"
+            }),
+        )
+        .expect_err("record_rolling_update must fail when manifest write fails");
+    assert!(
+        !err.to_string().is_empty(),
+        "expected non-empty error message"
+    );
+
+    let desc_after = fs::read(&desc_path).expect("read BUG-0001 desc.md after");
+    assert_eq!(
+        desc_after, desc_before,
+        "BUG-0001 desc.md must be byte-for-byte identical after manifest-write rollback"
+    );
+
+    let project = storage
+        .read_project()
+        .expect("read project.toml after rollback");
+    let deploy = project
+        .components
+        .find("deploy")
+        .expect("deploy component must remain registered in project.toml");
+    assert!(
+        deploy.dependencies.is_empty(),
+        "deploy dependencies must remain empty, got: {:?}",
+        deploy.dependencies
+    );
+    assert!(
+        deploy.rolling_updates.is_empty(),
+        "deploy rolling_updates must remain empty, got: {:?}",
+        deploy.rolling_updates
+    );
+}
+
+#[test]
 fn mcp_rollback_explicit_missing_item_returns_error_without_mutating_manifest() {
     let temp = tempfile::TempDir::new().expect("create temp dir");
     let root = temp.path().to_path_buf();
