@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0182"
 type = "task"
 title = "Route MCP git_commit_documented dry_run: true through validate_documented_commit (BUG-0059)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-12-02T01:01:21Z"
-updated_at = "2026-12-02T01:01:21Z"
+updated_at = "2026-12-02T01:43:18Z"
 source_ref = "STEP 54D"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 2
 iteration_count = 1
+last_timer_session = "TASK-0182@2026-12-02T01:40:29Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-02"
+commit = "5f9ebcb"
+summary = "STEP 54D: Route MCP `git_commit_documented` `dry_run: true` through `validate_documented_commit` (`BUG-0059`) (phased check PASS)"
