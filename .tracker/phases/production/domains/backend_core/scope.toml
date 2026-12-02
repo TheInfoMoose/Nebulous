@@ -1253,6 +1253,6 @@ created_at = "2026-12-02T12:15:57Z"
 [[items.tasks]]
 id = "TASK-0194"
 title = "Roll back nebulous.component.toml when write_project fails in write_component_manifest, and preserve a persistence error variant on MCP rolling-update rollback failure (BUG-0062)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-02T12:15:57Z"
