@@ -371,8 +371,7 @@ fn is_mutating_event_kind(kind: &EventKind) -> bool {
 fn is_atomic_temp_file(path: &Path) -> bool {
     path.file_name()
         .and_then(|n| n.to_str())
-        .map(|name| name.contains(".tmp."))
-        .unwrap_or(false)
+        .is_some_and(crate::storage::atomic::is_temp_atomic_path)
 }
 
 fn is_derived_index_file(path: &Path) -> bool {
@@ -490,5 +489,22 @@ mod echo_path_tests {
         assert!(!hashes
             .keys()
             .any(|p| p.components().any(|c| c.as_os_str() == "loop_dir")));
+    }
+}
+
+#[cfg(test)]
+mod temp_file_tests {
+    use std::path::Path;
+
+    use super::is_atomic_temp_file;
+
+    #[test]
+    fn watcher_atomic_temp_file_matches_only_nebulous_temp_format() {
+        assert!(is_atomic_temp_file(Path::new(".item.toml.tmp.42.7")));
+        assert!(is_atomic_temp_file(Path::new("..gitignore.tmp.42.7")));
+
+        assert!(!is_atomic_temp_file(Path::new("report.tmp.2026.01")));
+        assert!(!is_atomic_temp_file(Path::new(".tmp.42.7")));
+        assert!(!is_atomic_temp_file(Path::new("notes.tmp.txt")));
     }
 }

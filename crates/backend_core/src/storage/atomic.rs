@@ -189,7 +189,10 @@ pub(crate) fn is_temp_atomic_path(path: &str) -> bool {
     let Some((prefix, pid)) = rest.rsplit_once('.') else {
         return false;
     };
-    prefix.ends_with(".tmp")
+    prefix
+        .strip_prefix('.')
+        .and_then(|s| s.strip_suffix(".tmp"))
+        .is_some_and(|name| !name.is_empty())
         && !pid.is_empty()
         && pid.bytes().all(|b| b.is_ascii_digit())
         && !seq.is_empty()
@@ -312,5 +315,25 @@ mod tests {
         assert_eq!(fs::read(&target).unwrap(), b"secret");
         assert_eq!(mode(&target), 0o600);
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod temp_path_tests {
+    use super::is_temp_atomic_path;
+
+    #[test]
+    fn is_temp_atomic_path_requires_leading_dot_and_non_empty_name() {
+        assert!(is_temp_atomic_path(".item.toml.tmp.1234.5"));
+        assert!(is_temp_atomic_path(".tracker/.project.toml.tmp.99.1"));
+        assert!(is_temp_atomic_path(r".tracker\.project.toml.tmp.99.1"));
+        assert!(is_temp_atomic_path("..gitignore.tmp.12.3"));
+
+        assert!(!is_temp_atomic_path("src/report.tmp.2026.01"));
+        assert!(!is_temp_atomic_path("data.tmp.1.2"));
+        assert!(!is_temp_atomic_path(".tmp.1.2"));
+        assert!(!is_temp_atomic_path("dir/.tmp.12.3"));
+        assert!(!is_temp_atomic_path(".tmp.abc.def"));
+        assert!(!is_temp_atomic_path("src/foo.tmp.rs"));
     }
 }
