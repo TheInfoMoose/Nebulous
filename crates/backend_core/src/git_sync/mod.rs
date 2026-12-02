@@ -919,15 +919,25 @@ pub fn stage_and_commit_tracker(
     repo_path: impl AsRef<Path>,
     message: Option<&str>,
 ) -> Result<Option<String>> {
-    let status = repo_status(&repo_path)?;
+    stage_and_commit_tracker_with_pre_advance_hook(repo_path.as_ref(), message, |_| {})
+}
+
+fn stage_and_commit_tracker_with_pre_advance_hook(
+    repo_path: &Path,
+    message: Option<&str>,
+    before_advance: impl FnOnce(&Repository),
+) -> Result<Option<String>> {
+    let status = repo_status(repo_path)?;
     if !status.tracker_dirty {
         return Ok(None);
     }
 
-    let repo = Repository::discover(repo_path.as_ref())?;
+    let repo = Repository::discover(repo_path)?;
     let workdir = repo_workdir(&repo)?;
-    let prefix = project_prefix(&repo, repo_path.as_ref())?;
-    let parent_commit = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
+    let prefix = project_prefix(&repo, repo_path)?;
+    let head_ref = repo.find_reference("HEAD")?;
+    let initial_head_symbolic = head_ref.symbolic_target()?.map(str::to_string);
+    let parent_commit = head_ref.peel_to_commit().ok();
     let parent_tree = parent_commit.as_ref().and_then(|p| p.tree().ok());
 
     let (_stage_repo, mut index) = open_private_staging(&workdir, parent_tree.as_ref())?;
@@ -948,10 +958,16 @@ pub fn stage_and_commit_tracker(
         .filter(|m| !m.is_empty())
         .unwrap_or("chore(tracker): sync .tracker state");
 
-    let commit_oid = match parent_commit {
-        Some(ref parent) => repo.commit(Some("HEAD"), &sig, &sig, commit_msg, &tree, &[parent])?,
-        None => repo.commit(Some("HEAD"), &sig, &sig, commit_msg, &tree, &[])?,
-    };
+    let parents: Vec<&git2::Commit<'_>> = parent_commit.iter().collect();
+    let commit_oid = repo.commit(None, &sig, &sig, commit_msg, &tree, &parents)?;
+    before_advance(&repo);
+    advance_head_cas(
+        &repo,
+        initial_head_symbolic.as_deref(),
+        parent_commit.as_ref().map(git2::Commit::id),
+        commit_oid,
+        commit_msg,
+    )?;
 
     let committed = changed_files_between(&repo, parent_tree.as_ref(), &tree)?;
     sync_user_index_paths(&repo, &tree, &committed)?;
@@ -2068,6 +2084,14 @@ impl TrackerStorage {
         &self,
         input: DocumentedCommitInput,
     ) -> Result<DocumentedCommitOutcome> {
+        self.git_commit_documented_with_pre_advance_hook(input, |_| {})
+    }
+
+    fn git_commit_documented_with_pre_advance_hook(
+        &self,
+        input: DocumentedCommitInput,
+        before_advance: impl FnOnce(&Repository),
+    ) -> Result<DocumentedCommitOutcome> {
         let prepared = self.prepare_documented_commit(&input)?;
         let root = self.project_root();
         let repo = Repository::discover(&root)?;
@@ -2192,6 +2216,7 @@ impl TrackerStorage {
                         &doc_tree,
                         &[&initial_commit],
                     )?;
+                    before_advance(&repo);
                     advance_head_cas(
                         &repo,
                         initial_head_symbolic.as_deref(),
@@ -2212,8 +2237,15 @@ impl TrackerStorage {
 
                 (doc_sha, recorded_fix_sha, doc_tree, doc_changed, true)
             } else {
-                let commit_oid =
-                    repo.commit(Some("HEAD"), &sig, &sig, &commit_message, &tree, &parents)?;
+                let commit_oid = repo.commit(None, &sig, &sig, &commit_message, &tree, &parents)?;
+                before_advance(&repo);
+                advance_head_cas(
+                    &repo,
+                    initial_head_symbolic.as_deref(),
+                    parent_commit.as_ref().map(git2::Commit::id),
+                    commit_oid,
+                    &commit_message,
+                )?;
                 let sha = short_sha_for_oid(&repo, commit_oid);
                 (sha.clone(), sha, tree, changed_files, false)
             };
@@ -2649,6 +2681,374 @@ mod tests {
         assert!(
             msg.contains("sync parent indexes"),
             "error must include parent index sync rollback error: {msg}"
+        );
+    }
+
+    fn setup_tracker_repo(
+        auto_append_to_desc: bool,
+    ) -> (tempfile::TempDir, Repository, TrackerStorage) {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let repo = Repository::init(dir.path()).expect("init repo");
+        let mut cfg = repo.config().expect("repo config");
+        cfg.set_str("user.name", "Test User").expect("user.name");
+        cfg.set_str("user.email", "testuser@example.com")
+            .expect("user.email");
+        let storage =
+            TrackerStorage::init(dir.path(), "CasTest", "01_core", "Core").expect("init tracker");
+        storage
+            .create_scope(
+                Some("01_core"),
+                "backend_core",
+                "crates/backend_core",
+                vec!["rust".to_string()],
+                None,
+            )
+            .expect("create scope");
+        let mut project = storage.read_project().expect("read project");
+        project.git.commit_policy.auto_append_to_desc = auto_append_to_desc;
+        storage.write_project(&project).expect("write project");
+        (dir, repo, storage)
+    }
+
+    #[test]
+    fn git_commit_documented_else_branch_rejects_concurrent_branch_switch() {
+        let (_dir, repo, storage) = setup_tracker_repo(false);
+        stage_and_commit_tracker(storage.project_root(), Some("initial tracker"))
+            .expect("initial commit")
+            .expect("commit sha");
+
+        let initial_sym = repo
+            .find_reference("HEAD")
+            .expect("HEAD ref")
+            .symbolic_target()
+            .expect("symbolic target")
+            .map(str::to_string)
+            .expect("symbolic HEAD");
+        let c1_commit = repo
+            .head()
+            .expect("HEAD")
+            .peel_to_commit()
+            .expect("C1 commit");
+        let c1 = c1_commit.id();
+        repo.branch("other", &c1_commit, false)
+            .expect("create sibling branch other at C1");
+
+        let (_loc, bug) = storage
+            .create_bug(
+                "Dirty tracker for else branch CAS test",
+                Some("01_core"),
+                Some("backend_core"),
+                crate::models::Severity::Low,
+                None,
+            )
+            .expect("create bug");
+
+        // Case 1: item_id = None, auto_append_to_desc = false
+        let err = storage
+            .git_commit_documented_with_pre_advance_hook(
+                DocumentedCommitInput::tracker_only("else branch concurrent switch no item"),
+                |r| {
+                    r.set_head("refs/heads/other")
+                        .expect("switch HEAD to other");
+                },
+            )
+            .expect_err("concurrent branch switch must fail CAS");
+        assert!(
+            matches!(err, TrackerError::GitError(_)),
+            "expected GitError, got {err:?}"
+        );
+        assert!(
+            err.to_string().contains("HEAD changed concurrently"),
+            "unexpected error message: {err}"
+        );
+        assert_eq!(
+            repo.find_reference(&initial_sym)
+                .expect("initial branch")
+                .target(),
+            Some(c1),
+            "initial branch must remain at C1"
+        );
+        assert_eq!(
+            repo.find_reference("refs/heads/other")
+                .expect("other branch")
+                .target(),
+            Some(c1),
+            "other branch must remain at C1"
+        );
+
+        // Case 2: item_id = Some(...), auto_append_to_desc = false
+        repo.set_head(&initial_sym)
+            .expect("restore HEAD to initial branch");
+        let err = storage
+            .git_commit_documented_with_pre_advance_hook(
+                DocumentedCommitInput::for_item(
+                    &bug.manifest.item.id,
+                    "else branch concurrent switch with item",
+                ),
+                |r| {
+                    r.set_head("refs/heads/other")
+                        .expect("switch HEAD to other");
+                },
+            )
+            .expect_err(
+                "concurrent branch switch must fail CAS with item_id and auto_append_to_desc=false",
+            );
+        assert!(
+            matches!(err, TrackerError::GitError(_)),
+            "expected GitError, got {err:?}"
+        );
+        assert!(
+            err.to_string().contains("HEAD changed concurrently"),
+            "unexpected error message: {err}"
+        );
+        assert_eq!(
+            repo.find_reference(&initial_sym)
+                .expect("initial branch")
+                .target(),
+            Some(c1),
+            "initial branch must remain at C1"
+        );
+        assert_eq!(
+            repo.find_reference("refs/heads/other")
+                .expect("other branch")
+                .target(),
+            Some(c1),
+            "other branch must remain at C1"
+        );
+    }
+
+    #[test]
+    fn stage_and_commit_tracker_rejects_concurrent_branch_switch() {
+        let (_dir, repo, storage) = setup_tracker_repo(true);
+        stage_and_commit_tracker(storage.project_root(), Some("initial tracker"))
+            .expect("initial commit")
+            .expect("commit sha");
+
+        let initial_sym = repo
+            .find_reference("HEAD")
+            .expect("HEAD ref")
+            .symbolic_target()
+            .expect("symbolic target")
+            .map(str::to_string)
+            .expect("symbolic HEAD");
+        let c1_commit = repo
+            .head()
+            .expect("HEAD")
+            .peel_to_commit()
+            .expect("C1 commit");
+        let c1 = c1_commit.id();
+        repo.branch("other", &c1_commit, false)
+            .expect("create sibling branch other at C1");
+
+        storage
+            .create_bug(
+                "Dirty tracker for stage_and_commit_tracker CAS test",
+                Some("01_core"),
+                Some("backend_core"),
+                crate::models::Severity::Low,
+                None,
+            )
+            .expect("create bug");
+
+        let err = stage_and_commit_tracker_with_pre_advance_hook(
+            &storage.project_root(),
+            Some("tracker commit racing branch switch"),
+            |r| {
+                r.set_head("refs/heads/other")
+                    .expect("switch HEAD to other");
+            },
+        )
+        .expect_err("concurrent branch switch must fail CAS");
+        assert!(
+            matches!(err, TrackerError::GitError(_)),
+            "expected GitError, got {err:?}"
+        );
+        assert!(
+            err.to_string().contains("HEAD changed concurrently"),
+            "unexpected error message: {err}"
+        );
+        assert_eq!(
+            repo.find_reference(&initial_sym)
+                .expect("initial branch")
+                .target(),
+            Some(c1),
+            "initial branch must remain at C1"
+        );
+        assert_eq!(
+            repo.find_reference("refs/heads/other")
+                .expect("other branch")
+                .target(),
+            Some(c1),
+            "other branch must remain at C1"
+        );
+    }
+
+    #[test]
+    fn stage_and_commit_tracker_and_else_branch_succeed_on_unborn_symbolic_and_detached_head() {
+        let (_dir, repo, storage) = setup_tracker_repo(false);
+        let initial_sym = repo
+            .find_reference("HEAD")
+            .expect("HEAD ref")
+            .symbolic_target()
+            .expect("symbolic target")
+            .map(str::to_string)
+            .expect("unborn symbolic HEAD");
+
+        // 1. Unborn repo: stage_and_commit_tracker creates the initial commit cleanly.
+        assert!(
+            repo.head().is_err(),
+            "repo should start on an unborn branch"
+        );
+        let sha1 = stage_and_commit_tracker(storage.project_root(), Some("unborn initial"))
+            .expect("unborn commit")
+            .expect("sha1");
+        assert!(!sha1.is_empty());
+        let c1 = repo
+            .head()
+            .expect("HEAD after unborn commit")
+            .peel_to_commit()
+            .expect("c1")
+            .id();
+        assert_eq!(
+            repo.find_reference(&initial_sym)
+                .expect("initial branch ref")
+                .target(),
+            Some(c1)
+        );
+
+        // 2. Symbolic branch: stage_and_commit_tracker advances the symbolic branch cleanly.
+        storage
+            .create_bug(
+                "Symbolic branch tracker commit",
+                Some("01_core"),
+                Some("backend_core"),
+                crate::models::Severity::Low,
+                None,
+            )
+            .expect("create bug 1");
+        let sha2 = stage_and_commit_tracker(storage.project_root(), Some("symbolic tracker"))
+            .expect("symbolic commit")
+            .expect("sha2");
+        assert!(!sha2.is_empty());
+        let c2 = repo
+            .head()
+            .expect("HEAD after symbolic commit")
+            .peel_to_commit()
+            .expect("c2")
+            .id();
+        assert_ne!(c2, c1);
+        assert_eq!(
+            repo.find_reference(&initial_sym)
+                .expect("initial branch ref")
+                .target(),
+            Some(c2)
+        );
+
+        // 3. Symbolic branch: git_commit_documented (auto_append_to_desc = false) advances cleanly.
+        storage
+            .create_bug(
+                "Symbolic branch documented else commit",
+                Some("01_core"),
+                Some("backend_core"),
+                crate::models::Severity::Low,
+                None,
+            )
+            .expect("create bug 2");
+        let doc_sym = storage
+            .git_commit_documented(DocumentedCommitInput::tracker_only(
+                "symbolic documented else",
+            ))
+            .expect("symbolic documented else commit");
+        assert!(!doc_sym.documentation_updated);
+        let c3 = repo
+            .head()
+            .expect("HEAD after documented symbolic commit")
+            .peel_to_commit()
+            .expect("c3")
+            .id();
+        assert_ne!(c3, c2);
+        assert_eq!(
+            repo.find_reference(&initial_sym)
+                .expect("initial branch ref")
+                .target(),
+            Some(c3)
+        );
+
+        // 4. Detached HEAD: stage_and_commit_tracker advances detached HEAD cleanly.
+        repo.set_head_detached(c3).expect("detach HEAD");
+        storage
+            .create_bug(
+                "Detached HEAD tracker commit",
+                Some("01_core"),
+                Some("backend_core"),
+                crate::models::Severity::Low,
+                None,
+            )
+            .expect("create bug 3");
+        let sha4 = stage_and_commit_tracker(storage.project_root(), Some("detached tracker"))
+            .expect("detached tracker commit")
+            .expect("sha4");
+        assert!(!sha4.is_empty());
+        let c4 = repo
+            .head()
+            .expect("HEAD after detached tracker commit")
+            .peel_to_commit()
+            .expect("c4")
+            .id();
+        assert_ne!(c4, c3);
+        assert!(
+            repo.find_reference("HEAD")
+                .expect("HEAD")
+                .symbolic_target()
+                .expect("symbolic target")
+                .is_none(),
+            "HEAD must remain detached"
+        );
+        assert_eq!(
+            repo.find_reference(&initial_sym)
+                .expect("initial branch ref")
+                .target(),
+            Some(c3),
+            "original branch must not move while HEAD is detached"
+        );
+
+        // 5. Detached HEAD: git_commit_documented (auto_append_to_desc = false) advances cleanly.
+        storage
+            .create_bug(
+                "Detached HEAD documented else commit",
+                Some("01_core"),
+                Some("backend_core"),
+                crate::models::Severity::Low,
+                None,
+            )
+            .expect("create bug 4");
+        let doc_det = storage
+            .git_commit_documented(DocumentedCommitInput::tracker_only(
+                "detached documented else",
+            ))
+            .expect("detached documented else commit");
+        assert!(!doc_det.documentation_updated);
+        let c5 = repo
+            .head()
+            .expect("HEAD after detached documented commit")
+            .peel_to_commit()
+            .expect("c5")
+            .id();
+        assert_ne!(c5, c4);
+        assert!(
+            repo.find_reference("HEAD")
+                .expect("HEAD")
+                .symbolic_target()
+                .expect("symbolic target")
+                .is_none(),
+            "HEAD must remain detached"
+        );
+        assert_eq!(
+            repo.find_reference(&initial_sym)
+                .expect("initial branch ref")
+                .target(),
+            Some(c3),
+            "original branch must still not move while HEAD is detached"
         );
     }
 }
