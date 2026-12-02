@@ -1162,7 +1162,7 @@ created_at = "2026-12-02T04:57:19Z"
 [[items.tasks]]
 id = "TASK-0186"
 title = "Share storage::atomic::is_temp_atomic_path between git_sync and workflow::assist::infer_scope_from_git_dirty_files (BUG-0047)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-02T04:57:19Z"
 
