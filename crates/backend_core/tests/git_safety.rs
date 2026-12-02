@@ -954,8 +954,8 @@ fn fetch_repo_with_auth_does_not_double_retry_auth_failure() {
         "fetch_repo_with_auth must fail on 401 Unauthorized"
     );
     let observed = request_count.load(Ordering::SeqCst);
-    assert!(
-        observed <= 1,
-        "fetch_repo_with_auth must not double-retry auth failure (expected <= 1 HTTP request, got {observed})"
+    assert_eq!(
+        observed, 1,
+        "fetch_repo_with_auth must send exactly 1 HTTP request and not double-retry auth failure (got {observed})"
     );
 }

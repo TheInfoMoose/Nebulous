@@ -24,6 +24,33 @@ use tempfile::TempDir;
 
 const SECRET_PAT: &str = "ghp_step11_never_send_me";
 
+static CONFIG_DIR_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+struct ConfigDirEnvGuard {
+    prev: Option<std::ffi::OsString>,
+    _lock: std::sync::MutexGuard<'static, ()>,
+}
+
+impl ConfigDirEnvGuard {
+    fn set(value: impl AsRef<std::ffi::OsStr>) -> Self {
+        let lock = CONFIG_DIR_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let prev = std::env::var_os("NEBULOUS_CONFIG_DIR");
+        std::env::set_var("NEBULOUS_CONFIG_DIR", value);
+        Self { prev, _lock: lock }
+    }
+}
+
+impl Drop for ConfigDirEnvGuard {
+    fn drop(&mut self) {
+        match &self.prev {
+            Some(v) => std::env::set_var("NEBULOUS_CONFIG_DIR", v),
+            None => std::env::remove_var("NEBULOUS_CONFIG_DIR"),
+        }
+    }
+}
+
 fn init_tracker_repo(root: &Path, remote_url: &str) -> TrackerStorage {
     let storage = TrackerStorage::init(root, "CredHygiene", "01_core_engine", "Core Engine")
         .expect("should init tracker");
@@ -224,6 +251,9 @@ fn vault_ssh_key_is_used_from_memory_and_ssh_cache_is_never_created() {
         .generate_ed25519_keypair("cred/hygiene", None)
         .unwrap();
 
+    let _env_lock = CONFIG_DIR_ENV_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let global_cache = nebulous_config_dir().join(LEGACY_SSH_CACHE_DIR_NAME);
     let global_cache_existed = global_cache.exists();
 
@@ -283,28 +313,6 @@ fn legacy_ssh_cache_is_purged_when_the_vault_opens() {
 
 #[test]
 fn vault_only_manager_does_not_fall_back_to_global_keyring_store() {
-    struct EnvVarGuard {
-        key: &'static str,
-        prev: Option<std::ffi::OsString>,
-    }
-
-    impl EnvVarGuard {
-        fn set(key: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
-            let prev = std::env::var_os(key);
-            std::env::set_var(key, value);
-            Self { key, prev }
-        }
-    }
-
-    impl Drop for EnvVarGuard {
-        fn drop(&mut self) {
-            match &self.prev {
-                Some(v) => std::env::set_var(self.key, v),
-                None => std::env::remove_var(self.key),
-            }
-        }
-    }
-
     let dir = TempDir::new().unwrap();
     let repo_dir = dir.path().join("repo");
     std::fs::create_dir_all(&repo_dir).unwrap();
@@ -316,7 +324,7 @@ fn vault_only_manager_does_not_fall_back_to_global_keyring_store() {
     global_store
         .store_secret("testuser/isolated", seeded_pat)
         .expect("seed global PAT");
-    let _env_guard = EnvVarGuard::set("NEBULOUS_CONFIG_DIR", &global_cfg);
+    let _env_guard = ConfigDirEnvGuard::set(&global_cfg);
     assert_eq!(
         nebulous_config_dir(),
         global_cfg,
