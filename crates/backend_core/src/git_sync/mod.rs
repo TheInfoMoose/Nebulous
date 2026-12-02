@@ -203,6 +203,15 @@ impl DocumentedCommitOutcome {
     }
 }
 
+/// Error returned by [`TrackerStorage::git_commit_documented_reporting_head`], recording whether
+/// this call's own `advance_head_cas` already installed the commit on `HEAD` before a subsequent
+/// step failed.
+#[derive(Debug)]
+pub(crate) struct DocumentedCommitError {
+    pub(crate) error: TrackerError,
+    pub(crate) advanced_head_sha: Option<String>,
+}
+
 /// Caller-supplied Git credential selection for fetch/pull/push/sync.
 ///
 /// - `account`: a vault account name. It is honoured only when it is bound to this project in
@@ -2084,71 +2093,103 @@ impl TrackerStorage {
         &self,
         input: DocumentedCommitInput,
     ) -> Result<DocumentedCommitOutcome> {
-        self.git_commit_documented_with_pre_advance_hook(input, |_| {})
+        self.git_commit_documented_reporting_head(input)
+            .map_err(|e| e.error)
     }
 
+    pub(crate) fn git_commit_documented_reporting_head(
+        &self,
+        input: DocumentedCommitInput,
+    ) -> std::result::Result<DocumentedCommitOutcome, DocumentedCommitError> {
+        self.git_commit_documented_reporting_head_with_pre_advance_hook(input, |_| {})
+    }
+
+    #[cfg(test)]
     fn git_commit_documented_with_pre_advance_hook(
         &self,
         input: DocumentedCommitInput,
         before_advance: impl FnOnce(&Repository),
     ) -> Result<DocumentedCommitOutcome> {
-        let prepared = self.prepare_documented_commit(&input)?;
-        let root = self.project_root();
-        let repo = Repository::discover(&root)?;
-        let workdir = repo_workdir(&repo)?;
-        let prefix = prepared.prefix.as_str();
-        let head_ref = repo.find_reference("HEAD")?;
-        let initial_head_symbolic = head_ref.symbolic_target()?.map(str::to_string);
-        let parent_commit = head_ref.peel_to_commit().ok();
-        let parent_tree = parent_commit.as_ref().and_then(|p| p.tree().ok());
+        self.git_commit_documented_reporting_head_with_pre_advance_hook(input, before_advance)
+            .map_err(|e| e.error)
+    }
 
-        let (_stage_repo, mut index) = open_private_staging(&workdir, parent_tree.as_ref())?;
-        stage_tracker_dir(&mut index, prefix)?;
-        for p in &prepared.workspace_paths {
-            stage_explicit_path(&mut index, &workdir, &join_repo_path(prefix, p))?;
-        }
-
-        let tree_id = index.write_tree_to(&repo)?;
-        let tree = repo.find_tree(tree_id)?;
-
-        let no_changes = parent_commit
-            .as_ref()
-            .is_some_and(|parent| parent.tree_id() == tree_id);
-        let changed_files = if no_changes {
-            Vec::new()
-        } else {
-            changed_files_between(&repo, parent_tree.as_ref(), &tree)?
+    fn git_commit_documented_reporting_head_with_pre_advance_hook(
+        &self,
+        input: DocumentedCommitInput,
+        before_advance: impl FnOnce(&Repository),
+    ) -> std::result::Result<DocumentedCommitOutcome, DocumentedCommitError> {
+        let no_advance = |error: TrackerError| DocumentedCommitError {
+            error,
+            advanced_head_sha: None,
         };
-        if no_changes || changed_files.is_empty() {
-            if !input.allow_empty_ok {
-                return Err(TrackerError::ValidationError(
-                    "No changes to commit in workspace or .tracker/".to_string(),
+        let prepared = self.prepare_documented_commit(&input).map_err(no_advance)?;
+        let root = self.project_root();
+        let repo = Repository::discover(&root).map_err(|e| no_advance(e.into()))?;
+
+        let (outcome, final_tree) = (|| -> Result<(DocumentedCommitOutcome, Option<Tree<'_>>)> {
+            let workdir = repo_workdir(&repo)?;
+            let prefix = prepared.prefix.as_str();
+            let head_ref = repo.find_reference("HEAD")?;
+            let initial_head_symbolic = head_ref.symbolic_target()?.map(str::to_string);
+            let parent_commit = head_ref.peel_to_commit().ok();
+            let parent_tree = parent_commit.as_ref().and_then(|p| p.tree().ok());
+
+            let (_stage_repo, mut index) = open_private_staging(&workdir, parent_tree.as_ref())?;
+            stage_tracker_dir(&mut index, prefix)?;
+            for p in &prepared.workspace_paths {
+                stage_explicit_path(&mut index, &workdir, &join_repo_path(prefix, p))?;
+            }
+
+            let tree_id = index.write_tree_to(&repo)?;
+            let tree = repo.find_tree(tree_id)?;
+
+            let no_changes = parent_commit
+                .as_ref()
+                .is_some_and(|parent| parent.tree_id() == tree_id);
+            let changed_files = if no_changes {
+                Vec::new()
+            } else {
+                changed_files_between(&repo, parent_tree.as_ref(), &tree)?
+            };
+            if no_changes || changed_files.is_empty() {
+                if !input.allow_empty_ok {
+                    return Err(TrackerError::ValidationError(
+                        "No changes to commit in workspace or .tracker/".to_string(),
+                    ));
+                }
+                let head_sha = parent_commit
+                    .as_ref()
+                    .map(|parent| short_sha_for_oid(&repo, parent.id()))
+                    .unwrap_or_default();
+                return Ok((
+                    DocumentedCommitOutcome {
+                        commit_sha: head_sha.clone(),
+                        recorded_fix_sha: head_sha,
+                        message: prepared.commit_message,
+                        item_id: prepared.item_id,
+                        scope_id: prepared.resolved_scope,
+                        changed_files: Vec::new(),
+                        documentation_updated: false,
+                        nothing_to_commit: true,
+                    },
+                    None,
                 ));
             }
-            let head_sha = parent_commit
-                .as_ref()
-                .map(|parent| short_sha_for_oid(&repo, parent.id()))
-                .unwrap_or_default();
-            return Ok(DocumentedCommitOutcome {
-                commit_sha: head_sha.clone(),
-                recorded_fix_sha: head_sha,
-                message: prepared.commit_message,
-                item_id: prepared.item_id,
-                scope_id: prepared.resolved_scope,
-                changed_files: Vec::new(),
-                documentation_updated: false,
-                nothing_to_commit: true,
-            });
-        }
 
-        let sig = resolve_signature(&repo)?;
-        let commit_message = prepared.commit_message;
-        let effective_summary = prepared.effective_summary;
-        let resolved_scope = prepared.resolved_scope;
-        let parents: Vec<&git2::Commit<'_>> = parent_commit.iter().collect();
+            let sig = resolve_signature(&repo)?;
+            let commit_message = prepared.commit_message;
+            let effective_summary = prepared.effective_summary;
+            let resolved_scope = prepared.resolved_scope;
+            let parents: Vec<&git2::Commit<'_>> = parent_commit.iter().collect();
 
-        let (final_commit_sha, recorded_fix_sha, final_tree, changed_files, documentation_updated) =
-            if let Some((loc, mut detail)) = prepared
+            let (
+                final_commit_sha,
+                recorded_fix_sha,
+                final_tree,
+                changed_files,
+                documentation_updated,
+            ) = if let Some((loc, mut detail)) = prepared
                 .loaded_item
                 .filter(|_| prepared.auto_append_to_desc)
             {
@@ -2250,19 +2291,33 @@ impl TrackerStorage {
                 (sha.clone(), sha, tree, changed_files, false)
             };
 
-        // `git commit --only` semantics: refresh just the committed paths in the user's index.
-        sync_user_index_paths(&repo, &final_tree, &changed_files)?;
+            Ok((
+                DocumentedCommitOutcome {
+                    commit_sha: final_commit_sha,
+                    recorded_fix_sha,
+                    message: commit_message,
+                    item_id: prepared.item_id,
+                    scope_id: resolved_scope,
+                    changed_files,
+                    documentation_updated,
+                    nothing_to_commit: false,
+                },
+                Some(final_tree),
+            ))
+        })()
+        .map_err(no_advance)?;
 
-        Ok(DocumentedCommitOutcome {
-            commit_sha: final_commit_sha,
-            recorded_fix_sha,
-            message: commit_message,
-            item_id: prepared.item_id,
-            scope_id: resolved_scope,
-            changed_files,
-            documentation_updated,
-            nothing_to_commit: false,
-        })
+        if let Some(final_tree) = final_tree {
+            // `git commit --only` semantics: refresh just the committed paths in the user's index.
+            if let Err(error) = sync_user_index_paths(&repo, &final_tree, &outcome.changed_files) {
+                return Err(DocumentedCommitError {
+                    error,
+                    advanced_head_sha: Some(outcome.commit_sha),
+                });
+            }
+        }
+
+        Ok(outcome)
     }
 
     fn rollback_documented_fix(
@@ -3050,5 +3105,125 @@ mod tests {
             Some(c3),
             "original branch must still not move while HEAD is detached"
         );
+    }
+
+    #[test]
+    fn git_commit_documented_reporting_head_distinguishes_pre_and_post_advance_failures() {
+        for auto_append in [true, false] {
+            let dir = tempfile::TempDir::new().expect("tempdir");
+            let repo = Repository::init(dir.path()).expect("init git repo");
+            {
+                let mut cfg = repo.config().expect("git config");
+                cfg.set_str("user.name", "Test User").expect("user.name");
+                cfg.set_str("user.email", "testuser@example.com")
+                    .expect("user.email");
+            }
+
+            let storage = TrackerStorage::init(dir.path(), "ReportHeadTest", "01_core", "Core")
+                .expect("init tracker");
+            storage
+                .create_scope(
+                    Some("01_core"),
+                    "backend_core",
+                    "src",
+                    vec!["rust".to_string()],
+                    None,
+                )
+                .expect("create scope");
+            storage
+                .create_bug(
+                    "Target item for reporting head test",
+                    Some("01_core"),
+                    Some("backend_core"),
+                    crate::models::Severity::Low,
+                    None,
+                )
+                .expect("create BUG-0001");
+
+            let mut project = storage.read_project().expect("read project");
+            project.git.commit_policy.auto_append_to_desc = auto_append;
+            storage.write_project(&project).expect("write project");
+
+            stage_and_commit_tracker(storage.project_root(), Some("initial tracker commit"))
+                .expect("initial commit");
+
+            // Create a second bug so `.tracker/` has uncommitted changes to commit.
+            storage
+                .create_bug(
+                    "Uncommitted change for reporting head test",
+                    Some("01_core"),
+                    Some("backend_core"),
+                    crate::models::Severity::Low,
+                    None,
+                )
+                .expect("create BUG-0002");
+
+            let head_ref = repo.find_reference("HEAD").expect("find HEAD");
+            let symbolic_ref = head_ref
+                .symbolic_target()
+                .expect("read symbolic HEAD")
+                .expect("HEAD should be symbolic")
+                .to_string();
+            let head_before = head_ref.peel_to_commit().expect("peel HEAD before").id();
+
+            // 1. Pre-advance failure: branch ref lock blocks `advance_head_cas`.
+            let ref_lock_path = repo.path().join(format!("{symbolic_ref}.lock"));
+            if let Some(parent) = ref_lock_path.parent() {
+                std::fs::create_dir_all(parent).expect("create ref lock parent");
+            }
+            std::fs::write(&ref_lock_path, "locked\n").expect("create branch ref lock");
+
+            let pre_err = storage
+                .git_commit_documented_reporting_head(DocumentedCommitInput::for_item(
+                    "BUG-0001",
+                    "pre-advance ref lock failure",
+                ))
+                .expect_err("branch ref lock must fail before advancing HEAD");
+            assert_eq!(
+                pre_err.advanced_head_sha, None,
+                "auto_append={auto_append}: pre-advance failure must report advanced_head_sha=None (err={:?})",
+                pre_err.error
+            );
+            assert_eq!(
+                repo.head()
+                    .expect("HEAD after pre-advance failure")
+                    .peel_to_commit()
+                    .expect("peel HEAD")
+                    .id(),
+                head_before,
+                "auto_append={auto_append}: HEAD must remain unchanged after pre-advance failure"
+            );
+
+            std::fs::remove_file(&ref_lock_path).expect("remove branch ref lock");
+
+            // 2. Post-advance failure: `.git/index.lock` blocks `sync_user_index_paths` after `advance_head_cas`.
+            let index_lock_path = repo.path().join("index.lock");
+            std::fs::write(&index_lock_path, "locked\n").expect("create index.lock");
+
+            let post_err = storage
+                .git_commit_documented_reporting_head(DocumentedCommitInput::for_item(
+                    "BUG-0001",
+                    "post-advance index lock failure",
+                ))
+                .expect_err("index.lock must fail post-advance index sync");
+            let head_after = repo
+                .head()
+                .expect("HEAD after post-advance failure")
+                .peel_to_commit()
+                .expect("peel HEAD after");
+            assert_ne!(
+                head_after.id(),
+                head_before,
+                "auto_append={auto_append}: HEAD must have advanced before index sync failed"
+            );
+            let expected_short_sha = short_sha_for_oid(&repo, head_after.id());
+            assert_eq!(
+                post_err.advanced_head_sha.as_deref(),
+                Some(expected_short_sha.as_str()),
+                "auto_append={auto_append}: post-advance failure must report new HEAD short SHA"
+            );
+
+            std::fs::remove_file(&index_lock_path).expect("remove index.lock");
+        }
     }
 }

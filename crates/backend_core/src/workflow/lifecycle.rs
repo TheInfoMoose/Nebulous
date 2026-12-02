@@ -5,7 +5,7 @@ use crate::models::time::{now_timestamp_string, today_date_string};
 
 use crate::agent_context::AgentContextBundle;
 use crate::error::{Result, TrackerError};
-use crate::git_sync::{DocumentedCommitInput, DocumentedCommitOutcome};
+use crate::git_sync::{DocumentedCommitError, DocumentedCommitInput, DocumentedCommitOutcome};
 use crate::models::{
     canonical_phase_title, resolve_phase_alias, ActiveTimer, ItemDetail, ItemEffort, ItemHistory,
     ItemManifest, ItemMetadata, ItemStatus, ItemType, PhaseManifest, PhaseMetadata,
@@ -570,8 +570,8 @@ impl TrackerStorage {
     /// If the post-close manifest adjustment or documented commit fails before `HEAD` advances,
     /// restores the pre-close item detail, indexes, and active timer snapshot. Any rollback error
     /// is surfaced alongside the original commit error instead of being discarded. If `HEAD`
-    /// already advanced before the error occurred, preserves `.tracker/` on disk and the stopped
-    /// timer so disk state stays aligned with `HEAD`.
+    /// already advanced by this call before the error occurred, preserves `.tracker/` on disk and
+    /// the stopped timer so disk state stays aligned with `HEAD`.
     pub fn close_item_and_commit(
         &self,
         item_id: &str,
@@ -580,6 +580,31 @@ impl TrackerStorage {
         merged: bool,
         paths: &[String],
     ) -> Result<(StatusChange, DocumentedCommitOutcome)> {
+        self.close_item_and_commit_with(
+            item_id,
+            summary,
+            commit_override,
+            merged,
+            paths,
+            |storage, input| storage.git_commit_documented_reporting_head(input),
+        )
+    }
+
+    fn close_item_and_commit_with<F>(
+        &self,
+        item_id: &str,
+        summary: impl Into<String>,
+        commit_override: Option<&str>,
+        merged: bool,
+        paths: &[String],
+        commit_fn: F,
+    ) -> Result<(StatusChange, DocumentedCommitOutcome)>
+    where
+        F: FnOnce(
+            &Self,
+            DocumentedCommitInput,
+        ) -> std::result::Result<DocumentedCommitOutcome, DocumentedCommitError>,
+    {
         self.with_write_lock(|_| {
             let normalized_id = item_id.trim().to_ascii_uppercase();
             let loc = self.locate_item(&normalized_id)?;
@@ -596,13 +621,6 @@ impl TrackerStorage {
             };
             self.validate_documented_commit(&commit_input)?;
 
-            let repo = git2::Repository::discover(self.project_root())?;
-            let head_before = repo
-                .head()
-                .ok()
-                .and_then(|h| h.peel_to_commit().ok())
-                .map(|c| c.id());
-
             let (loc, detail_snapshot) = self.load_item_detail_by_id(&normalized_id)?;
             let timer_snapshot = self.read_active_timer()?;
 
@@ -610,8 +628,19 @@ impl TrackerStorage {
                 self.close_item_reporting(&normalized_id, &summary_str, commit_override, merged)?;
             let mut detail = change.detail;
 
-            let commit_result = (|| -> Result<DocumentedCommitOutcome> {
-                let auto_append = self.read_project()?.git.commit_policy.auto_append_to_desc;
+            let commit_result = (|| -> std::result::Result<
+                DocumentedCommitOutcome,
+                DocumentedCommitError,
+            > {
+                let auto_append = self
+                    .read_project()
+                    .map_err(|error| DocumentedCommitError {
+                        error,
+                        advanced_head_sha: None,
+                    })?
+                    .git
+                    .commit_policy
+                    .auto_append_to_desc;
                 if auto_append && !detail.manifest.history.previous_fixes.is_empty() {
                     detail.manifest.history.previous_fixes.pop();
                     self.write_item_manifest(
@@ -619,9 +648,13 @@ impl TrackerStorage {
                         &loc.scope_id,
                         &detail.manifest.item.id,
                         &detail.manifest,
-                    )?;
+                    )
+                    .map_err(|error| DocumentedCommitError {
+                        error,
+                        advanced_head_sha: None,
+                    })?;
                 }
-                self.git_commit_documented(commit_input)
+                commit_fn(self, commit_input)
             })();
 
             match commit_result {
@@ -635,36 +668,21 @@ impl TrackerStorage {
                         commit,
                     ))
                 }
-                Err(commit_err) => {
-                    let head_after = repo
-                        .head()
-                        .ok()
-                        .and_then(|h| h.peel_to_commit().ok())
-                        .map(|c| c.id());
-                    if head_after != head_before {
-                        let sha_clause = head_after
-                            .map(|oid| {
-                                let short = repo
-                                    .find_commit(oid)
-                                    .ok()
-                                    .and_then(|c| c.as_object().short_id().ok())
-                                    .and_then(|buf| buf.as_str().ok().map(str::to_string))
-                                    .unwrap_or_else(|| oid.to_string().chars().take(7).collect());
-                                format!(" to {short}")
-                            })
-                            .unwrap_or_default();
-                        Err(TrackerError::GitError(format!(
-                            "HEAD already advanced{sha_clause}; .tracker/ on disk was preserved rather than rolled back: {commit_err}"
-                        )))
-                    } else {
-                        Err(self.rollback_close_and_commit(
-                            &loc,
-                            &detail_snapshot,
-                            timer_snapshot.as_ref(),
-                            commit_err,
-                        ))
-                    }
-                }
+                Err(DocumentedCommitError {
+                    error: commit_err,
+                    advanced_head_sha: Some(short_sha),
+                }) => Err(TrackerError::GitError(format!(
+                    "HEAD already advanced to {short_sha}; .tracker/ on disk was preserved rather than rolled back: {commit_err}"
+                ))),
+                Err(DocumentedCommitError {
+                    error: commit_err,
+                    advanced_head_sha: None,
+                }) => Err(self.rollback_close_and_commit(
+                    &loc,
+                    &detail_snapshot,
+                    timer_snapshot.as_ref(),
+                    commit_err,
+                )),
             }
         })
     }
@@ -1455,6 +1473,153 @@ mod tests {
             ItemStatus::Open,
             "BUG-0001 must be rolled back to Open when HEAD did not advance"
         );
+        let active_timer = storage
+            .read_active_timer()
+            .expect("read active timer")
+            .expect("active timer should be restored on rollback");
+        assert_eq!(active_timer.item_id, "BUG-0001");
+    }
+
+    #[test]
+    fn close_item_and_commit_rolls_back_when_external_head_moves_before_commit_fails() {
+        let (dir, storage) = init_git_tracker();
+
+        let mut project = storage.read_project().expect("read project");
+        project.git.commit_policy.auto_append_to_desc = true;
+        storage.write_project(&project).expect("write project");
+
+        let seeded_fix = PreviousFix {
+            date: "2026-01-01".to_string(),
+            commit: "abc1234".to_string(),
+            summary: "prior seeded fix".to_string(),
+        };
+        let (loc, mut detail) = storage
+            .load_item_detail_by_id("BUG-0001")
+            .expect("load BUG-0001");
+        detail
+            .manifest
+            .history
+            .previous_fixes
+            .push(seeded_fix.clone());
+        storage
+            .write_item_detail(&loc.phase_id, &loc.scope_id, &detail)
+            .expect("write seeded BUG-0001");
+
+        let repo = Repository::open(dir.path()).expect("open git repo");
+        {
+            let mut idx = repo.index().expect("repo index");
+            idx.add_all([".tracker"], git2::IndexAddOption::DEFAULT, None)
+                .expect("stage updated .tracker");
+            idx.write().expect("write index");
+            let tree = repo
+                .find_tree(idx.write_tree().expect("write tree"))
+                .expect("find tree");
+            let parent = repo
+                .head()
+                .expect("HEAD")
+                .peel_to_commit()
+                .expect("peel HEAD");
+            let sig = Signature::now("Test User", "testuser@example.com").expect("sig");
+            repo.commit(
+                Some("HEAD"),
+                &sig,
+                &sig,
+                "seed prior fix on BUG-0001",
+                &tree,
+                &[&parent],
+            )
+            .expect("commit seeded tracker");
+        }
+
+        storage
+            .start_timer("BUG-0001", None)
+            .expect("start timer on BUG-0001");
+
+        let mut external_commit_b = None;
+        let err = storage
+            .close_item_and_commit_with(
+                "BUG-0001",
+                "resolve bug while external HEAD moves",
+                None,
+                false,
+                &[],
+                |storage, input| {
+                    let repo = Repository::open(storage.project_root()).expect("open git repo");
+                    let head_ref = repo.find_reference("HEAD").expect("find HEAD");
+                    let symbolic_ref = head_ref
+                        .symbolic_target()
+                        .expect("read symbolic HEAD")
+                        .expect("HEAD should be symbolic")
+                        .to_string();
+                    let parent = head_ref.peel_to_commit().expect("peel HEAD");
+
+                    // Advance HEAD with an unrelated external commit B.
+                    let ext_path = storage.project_root().join("external.txt");
+                    fs::write(&ext_path, "external commit B\n").expect("write external.txt");
+                    let mut idx = repo.index().expect("repo index");
+                    idx.add_path(Path::new("external.txt"))
+                        .expect("stage external.txt");
+                    idx.write().expect("write index");
+                    let tree = repo
+                        .find_tree(idx.write_tree().expect("write tree"))
+                        .expect("find tree");
+                    let sig = Signature::now("Test User", "testuser@example.com").expect("sig");
+                    let commit_b = repo
+                        .commit(
+                            Some("HEAD"),
+                            &sig,
+                            &sig,
+                            "external unrelated commit B",
+                            &tree,
+                            &[&parent],
+                        )
+                        .expect("create external commit B");
+                    external_commit_b = Some(commit_b);
+
+                    // Lock the branch ref so `git_commit_documented_reporting_head` genuinely
+                    // fails before advancing HEAD.
+                    let ref_lock_path = repo.path().join(format!("{symbolic_ref}.lock"));
+                    if let Some(parent_dir) = ref_lock_path.parent() {
+                        fs::create_dir_all(parent_dir).expect("create ref lock parent");
+                    }
+                    fs::write(&ref_lock_path, "locked\n").expect("create branch ref lock");
+
+                    storage.git_commit_documented_reporting_head(input)
+                },
+            )
+            .expect_err("locked branch ref should fail even after external HEAD move");
+
+        let commit_b = external_commit_b.expect("external commit B should have been created");
+        assert!(
+            !err.to_string().contains("HEAD already advanced"),
+            "error must not claim HEAD already advanced when commit failed before advancing: {err}"
+        );
+
+        let head_after = repo
+            .head()
+            .expect("HEAD after")
+            .peel_to_commit()
+            .expect("peel HEAD after")
+            .id();
+        assert_eq!(
+            head_after, commit_b,
+            "HEAD must remain at external commit B"
+        );
+
+        let (_, restored) = storage
+            .load_item_detail_by_id("BUG-0001")
+            .expect("load BUG-0001 after rollback");
+        assert_eq!(
+            restored.manifest.item.status,
+            ItemStatus::Open,
+            "BUG-0001 must be rolled back to Open"
+        );
+        assert_eq!(
+            restored.manifest.history.previous_fixes,
+            vec![seeded_fix],
+            "BUG-0001 seeded previous_fixes must remain intact after rollback"
+        );
+
         let active_timer = storage
             .read_active_timer()
             .expect("read active timer")
