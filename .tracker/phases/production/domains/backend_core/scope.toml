@@ -1183,6 +1183,6 @@ created_at = "2026-12-02T04:57:19Z"
 [[items.tasks]]
 id = "TASK-0189"
 title = "Make MCP tool_record_rolling_update write component manifest once and roll back created/edited tracking items on manifest write failure (BUG-0054)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-02T04:57:19Z"
