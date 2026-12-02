@@ -10,6 +10,7 @@ Versions: `0.0.x` = alpha, `0.1.x` = beta, `1.0.0` = first stable release.
 - Opt-in `allow_empty_ok` parameter (default `false`) on `git_commit_documented` and MCP `git_commit_documented`.
 - Dynamic custom phases and hash-ID column sizing in the TUI, plus footer `[r] Reload` legend and dynamic stage key hints in `MoveModal`.
 - MCP bundle: each release attaches `nebulous-mcp-vX.Y.Z-linux-x86_64.mcpb` (Linux x86_64), and the release workflow lists it in the MCP Registry as `io.github.TheInfoMoose/nebulous` once the `mcp-registry` environment approves.
+- `allow_strip_passphrase` policy variants `KeyPairManager::import_ssh_key_file_with_policy` and `TrackerStorage::import_ssh_keypair_with_policy` to control whether encrypted SSH keys may have their passphrase stripped on import.
 
 ### Changed
 - MCP `git_fetch` `dry_run` default aligned to `true`, and `switch_project` now defaults to session-scoped switching rather than mutating the global registry.
@@ -26,6 +27,9 @@ Versions: `0.0.x` = alpha, `0.1.x` = beta, `1.0.0` = first stable release.
 - TUI responsive footer handling (default footer and active `status_message` branch keep `[q] Quit` unclipped down to `64` columns) and dynamic stage-key hints for custom stage counts.
 - MCP `git_commit_documented` `dry_run: true` runs full read-only `validate_documented_commit` checks (explicit `item_id`, `tracker_only`/path rules, path safety/existence, and `[git.commit_policy]`), alongside `rollback_to_pinned_release` explicit `item_id` dry-run validation.
 - `neb mcp --root <dir>` preserves the explicit root and returns `TrackerRootNotFound` instead of falling back to the global `active_project` or CWD when `<dir>` lacks `.tracker/`.
+- `HEAD` compare-and-swap protection across `git_commit_documented` (documented and plain branches) and `stage_and_commit_tracker`, doc-rollback error surfacing, and accurate `close_item_and_commit` rollback when an external `HEAD` move causes commit failure (preserving `.tracker/` only when `close_item_and_commit` itself advanced `HEAD`).
+- Atomic rollback of `nebulous.component.toml` when `.tracker/project.toml` write fails in `write_component_manifest`, plus single-write manifest updates with full tracking-item rollback and persistence error reporting in MCP `record_rolling_update`.
+- Unified strict `is_temp_atomic_path` filtering (`.<name>.tmp.<pid>.<seq>`) across `git_sync`, `workflow::assist`, and `watcher`.
 
 ### Security
 - Hardened `.tracker/` and vault file safety: reject symlinked `.tracker/` roots, use `O_NOFOLLOW` on Unix opens, mode-aware atomic vault writes, keyring/vault split-brain fix, and `zeroize` for PAT material.
