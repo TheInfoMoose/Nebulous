@@ -2073,7 +2073,9 @@ impl TrackerStorage {
         let repo = Repository::discover(&root)?;
         let workdir = repo_workdir(&repo)?;
         let prefix = prepared.prefix.as_str();
-        let parent_commit = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
+        let head_ref = repo.find_reference("HEAD")?;
+        let initial_head_symbolic = head_ref.symbolic_target()?.map(str::to_string);
+        let parent_commit = head_ref.peel_to_commit().ok();
         let parent_tree = parent_commit.as_ref().and_then(|p| p.tree().ok());
 
         let (_stage_repo, mut index) = open_private_staging(&workdir, parent_tree.as_ref())?;
@@ -2190,12 +2192,13 @@ impl TrackerStorage {
                         &doc_tree,
                         &[&initial_commit],
                     )?;
-                    let head_ref = repo.find_reference("HEAD")?;
-                    if let Some(symbolic) = head_ref.symbolic_target()? {
-                        repo.reference(symbolic, doc_commit_oid, true, &doc_message)?;
-                    } else {
-                        repo.reference("HEAD", doc_commit_oid, true, &doc_message)?;
-                    }
+                    advance_head_cas(
+                        &repo,
+                        initial_head_symbolic.as_deref(),
+                        parent_commit.as_ref().map(git2::Commit::id),
+                        doc_commit_oid,
+                        &doc_message,
+                    )?;
                     let final_sha = short_sha_for_oid(&repo, doc_commit_oid);
                     Ok((final_sha, doc_tree, doc_changed))
                 })();
@@ -2203,13 +2206,7 @@ impl TrackerStorage {
                 let (doc_sha, doc_tree, doc_changed) = match doc_result {
                     Ok(res) => res,
                     Err(err) => {
-                        let _ = self.write_item_detail(&loc.phase_id, &loc.scope_id, &snapshot);
-                        let _ = self.sync_parent_indexes_for_item(
-                            &loc.phase_id,
-                            &loc.scope_id,
-                            &snapshot.manifest,
-                        );
-                        return Err(err);
+                        return Err(self.rollback_documented_fix(&loc, &snapshot, err));
                     }
                 };
 
@@ -2234,6 +2231,33 @@ impl TrackerStorage {
             documentation_updated,
             nothing_to_commit: false,
         })
+    }
+
+    fn rollback_documented_fix(
+        &self,
+        loc: &crate::storage::ItemLocation,
+        snapshot: &crate::models::ItemDetail,
+        commit_err: TrackerError,
+    ) -> TrackerError {
+        let mut rollback_errors = Vec::new();
+
+        if let Err(err) = self.write_item_detail(&loc.phase_id, &loc.scope_id, snapshot) {
+            rollback_errors.push(format!("restore item detail: {err}"));
+        }
+        if let Err(err) =
+            self.sync_parent_indexes_for_item(&loc.phase_id, &loc.scope_id, &snapshot.manifest)
+        {
+            rollback_errors.push(format!("sync parent indexes: {err}"));
+        }
+
+        if rollback_errors.is_empty() {
+            commit_err
+        } else {
+            TrackerError::GitError(format!(
+                "{commit_err}; rollback also failed: {}",
+                rollback_errors.join("; ")
+            ))
+        }
     }
 
     /// Stages and commits any dirty `.tracker/` changes, then pulls and pushes if the configured
@@ -2269,6 +2293,51 @@ impl TrackerStorage {
             duplicate_ids,
         })
     }
+}
+
+fn advance_head_cas(
+    repo: &Repository,
+    initial_head_symbolic: Option<&str>,
+    expected_parent_oid: Option<Oid>,
+    new_oid: Oid,
+    log_message: &str,
+) -> Result<()> {
+    let head_ref = repo.find_reference("HEAD")?;
+    let current_head_symbolic = head_ref.symbolic_target()?.map(str::to_string);
+    if current_head_symbolic.as_deref() != initial_head_symbolic {
+        return Err(TrackerError::GitError(format!(
+            "HEAD changed concurrently before ref update (expected {:?}, found {:?})",
+            initial_head_symbolic,
+            current_head_symbolic.as_deref()
+        )));
+    }
+
+    match expected_parent_oid {
+        Some(parent_oid) => {
+            let target_ref = initial_head_symbolic.unwrap_or("HEAD");
+            repo.reference_matching(target_ref, new_oid, true, parent_oid, log_message)
+                .map_err(|err| {
+                    TrackerError::GitError(format!(
+                        "Failed to advance {target_ref} from {parent_oid} to {new_oid} (concurrent update?): {err}"
+                    ))
+                })?;
+        }
+        None => {
+            let symbolic = initial_head_symbolic.ok_or_else(|| {
+                TrackerError::GitError(
+                    "Cannot create initial commit on detached unborn HEAD".to_string(),
+                )
+            })?;
+            repo.reference(symbolic, new_oid, false, log_message)
+                .map_err(|err| {
+                    TrackerError::GitError(format!(
+                        "Failed to create unborn branch {symbolic} at {new_oid} (concurrent update?): {err}"
+                    ))
+                })?;
+        }
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]
@@ -2341,5 +2410,245 @@ mod tests {
             1
         );
         assert_eq!(temp_atomic_filter(Path::new("src/notes.tmp.txt"), &[]), 0);
+    }
+
+    fn commit_blob(
+        repo: &Repository,
+        update_ref: Option<&str>,
+        content: &str,
+        message: &str,
+        parents: &[Oid],
+    ) -> Oid {
+        let blob_oid = repo.blob(content.as_bytes()).expect("create blob");
+        let mut builder = repo.treebuilder(None).expect("create treebuilder");
+        builder
+            .insert("file.txt", blob_oid, 0o100644)
+            .expect("insert blob");
+        let tree_oid = builder.write().expect("write tree");
+        let tree = repo.find_tree(tree_oid).expect("find tree");
+        let sig = Signature::now("Test User", "testuser@example.com").expect("signature");
+        let parent_commits: Vec<git2::Commit<'_>> = parents
+            .iter()
+            .map(|oid| repo.find_commit(*oid).expect("find parent"))
+            .collect();
+        let parent_refs: Vec<&git2::Commit<'_>> = parent_commits.iter().collect();
+        repo.commit(update_ref, &sig, &sig, message, &tree, &parent_refs)
+            .expect("commit")
+    }
+
+    #[test]
+    fn advance_head_cas_rejects_concurrent_head_move_and_branch_switch() {
+        // (a) Concurrent commit on the same branch -> Err, concurrent commit stays at HEAD.
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let repo = Repository::init(dir.path()).expect("init repo");
+        let c1 = commit_blob(&repo, Some("HEAD"), "v1\n", "initial", &[]);
+        let initial_sym = repo
+            .find_reference("HEAD")
+            .expect("HEAD ref")
+            .symbolic_target()
+            .expect("symbolic target")
+            .map(str::to_string)
+            .expect("symbolic HEAD");
+
+        let c_concurrent = commit_blob(&repo, Some("HEAD"), "concurrent\n", "concurrent", &[c1]);
+        let c_ours = commit_blob(&repo, None, "ours\n", "ours", &[c1]);
+        let err = advance_head_cas(&repo, Some(&initial_sym), Some(c1), c_ours, "cas move")
+            .expect_err("concurrent HEAD move must fail CAS");
+        assert!(
+            matches!(err, TrackerError::GitError(_)),
+            "expected GitError, got {err:?}"
+        );
+        assert_eq!(
+            repo.head()
+                .expect("HEAD")
+                .peel_to_commit()
+                .expect("head commit")
+                .id(),
+            c_concurrent,
+            "concurrent commit must remain intact at HEAD"
+        );
+
+        // (b) HEAD switched to another branch -> Err, both branches untouched.
+        let concurrent_commit = repo
+            .find_commit(c_concurrent)
+            .expect("find concurrent commit");
+        repo.branch("other", &concurrent_commit, false)
+            .expect("create other branch");
+        repo.set_head("refs/heads/other")
+            .expect("switch HEAD to other");
+        let c_after_switch = commit_blob(&repo, None, "after switch\n", "after", &[c_concurrent]);
+        let err = advance_head_cas(
+            &repo,
+            Some(&initial_sym),
+            Some(c_concurrent),
+            c_after_switch,
+            "cas branch switch",
+        )
+        .expect_err("branch switch must fail CAS");
+        assert!(
+            matches!(err, TrackerError::GitError(_)),
+            "expected GitError, got {err:?}"
+        );
+        assert_eq!(
+            repo.find_reference(&initial_sym)
+                .expect("orig branch")
+                .target(),
+            Some(c_concurrent),
+            "original branch must remain untouched"
+        );
+        assert_eq!(
+            repo.find_reference("refs/heads/other")
+                .expect("other branch")
+                .target(),
+            Some(c_concurrent),
+            "other branch must remain untouched"
+        );
+
+        // (c) Unborn branch already created concurrently -> Err, existing branch commit preserved.
+        let unborn_race_dir = tempfile::TempDir::new().expect("tempdir");
+        let unborn_race_repo = Repository::init(unborn_race_dir.path()).expect("init repo");
+        let unborn_sym = unborn_race_repo
+            .find_reference("HEAD")
+            .expect("HEAD ref")
+            .symbolic_target()
+            .expect("symbolic target")
+            .map(str::to_string)
+            .expect("unborn symbolic HEAD");
+        let c_existing = commit_blob(&unborn_race_repo, Some("HEAD"), "existing\n", "first", &[]);
+        let c_race = commit_blob(&unborn_race_repo, None, "race\n", "race", &[]);
+        let err = advance_head_cas(
+            &unborn_race_repo,
+            Some(&unborn_sym),
+            None,
+            c_race,
+            "cas unborn race",
+        )
+        .expect_err("concurrently created unborn branch must fail CAS");
+        assert!(
+            matches!(err, TrackerError::GitError(_)),
+            "expected GitError, got {err:?}"
+        );
+        assert_eq!(
+            unborn_race_repo
+                .head()
+                .expect("HEAD")
+                .peel_to_commit()
+                .expect("head commit")
+                .id(),
+            c_existing,
+            "existing branch commit must be preserved"
+        );
+
+        // (d) Matching unborn branch, symbolic branch, and detached HEAD all succeed.
+        let ok_dir = tempfile::TempDir::new().expect("tempdir");
+        let ok_repo = Repository::init(ok_dir.path()).expect("init repo");
+        let ok_sym = ok_repo
+            .find_reference("HEAD")
+            .expect("HEAD ref")
+            .symbolic_target()
+            .expect("symbolic target")
+            .map(str::to_string)
+            .expect("symbolic HEAD");
+
+        let u1 = commit_blob(&ok_repo, None, "u1\n", "unborn initial", &[]);
+        advance_head_cas(&ok_repo, Some(&ok_sym), None, u1, "advance unborn")
+            .expect("matching unborn branch should succeed");
+        assert_eq!(
+            ok_repo
+                .head()
+                .expect("HEAD")
+                .peel_to_commit()
+                .expect("commit")
+                .id(),
+            u1
+        );
+
+        let u2 = commit_blob(&ok_repo, None, "u2\n", "symbolic next", &[u1]);
+        advance_head_cas(&ok_repo, Some(&ok_sym), Some(u1), u2, "advance symbolic")
+            .expect("matching symbolic branch should succeed");
+        assert_eq!(
+            ok_repo
+                .head()
+                .expect("HEAD")
+                .peel_to_commit()
+                .expect("commit")
+                .id(),
+            u2
+        );
+
+        ok_repo.set_head_detached(u2).expect("detach HEAD");
+        let u3 = commit_blob(&ok_repo, None, "u3\n", "detached next", &[u2]);
+        advance_head_cas(&ok_repo, None, Some(u2), u3, "advance detached")
+            .expect("matching detached HEAD should succeed");
+        assert_eq!(
+            ok_repo
+                .head()
+                .expect("HEAD")
+                .peel_to_commit()
+                .expect("commit")
+                .id(),
+            u3
+        );
+        assert!(
+            ok_repo
+                .find_reference("HEAD")
+                .expect("HEAD")
+                .symbolic_target()
+                .expect("symbolic target")
+                .is_none(),
+            "HEAD should remain detached"
+        );
+    }
+
+    #[test]
+    fn rollback_documented_fix_surfaces_rollback_errors() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let storage = TrackerStorage::init(dir.path(), "RollbackTest", "01_core", "Core")
+            .expect("init tracker");
+        storage
+            .create_scope(
+                Some("01_core"),
+                "backend_core",
+                "crates/backend_core",
+                vec!["rust".to_string()],
+                None,
+            )
+            .expect("create scope");
+        let (loc, snapshot) = storage
+            .create_bug(
+                "Simulated rollback failure",
+                Some("01_core"),
+                Some("backend_core"),
+                crate::models::Severity::Low,
+                None,
+            )
+            .expect("create bug");
+
+        let tracker_dir = dir.path().join(".tracker");
+        std::fs::remove_dir_all(&tracker_dir).expect("remove .tracker dir");
+        std::fs::write(&tracker_dir, "blocked").expect("replace .tracker with regular file");
+
+        let err = storage.rollback_documented_fix(
+            &loc,
+            &snapshot,
+            TrackerError::GitError("simulated ref update failure".to_string()),
+        );
+        assert!(
+            matches!(err, TrackerError::GitError(_)),
+            "expected GitError, got {err:?}"
+        );
+        let msg = err.to_string();
+        assert!(
+            msg.contains("simulated ref update failure"),
+            "error must include original error: {msg}"
+        );
+        assert!(
+            msg.contains("restore item detail"),
+            "error must include item detail rollback error: {msg}"
+        );
+        assert!(
+            msg.contains("sync parent indexes"),
+            "error must include parent index sync rollback error: {msg}"
+        );
     }
 }

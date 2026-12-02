@@ -959,3 +959,87 @@ fn fetch_repo_with_auth_does_not_double_retry_auth_failure() {
         "fetch_repo_with_auth must send exactly 1 HTTP request and not double-retry auth failure (got {observed})"
     );
 }
+
+#[test]
+fn git_commit_documented_rolls_back_doc_edit_when_ref_update_fails() {
+    let dir = TempDir::new().expect("tempdir");
+    let storage = init_tracker(dir.path());
+    let repo = init_repo(dir.path());
+
+    let mut project = storage.read_project().expect("read project");
+    project.git.commit_policy.auto_append_to_desc = true;
+    storage.write_project(&project).expect("write project");
+
+    storage
+        .create_bug(
+            "Rollback doc edit on ref failure",
+            Some("01_core_engine"),
+            Some("backend_core"),
+            Severity::Medium,
+            None,
+        )
+        .expect("create bug");
+    storage
+        .git_commit_tracker(Some("chore: initial tracker"))
+        .expect("initial tracker commit");
+
+    fs::create_dir_all(dir.path().join("src")).expect("create src dir");
+    fs::write(dir.path().join("src/fix.rs"), "pub fn fix() {}\n").expect("write fix.rs");
+
+    let head_before = repo
+        .head()
+        .expect("HEAD")
+        .peel_to_commit()
+        .expect("head commit")
+        .id();
+    let (_, detail_before) = storage
+        .load_item_detail_by_id("BUG-0001")
+        .expect("load bug before");
+    let desc_before = fs::read_to_string(dir.path().join(bug_desc_rel())).expect("read desc.md");
+
+    let head_ref = repo.find_reference("HEAD").expect("HEAD ref");
+    let symbolic_ref = head_ref
+        .symbolic_target()
+        .expect("symbolic target")
+        .expect("HEAD should be symbolic")
+        .to_string();
+    let lock_path = repo.path().join(format!("{symbolic_ref}.lock"));
+    if let Some(parent) = lock_path.parent() {
+        fs::create_dir_all(parent).expect("create lock parent dir");
+    }
+    fs::write(&lock_path, "locked").expect("create ref lockfile");
+
+    let result = storage.git_commit_documented(
+        DocumentedCommitInput::for_item("BUG-0001", "Attempt documented fix")
+            .with_paths(["src/fix.rs"]),
+    );
+    assert!(
+        result.is_err(),
+        "git_commit_documented must fail when branch ref lockfile blocks update"
+    );
+
+    let head_after = repo
+        .head()
+        .expect("HEAD")
+        .peel_to_commit()
+        .expect("head commit")
+        .id();
+    assert_eq!(head_after, head_before, "HEAD must remain unchanged");
+
+    let (_, detail_after) = storage
+        .load_item_detail_by_id("BUG-0001")
+        .expect("load bug after");
+    assert_eq!(
+        detail_after.manifest.history.previous_fixes, detail_before.manifest.history.previous_fixes,
+        "item.toml history.previous_fixes must match pre-call snapshot"
+    );
+    assert_eq!(
+        detail_after.description_markdown, detail_before.description_markdown,
+        "item description_markdown must match pre-call snapshot"
+    );
+    let desc_after = fs::read_to_string(dir.path().join(bug_desc_rel())).expect("read desc.md");
+    assert_eq!(
+        desc_after, desc_before,
+        "desc.md on disk must match pre-call snapshot"
+    );
+}
