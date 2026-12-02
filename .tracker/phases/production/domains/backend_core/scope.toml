@@ -1123,3 +1123,24 @@ title = "Validate explicit item_id in MCP git_commit_documented dry_run: true pa
 status = "closed"
 severity = "medium"
 created_at = "2026-12-01T21:29:14Z"
+
+[[items.tasks]]
+id = "TASK-0180"
+title = "Fix Windows CI cargo clippy --all-targets -- -D warnings errors in storage_integration.rs and credential_hygiene.rs"
+status = "open"
+severity = "medium"
+created_at = "2026-12-02T01:01:21Z"
+
+[[items.tasks]]
+id = "TASK-0181"
+title = "Preserve explicit --root in McpServer::discover so resolve_active_storage never falls back to global active_project or CWD (BUG-0060)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-02T01:01:21Z"
+
+[[items.tasks]]
+id = "TASK-0182"
+title = "Route MCP git_commit_documented dry_run: true through validate_documented_commit (BUG-0059)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-02T01:01:21Z"

@@ -202,3 +202,17 @@ title = "Add publish-registry job behind mcp-registry approval with cosign-verif
 status = "closed"
 severity = "medium"
 created_at = "2026-12-01T21:29:14Z"
+
+[[items.tasks]]
+id = "TASK-0179"
+title = "Update curve25519-dalek (>= 5.1.0) in Cargo.lock to clear RUSTSEC-2026-0620 CI cargo deny failure"
+status = "open"
+severity = "medium"
+created_at = "2026-12-02T01:01:21Z"
+
+[[items.tasks]]
+id = "TASK-0183"
+title = "Update CHANGELOG.md [Unreleased] for Phase 36 MCP fixes (BUG-0060, BUG-0059) and curve25519-dalek security update"
+status = "open"
+severity = "medium"
+created_at = "2026-12-02T01:01:21Z"

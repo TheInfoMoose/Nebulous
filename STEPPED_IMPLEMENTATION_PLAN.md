@@ -23,7 +23,7 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 - **Neon** never commits, never edits this file or the forbidden paths, and files bugs and scope lapses as **pending** neb items.
 - **Repeated failures** or a scope lapse defer the step. A step whose PRE_GATE then fails is deferred without running. Too many deferrals (`max(2, ceil(steps/3))`) stop the phase.
 
-**Phase goal (Phase 35):** Resolve Phase 34 review follow-ups (`BUG-0057`, `BUG-0058`, and `BUG-0028` remaining dynamic footer stage hints) and ship the deferred Phase 25 MCP Registry (`io.github.TheInfoMoose/nebulous`) and Linux x86_64 `.mcpb` bundle release pipeline and docs for `v0.2.0` (`TASK-0103`–`TASK-0106`).
+**Phase goal (Phase 36):** Unblock the Linux/Windows CI matrix (`RUSTSEC-2026-0620` `curve25519-dalek >= 5.1.0` and Windows `cargo clippy --all-targets` test fixes) and resolve the Phase 35 review MCP follow-ups (`BUG-0060` explicit `--root` fallback hazard for `.mcpb`, `BUG-0059` `git_commit_documented` `dry_run` validation, plus `CHANGELOG.md` `[Unreleased]` sync) ahead of tagging `v0.2.0`.
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = step ID); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -33,12 +33,11 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 53A** | `/goal` | Validate explicit `item_id` in MCP `git_commit_documented` `dry_run: true` path (`BUG-0057`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
-| 2 | **STEP 53B** | `/goal` | Make TUI `render_footer_bar` `status_message` branch responsive at `64..=120` cols (`BUG-0058`) and replace hardcoded `[1/2/3]` hints with dynamic stage-key hints (`BUG-0028`) | `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | — |
-| 3 | **STEP 53C** | `/goal` | Add `mcpb/manifest.json` and `server.json` templates for `v0.2.0` `.mcpb` packaging and MCP Registry (`TASK-0103` / deferred `STEP 43C`) | `mcpb/manifest.json` (NEW), `server.json` (NEW) | — |
-| 4 | **STEP 53D** | `/goal` | Update `.github/workflows/release.yml` to pack, hash, and smoke-test `.mcpb` and attach it to GitHub Releases (`TASK-0104` / deferred `STEP 43D`) | `.github/workflows/release.yml` | — |
-| 5 | **STEP 53E** | `/goal` | Add `publish-registry` job behind `mcp-registry` approval with cosign-verified `mcp-publisher` in `.github/workflows/release.yml` (`TASK-0105` / deferred `STEP 43E`) | `.github/workflows/release.yml` | — |
-| 6 | **STEP 53F** | `/goal` | Update `CHANGELOG.md`, `README.md`, and `docs/USAGE.md` for Phase 34–35 changes and `v0.2.0` `.mcpb`/MCP Registry release (`TASK-0106` / deferred `STEP 43F`) | `CHANGELOG.md`, `README.md`, `docs/USAGE.md` | — |
+| 1 | **STEP 54A** | `/goal` | Update `curve25519-dalek` (`>= 5.1.0`) in `Cargo.lock` to clear `RUSTSEC-2026-0620` CI `cargo deny` failure | `Cargo.lock` | — |
+| 2 | **STEP 54B** | `/goal` | Fix Windows CI `cargo clippy --all-targets -- -D warnings` errors in `storage_integration.rs` and `credential_hygiene.rs` | `crates/backend_core/tests/storage_integration.rs`, `crates/backend_core/tests/credential_hygiene.rs` | — |
+| 3 | **STEP 54C** | `/goal` | Preserve explicit `--root` in `McpServer::discover` so `resolve_active_storage` never falls back to global `active_project` or CWD (`BUG-0060`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
+| 4 | **STEP 54D** | `/goal` | Route MCP `git_commit_documented` `dry_run: true` through `validate_documented_commit` (`BUG-0059`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` | — |
+| 5 | **STEP 54E** | `/goal` | Update `CHANGELOG.md` `[Unreleased]` for Phase 36 MCP fixes (`BUG-0060`, `BUG-0059`) and `curve25519-dalek` security update | `CHANGELOG.md` | — |
 
 ### Completed
 
@@ -276,13 +275,19 @@ Rows 1–12 are recorded from git history; their `POST_GATE`s weren't re-run whe
 | **STEP 52D** | **COMPLETED** (`cb061fc`) | `/goal` | Decouple `TrackerError::UnsupportedSchema` from the `neb` binary name and neutralize OS/ISO/GUI tokens in `backend_core` integration test fixtures (`TASK-0109` part 2 / `AUD-11`; `TASK-0170` closed) | `crates/backend_core/src/error.rs`, `crates/backend_core/tests/storage_integration.rs`, `crates/backend_core/tests/workflow_integration.rs` |
 | **STEP 52E** | **COMPLETED** (`11a2060`) | `/goal` | Neutralize OS/ISO/GUI tokens in CLI `args.rs` help examples and `cli_integration.rs` test fixtures (`TASK-0109` part 3 / `AUD-11`; `TASK-0171` closed) | `crates/nebulous_cli/src/args.rs`, `crates/nebulous_cli/tests/cli_integration.rs` |
 | **STEP 52F** | **COMPLETED** (`bb8f67a`) | `/goal` | Neutralize `README.md` and `docs/USAGE.md` OS/ISO examples and expand `scripts/check-neutral.sh` ratchet (`TASK-0109` part 4 / `AUD-11`; `TASK-0172` closed) | `README.md`, `docs/USAGE.md`, `scripts/check-neutral.sh` |
+| **STEP 53A** | **COMPLETED** (`5adab3e`) | `/goal` | Validate explicit `item_id` in MCP `git_commit_documented` `dry_run: true` path (`BUG-0057`; `TASK-0173` closed; pre-existing follow-up `BUG-0059`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` |
+| **STEP 53B** | **COMPLETED** (`c6d72ed`) | `/goal` | Make TUI `render_footer_bar` `status_message` branch responsive at `64..=120` cols (`BUG-0058`) and replace hardcoded `[1/2/3]` hints with dynamic stage-key hints (`BUG-0028`; `TASK-0174` closed) | `crates/nebulous_cli/src/tui/render.rs`, `crates/nebulous_cli/tests/cli_integration.rs` |
+| **STEP 53C** | **COMPLETED** (`b3b12de`) | `/goal` | Add `mcpb/manifest.json` and `server.json` templates for `v0.2.0` `.mcpb` packaging and MCP Registry (`TASK-0103` / deferred `STEP 43C`; `TASK-0175` closed; pre-existing follow-up `BUG-0060`) | `mcpb/manifest.json` (NEW), `server.json` (NEW) |
+| **STEP 53D** | **COMPLETED** (`ea92717`) | `/goal` | Update `.github/workflows/release.yml` to pack, hash, and smoke-test `.mcpb` and attach it to GitHub Releases (`TASK-0104` / deferred `STEP 43D`; `TASK-0176` closed) | `.github/workflows/release.yml` |
+| **STEP 53E** | **COMPLETED** (`ba2c7c8`) | `/goal` | Add `publish-registry` job behind `mcp-registry` approval with cosign-verified `mcp-publisher` in `.github/workflows/release.yml` (`TASK-0105` / deferred `STEP 43E`; `TASK-0177` closed) | `.github/workflows/release.yml` |
+| **STEP 53F** | **COMPLETED** (`dee3e9f`) | `/goal` | Update `CHANGELOG.md`, `README.md`, and `docs/USAGE.md` for Phase 34–35 changes and `v0.2.0` `.mcpb`/MCP Registry release (`TASK-0106` / deferred `STEP 43F`; `TASK-0178` closed) | `CHANGELOG.md`, `README.md`, `docs/USAGE.md` |
 
 
 ### Future phases
 
 Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the contract step blocks just before each phase starts.
 
-- **Post-Phase 35 `[USER]` Release & Verification (`v0.2.0`):**
+- **Post-Phase 36 `[USER]` Release & Verification (`v0.2.0`):**
   - Push `main` (without tag) and confirm CI matrix green across Linux/macOS/Windows.
   - Create protected GitHub environment `mcp-registry` with required reviewer before tagging.
   - Run `scripts/bump-version.sh 0.2.0`, commit, tag `v0.2.0`, push, inspect the released `.mcpb` (`TASK-0107`), approve `publish-registry`, and verify the live MCP Registry listing (`TASK-0108`).
@@ -320,6 +325,9 @@ Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the c
 - **Phase 35 scope:** Combined 6-step Phase 35 (`STEP 53A`–`STEP 53F`) folding Phase 34 review follow-ups (`BUG-0057` MCP `git_commit_documented` `dry_run: true` explicit `item_id` validation, `BUG-0058` TUI `status_message` footer responsive clipping, and `BUG-0028` remaining hardcoded `[1/2/3]` hints) ahead of the 4 `v0.2.0` MCP Registry & `.mcpb` release steps (`TASK-0103`–`TASK-0106`, resuming deferred `STEP 43C`–`43F`).
 - **Workspace hygiene before staging:** Remove the stale Nov 20 untracked `mcpb/manifest.json` and `server.json` before staging Phase 35 so `STEP 53C` creates and commits them cleanly through `phased-step.sh`.
 - **Workflow action pinning:** Keep every GitHub Action in `.github/workflows/release.yml` pinned to a 40-char commit SHA (`actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0`, `actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4`, `sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2`).
+
+**Recorded decisions (2026-12-01, Phase 36, user):**
+- **Phase 36 scope:** Focused 5-step pre-`v0.2.0` phase (`STEP 54A`–`STEP 54E`) combining both active CI matrix blockers (`RUSTSEC-2026-0620` `curve25519-dalek 5.0.0 -> >= 5.1.0` on Ubuntu `cargo deny`, and Windows `cargo clippy --all-targets` failures in `storage_integration.rs` + `credential_hygiene.rs`) with both Phase 35 MCP review follow-ups (`BUG-0060` explicit `--root` fallback hazard for `.mcpb` and `BUG-0059` `git_commit_documented` `dry_run: true` validation) and `CHANGELOG.md` `[Unreleased]` sync; keep older low-severity parked items (`BUG-0040`–`BUG-0043`, `BUG-0046`, `BUG-0047`, `BUG-0054`) parked.
 
 **Open before future phases:**
 - None currently open before `v0.2.0` user release steps (`TASK-0107`, `TASK-0108`).
@@ -3531,6 +3539,265 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && bash scripts/bump-version.sh --dry-run 0.2.0 && grep -qx '## \[Unreleased\]' CHANGELOG.md && grep -qx '## \[0.1.0\] - 2026-11-18' CHANGELOG.md && grep -qF -- '- MCP bundle: each release attaches `nebulous-mcp-vX.Y.Z-linux-x86_64.mcpb`' CHANGELOG.md && grep -qF 'git_commit_documented' CHANGELOG.md && test "$(git show HEAD:CHANGELOG.md | sed -n '/^## \[0.1.0\]/,$p' | sha256sum)" = "$(sed -n '/^## \[0.1.0\]/,$p' CHANGELOG.md | sha256sum)" && grep -qF '5. The `publish-registry` job then waits for approval in the `mcp-registry` environment.' README.md && grep -qF '#### MCP bundle (`.mcpb`)' docs/USAGE.md && test "$(grep -nF '#### MCP bundle (`.mcpb`)' docs/USAGE.md | cut -d: -f1)" -lt "$(grep -nF '#### Protocol versions' docs/USAGE.md | cut -d: -f1)" && grep -q '^version = "0.1.0"' Cargo.toml
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+## Phase 36 Step Contracts
+
+### STEP 54A: Update `curve25519-dalek` (`>= 5.1.0`) in `Cargo.lock` (`RUSTSEC-2026-0620`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 54A: Update `curve25519-dalek` in `Cargo.lock` to `>= 5.1.0` so `RUSTSEC-2026-0620` is resolved and Ubuntu CI `cargo deny` passes cleanly.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - Cargo.lock
+READ_ONLY_REFS:
+  - deny.toml:1-42
+  - Cargo.toml:1-60
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify Cargo.toml, deny.toml, or any source file. Do not add advisory ignores to deny.toml. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Advance `curve25519-dalek` in `Cargo.lock` from `5.0.0` to `>= 5.1.0` so `RUSTSEC-2026-0620` is eliminated and `cargo deny check advisories bans licenses sources` exits 0 with zero ignores.
+
+Contract & Behavior:
+  1. `Cargo.lock`: run `cargo update -p curve25519-dalek` (and only `curve25519-dalek`) so every `curve25519-dalek` package entry in `Cargo.lock` has version `>= 5.1.0`. Do not bump unrelated dependencies.
+  2. `deny.toml` remains unchanged (`ignore = []`).
+
+Must still work:
+  - Workspace formatting, clippy (`-D warnings`), and all unit/integration tests (`cargo test --workspace`), including SSH key generation and import tests in `credential_hygiene.rs`.
+  - Locked builds (`cargo clippy --locked --workspace --all-targets -- -D warnings` and `cargo test --locked --workspace`).
+
+Drops: none
+
+Tests:
+  - Lockfile check: parse `Cargo.lock` and verify every `curve25519-dalek` package entry has semantic version `>= (5, 1, 0)` -> passes.
+  - Advisory gate: `cargo deny check advisories bans licenses sources` -> exits 0 with zero advisories.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && python3 -c 'import tomllib; pkgs=[p["version"] for p in tomllib.loads(open("Cargo.lock").read())["package"] if p["name"]=="curve25519-dalek"]; assert pkgs and all(tuple(int(x) for x in v.split(".")) >= (5, 1, 0) for v in pkgs), pkgs' && cargo deny check advisories bans licenses sources
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 54B: Fix Windows CI `cargo clippy --all-targets -- -D warnings` errors in `storage_integration.rs` and `credential_hygiene.rs`
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 54B: Scope Unix-only imports in `storage_integration.rs` and convert `git2::Cred::credtype()` portably in `credential_hygiene.rs` so Windows CI `cargo clippy --locked --workspace --all-targets -- -D warnings` passes cleanly.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/tests/storage_integration.rs
+  - crates/backend_core/tests/credential_hygiene.rs
+READ_ONLY_REFS:
+  - crates/backend_core/tests/storage_integration.rs:3198-3295 (read_only_registry_lookup_succeeds_without_creating_lock_file)
+  - crates/backend_core/tests/credential_hygiene.rs:491-533 (ssh_remote_falls_back_to_ssh_when_pat_is_present)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not add `#[allow(...)]` attributes, do not disable or weaken assertions, and do not modify production library code. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Eliminate both Windows CI `cargo clippy --locked --workspace --all-targets -- -D warnings` errors in `backend_core` integration tests without silencing warnings or weakening assertions.
+
+Contract & Behavior:
+  1. `crates/backend_core/tests/storage_integration.rs` (`read_only_registry_lookup_succeeds_without_creating_lock_file`):
+     - Keep `GlobalProjectRegistry` and `GLOBAL_PROJECTS_LOCK_FILE_NAME` imported at function scope (used cross-platform).
+     - Move the Unix-only imports (`credential_accounts_for_root_in`, `RegisteredProject`, and `GLOBAL_PROJECTS_FILE_NAME`) inside the existing `#[cfg(unix)]` block so non-Unix targets compile with zero `unused_imports` errors.
+  2. `crates/backend_core/tests/credential_hygiene.rs` (`ssh_remote_falls_back_to_ssh_when_pat_is_present`):
+     - Convert `cred.credtype()` (`git_credential_t`, which is `u32` on Unix and `i32` on Windows) to `u32` before passing to `CredentialType::from_bits_truncate(...)` using a lossless, cross-platform conversion that compiles without `E0308` on Windows, without `clippy::unnecessary_cast` or `clippy::useless_conversion` on Unix/Windows, and without `#[allow(...)]` (for example, widen with `i64::from(cred.credtype())` and convert via `u32::try_from(...).expect(...)` so negative values are rejected rather than bit-wrapped).
+
+Must still work:
+  - `read_only_registry_lookup_succeeds_without_creating_lock_file` executes both its cross-platform empty-dir checks and its `#[cfg(unix)]` `0o555` read-only directory checks unchanged.
+  - `ssh_remote_falls_back_to_ssh_when_pat_is_present` still verifies SSH fallback with PAT present and non-HTTPS PAT refusal, compiling cleanly under `-D warnings`.
+
+Drops: none
+
+Tests:
+  - `read_only_registry_lookup_succeeds_without_creating_lock_file`: runs and passes with all three Unix-only imports scoped inside `#[cfg(unix)]`.
+  - `ssh_remote_falls_back_to_ssh_when_pat_is_present`: runs and passes using a cross-platform `u32` conversion for `cred.credtype()` without `#[allow(...)]`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo test -p backend_core --test storage_integration read_only_registry_lookup_succeeds_without_creating_lock_file && cargo test -p backend_core --test credential_hygiene ssh_remote_falls_back_to_ssh_when_pat_is_present && python3 -c 's=open("crates/backend_core/tests/storage_integration.rs").read(); b=s.split("fn read_only_registry_lookup_succeeds_without_creating_lock_file()")[1].split("fn registry_lock_contention_does_not_block_unrelated_registry_dir()")[0]; pre,post=b.split("#[cfg(unix)]",1); req=("credential_accounts_for_root_in","RegisteredProject","GLOBAL_PROJECTS_FILE_NAME"); assert all(k not in pre and k in post for k in req), (pre,post); c=open("crates/backend_core/tests/credential_hygiene.rs").read(); f=c.split("fn ssh_remote_falls_back_to_ssh_when_pat_is_present()")[1].split("fn import_ssh_keypair_with_policy_guards_passphrase_stripping()")[0]; assert "CredentialType::from_bits_truncate(" in f and "cred.credtype()" in f and "CredentialType::from_bits_truncate(cred.credtype())" not in f and "#[allow(" not in f, f'
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 54C: Preserve explicit `--root` in `McpServer::discover` so `resolve_active_storage` never falls back to global `active_project` or CWD (`BUG-0060`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 54C: Preserve the explicit `--root` path on `McpServer` in `McpServer::discover(Some(explicit))` so `resolve_active_storage` returns `TrackerRootNotFound` (or discovery error) instead of silently falling back to global `active_project` or CWD (`BUG-0060`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/mcp/mod.rs
+  - crates/backend_core/tests/mcp_protocol.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/mcp/mod.rs:129-209 (McpServer, new, from_storage, discover, with_registry_path, resolve_active_storage)
+  - crates/backend_core/src/mcp/mod.rs:471-550 (handle_resources_list, handle_resources_read)
+  - crates/backend_core/src/mcp/mod.rs:1494-1572 (tool_list_projects, tool_switch_project)
+  - crates/nebulous_cli/src/commands/mod.rs:25-29 (Commands::Mcp -> McpServer::discover)
+  - mcpb/manifest.json:1-60 (server/neb mcp --root)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change public signatures of `McpServer::new`, `McpServer::from_storage`, `McpServer::discover`, `McpServer::with_registry_path`, or `McpServer::resolve_active_storage`. Do not change `McpServer::discover(None)` fallback behavior. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Fix `BUG-0060` so `neb mcp --root <dir>` (including `.mcpb` launches with `--root "${user_config.root}"`) never reads or writes a different repository from `projects.toml` or process CWD when `<dir>` does not contain a `.tracker/` workspace.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/mcp/mod.rs` (`McpServer`, `McpServer::discover`, `McpServer::resolve_active_storage`):
+     - Track the explicit root path on `McpServer` (e.g., `explicit_root: Option<PathBuf>`, `None` in `McpServer::new` / `McpServer::from_storage` / `McpServer::discover(None)`, and `Some(explicit.to_path_buf())` in `McpServer::discover(Some(explicit))`).
+     - `McpServer::discover(Some(explicit))` still attempts `TrackerStorage::discover(explicit).ok()` at startup and returns `Self` so JSON-RPC `initialize`, `tools/list`, `list_projects`, `switch_project`, and `resources/list` (`nebulous://projects`) remain functional even before `.tracker/` exists.
+     - In `McpServer::resolve_active_storage(&mut self)`:
+       - If `self.storage` is `Some(ref storage)`, return `Ok(storage.clone())`.
+       - Otherwise, if `self.explicit_root` is `Some(ref root)`, call `TrackerStorage::discover(root)`: on `Ok(discovered)`, cache `self.storage = Some(discovered.clone())` and return `Ok(discovered)`; on `Err(err)`, return `Err(err)` directly (e.g. `TrackerError::TrackerRootNotFound` or symlink `ValidationError`) without consulting `projects.toml` or `std::env::current_dir()`.
+       - Otherwise (`self.explicit_root` is `None`), preserve the existing fallback order: `self.load_registry()?.active_project()`, then `std::env::current_dir()`, then `Err(TrackerError::TrackerRootNotFound(PathBuf::from(".")))`.
+     - Explicit `switch_project` (`dry_run: false`) sets `self.storage = Some(...)`, which takes precedence in `resolve_active_storage()`.
+  2. `crates/backend_core/tests/mcp_protocol.rs`:
+     - Add regression test `mcp_discover_explicit_root_does_not_fall_back_to_registry_or_cwd`.
+
+Must still work:
+  - `McpServer::discover(Some(valid_root))` binds to `valid_root` and serves all tools and resources.
+  - `McpServer::discover(None)` and `McpServer::new(None)` retain existing CWD and `projects.toml` `active_project` fallback behavior.
+  - `initialize`, `tools/list`, `list_projects`, `resources/list` (listing only `nebulous://projects`), and explicit `switch_project` (`dry_run: false`) still work when started with an uninitialized explicit `--root`.
+  - Initializing `.tracker/` inside `explicit_root` after `McpServer::discover(Some(explicit_root))` lets subsequent `resolve_active_storage()` / tool calls bind to `explicit_root`.
+
+Drops: none
+
+Tests:
+  - `mcp_discover_explicit_root_does_not_fall_back_to_registry_or_cwd`: create an initialized `active_proj` (with a bug created and registered as active in isolated `cfg_dir/projects.toml`) and an uninitialized `empty_root` (no `.tracker/`), while running inside the workspace whose CWD has `.tracker/`. Build `McpServer::discover(Some(&empty_root)).with_registry_path(&cfg_dir)` and verify: (1) `resolve_active_storage()` returns `Err(TrackerError::TrackerRootNotFound(_))`; (2) JSON-RPC `tools/call` `list_items` returns `isError: true` and does not expose `active_proj` or CWD items; (3) JSON-RPC `resources/list` contains only `nebulous://projects`; (4) JSON-RPC `tools/call` `list_projects` succeeds (`isError: false`); (5) after `TrackerStorage::init_standard(&empty_root, "LateInit")`, `resolve_active_storage()` succeeds for `empty_root` and `list_items` reports `total: 0`; (6) on a second `McpServer::discover(Some(&empty_root_2)).with_registry_path(&cfg_dir)`, explicit `switch_project` (`dry_run: false`) to `active_proj` succeeds and allows `list_items` to read `active_proj`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn mcp_discover_explicit_root_does_not_fall_back_to_registry_or_cwd' crates/backend_core/tests/mcp_protocol.rs && cargo test -p backend_core --test mcp_protocol mcp_discover_explicit_root_does_not_fall_back_to_registry_or_cwd
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 54D: Route MCP `git_commit_documented` `dry_run: true` through `validate_documented_commit` (`BUG-0059`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 54D: Validate MCP `git_commit_documented` `dry_run: true` calls via `TrackerStorage::validate_documented_commit` so dry-run previews enforce the same read-only path, `tracker_only`, `item_id`, and `[git.commit_policy]` rules as `dry_run: false` (`BUG-0059`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/mcp/mod.rs
+  - crates/backend_core/tests/mcp_protocol.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/mcp/mod.rs:2455-2521 (tool_git_commit_documented)
+  - crates/backend_core/src/git_sync/mod.rs:1877-2070 (validate_documented_commit, prepare_documented_commit)
+  - crates/backend_core/tests/mcp_protocol.rs:1359-1470 (git_commit_documented_dry_run_rejects_nonexistent_explicit_item_id)
+  - crates/backend_core/tests/workflow_integration.rs:2394-2452 (mcp_git_commit_documented_requires_summary_and_defaults_to_dry_run)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify `validate_documented_commit`, `prepare_documented_commit`, or `git_commit_documented` in `crates/backend_core/src/git_sync/mod.rs`. Do not change the `dry_run: true` response keys (`dry_run`, `status`, `would`). Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Fix `BUG-0059` so MCP `git_commit_documented` with `dry_run: true` (or omitted) rejects every invalid argument combination that `prepare_documented_commit` rejects under `dry_run: false`, without staging, writing, or committing.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/mcp/mod.rs` (`tool_git_commit_documented`):
+     - Keep the existing non-empty `summary` check before constructing `DocumentedCommitInput`.
+     - Construct `DocumentedCommitInput` once from the parsed arguments and, in the `if parsed.dry_run` branch, call `storage.validate_documented_commit(&input)?` before querying `storage.git_status()?` and returning the preview JSON (`dry_run: true`, `status`, `would`).
+     - In the `dry_run: false` branch, pass `input` to `storage.git_commit_documented(input)?` as before.
+  2. `crates/backend_core/tests/mcp_protocol.rs`:
+     - Add regression test `git_commit_documented_dry_run_enforces_prepare_validation`.
+
+Must still work:
+  - `git_commit_documented_dry_run_rejects_nonexistent_explicit_item_id`, `mcp_git_commit_documented_requires_summary_and_defaults_to_dry_run`, and `git_commit_documented_allow_empty_ok_is_opt_in_via_api_and_mcp` pass unchanged.
+  - Pure tracker-only `dry_run: true` previews (`tracker_only: true`, no `item_id`, non-empty `summary`) and valid workspace-path `dry_run: true` previews return `isError: false` with `structuredContent.dry_run == true` and leave `HEAD` and `.tracker/` untouched.
+
+Drops: none
+
+Tests:
+  - `git_commit_documented_dry_run_enforces_prepare_validation`: in a temp git repo initialized with `TrackerStorage::init_standard`, an initial commit (`testuser` / `testuser@example.com`), a committed workspace file `notes.txt`, and an existing bug `valid_id`, invoke `git_commit_documented` via JSON-RPC `tools/call` with `dry_run: true` (and omitted) and verify:
+    1. `tracker_only: true` with `paths: ["notes.txt"]` -> `isError: true`.
+    2. `tracker_only: false` with `paths: []` -> `isError: true`.
+    3. `tracker_only: false` with unsafe path `["../outside.txt"]` and nonexistent path `["does_not_exist.txt"]` -> `isError: true`.
+    4. `tracker_only: false`, `paths: ["notes.txt"]`, missing `item_id` (default `require_item_id: true`) -> `isError: true`.
+    5. `tracker_only: false`, `paths: ["notes.txt"]`, `item_id: valid_id`, short summary `"short"` (default `min_summary_length: 12`) -> `isError: true`.
+    6. Valid workspace commit (`tracker_only: false`, `paths: ["notes.txt"]`, `item_id: valid_id`, summary `"Update workspace notes cleanly"`, `dry_run: true`) -> `isError: false`, `structuredContent.dry_run == true`, and `HEAD` remains identical to the initial commit throughout.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'validate_documented_commit' crates/backend_core/src/mcp/mod.rs && grep -qE 'fn git_commit_documented_dry_run_enforces_prepare_validation' crates/backend_core/tests/mcp_protocol.rs && cargo test -p backend_core --test mcp_protocol git_commit_documented_dry_run_enforces_prepare_validation
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 54E: Update `CHANGELOG.md` `[Unreleased]` for Phase 36 MCP fixes (`BUG-0060`, `BUG-0059`) and `curve25519-dalek` security update
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 54E: Record Phase 36 MCP fixes (`BUG-0060`, `BUG-0059`) and the `curve25519-dalek` (`RUSTSEC-2026-0620`) security update in `CHANGELOG.md` `## [Unreleased]` while keeping `## [0.1.0]` byte-for-byte unchanged.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - CHANGELOG.md
+READ_ONLY_REFS:
+  - CHANGELOG.md:1-63
+  - Cargo.toml:1-20
+  - scripts/bump-version.sh:1-80
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify `## [0.1.0] - 2026-11-18` or anything below it in `CHANGELOG.md`. Do not bump `Cargo.toml`. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+python3 -c 'import tomllib; pkgs=[p["version"] for p in tomllib.loads(open("Cargo.lock").read())["package"] if p["name"]=="curve25519-dalek"]; assert pkgs and all(tuple(int(x) for x in v.split(".")) >= (5, 1, 0) for v in pkgs), pkgs' && grep -q 'mcp_discover_explicit_root_does_not_fall_back_to_registry_or_cwd' crates/backend_core/tests/mcp_protocol.rs && grep -q 'validate_documented_commit' crates/backend_core/src/mcp/mod.rs
+
+[MUTATION_SPEC]
+Goal: Keep `CHANGELOG.md` (`## [Unreleased]`) accurate ahead of cutting `v0.2.0` by documenting the Phase 36 explicit `--root` MCP fix (`BUG-0060`), full `validate_documented_commit` dry-run validation (`BUG-0059`), and `curve25519-dalek` (`RUSTSEC-2026-0620`) dependency update.
+
+Contract & Behavior:
+  1. `CHANGELOG.md` (`## [Unreleased]`):
+     - Preserve all existing bullets in `### Added`, `### Changed`, `### Fixed`, and `### Security` (updating the existing `git_commit_documented` bullet under `### Fixed` or adding concise bullets).
+     - Under `### Fixed`, document both:
+       - `neb mcp --root <dir>` preserves the explicit root and returns `TrackerRootNotFound` instead of falling back to the global `active_project` or CWD when `<dir>` lacks `.tracker/`.
+       - MCP `git_commit_documented` `dry_run: true` runs full read-only `validate_documented_commit` checks (explicit `item_id`, `tracker_only`/path rules, path safety/existence, and `[git.commit_policy]`), alongside `rollback_to_pinned_release` explicit `item_id` dry-run validation.
+     - Under `### Security`, add a bullet recording the `curve25519-dalek` (`>= 5.1.0`) update for `RUSTSEC-2026-0620`.
+     - Keep `## [0.1.0] - 2026-11-18` and everything below it byte-for-byte identical.
+
+Must still work:
+  - `bash scripts/check-neutral.sh` exits 0.
+  - `bash scripts/bump-version.sh --dry-run 0.2.0` exits 0.
+  - `Cargo.toml` stays at `version = "0.1.0"`.
+
+Drops: none
+
+Tests:
+  - Verified by `POST_GATE`: full Rust base gate, `scripts/check-neutral.sh`, `scripts/bump-version.sh --dry-run 0.2.0`, byte-for-byte preservation of `## [0.1.0]` in `CHANGELOG.md`, and anchored presence checks for `TrackerRootNotFound`, `validate_documented_commit`, and `RUSTSEC-2026-0620`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && bash scripts/bump-version.sh --dry-run 0.2.0 && grep -qx '## \[Unreleased\]' CHANGELOG.md && grep -qx '## \[0.1.0\] - 2026-11-18' CHANGELOG.md && grep -qF 'TrackerRootNotFound' CHANGELOG.md && grep -qF 'validate_documented_commit' CHANGELOG.md && grep -qF 'RUSTSEC-2026-0620' CHANGELOG.md && test "$(git show HEAD:CHANGELOG.md | sed -n '/^## \[0.1.0\]/,$p' | sha256sum)" = "$(sed -n '/^## \[0.1.0\]/,$p' CHANGELOG.md | sha256sum)" && grep -q '^version = "0.1.0"' Cargo.toml
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.
