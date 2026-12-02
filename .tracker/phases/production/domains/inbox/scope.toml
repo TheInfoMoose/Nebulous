@@ -216,3 +216,10 @@ title = "Update CHANGELOG.md [Unreleased] for Phase 36 MCP fixes (BUG-0060, BUG-
 status = "closed"
 severity = "medium"
 created_at = "2026-12-02T01:01:21Z"
+
+[[items.tasks]]
+id = "TASK-0195"
+title = "Update CHANGELOG.md [Unreleased] for Phase 37–38 hardening fixes"
+status = "open"
+severity = "medium"
+created_at = "2026-12-02T12:15:57Z"

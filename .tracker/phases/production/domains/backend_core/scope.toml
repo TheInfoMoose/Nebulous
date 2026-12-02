@@ -1221,3 +1221,38 @@ title = "Make MCP tool_record_rolling_update write component manifest once and r
 status = "closed"
 severity = "medium"
 created_at = "2026-12-02T04:57:19Z"
+
+[[items.tasks]]
+id = "TASK-0190"
+title = "Isolate tracker_storage_import_ssh_keypair_with_policy_guards_passphrase_stripping from the host OS keyring via NEBULOUS_DISABLE_KEYRING=1 (BUG-0065)"
+status = "closed"
+severity = "medium"
+created_at = "2026-12-02T12:15:57Z"
+
+[[items.tasks]]
+id = "TASK-0191"
+title = "Tighten storage::atomic::is_temp_atomic_path to require leading . and non-empty <name> and reuse it in watcher::mod (BUG-0063)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-02T12:15:57Z"
+
+[[items.tasks]]
+id = "TASK-0192"
+title = "Route git_commit_documented's else branch and stage_and_commit_tracker through advance_head_cas (BUG-0064)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-02T12:15:57Z"
+
+[[items.tasks]]
+id = "TASK-0193"
+title = "Report actual HEAD advancement from git_commit_documented and fix close_item_and_commit rollback on concurrent external HEAD move (BUG-0061)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-02T12:15:57Z"
+
+[[items.tasks]]
+id = "TASK-0194"
+title = "Roll back nebulous.component.toml when write_project fails in write_component_manifest, and preserve a persistence error variant on MCP rolling-update rollback failure (BUG-0062)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-02T12:15:57Z"
