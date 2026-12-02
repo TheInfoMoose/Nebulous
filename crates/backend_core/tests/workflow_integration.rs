@@ -3531,3 +3531,62 @@ fn start_work_item_preserves_note_without_duplicate_timer_write() {
     assert_eq!(persisted2.item_id, "FEAT-0001");
     assert_eq!(persisted2.note.as_deref(), Some("switched focus"));
 }
+
+#[test]
+fn infer_scope_includes_non_atomic_tmp_files_and_skips_atomic_temp_files() {
+    let dir = TempDir::new().expect("should create tempdir");
+    let storage = TrackerStorage::init_standard(dir.path(), "TmpScopeInferenceProject")
+        .expect("should init_standard");
+
+    storage
+        .create_scope(
+            Some("pre"),
+            "backend_core",
+            "crates/backend_core",
+            vec!["rust".to_string()],
+            None,
+        )
+        .unwrap();
+    storage
+        .create_scope(
+            Some("pre"),
+            "cli_app",
+            "crates/cli_app",
+            vec!["rust".to_string()],
+            None,
+        )
+        .unwrap();
+
+    let repo = Repository::init(dir.path()).expect("should init git repo");
+    let mut index = repo.index().expect("should open index");
+    index
+        .add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None)
+        .expect("should stage initial files");
+    index.write().expect("should write index");
+    let tree_id = index.write_tree().expect("should write tree");
+    let tree = repo.find_tree(tree_id).expect("should find tree");
+    let sig = Signature::now("testuser", "testuser@example.com").expect("should build signature");
+    repo.commit(Some("HEAD"), &sig, &sig, "Initial commit", &tree, &[])
+        .expect("should create initial commit");
+
+    let backend_src = dir.path().join("crates/backend_core/src");
+    fs::create_dir_all(&backend_src).unwrap();
+    let non_atomic_tmp = backend_src.join("foo.tmp.rs");
+    fs::write(&non_atomic_tmp, "pub fn temp_helper() {}\n").unwrap();
+
+    assert_eq!(
+        storage.infer_scope_from_context(None).unwrap(),
+        "backend_core",
+        "non-atomic workspace file containing .tmp. must participate in scope inference"
+    );
+
+    fs::remove_file(&non_atomic_tmp).unwrap();
+    let atomic_temp = dir.path().join("crates/backend_core/.item.toml.tmp.1234.5");
+    fs::write(&atomic_temp, "atomic temp\n").unwrap();
+
+    assert_eq!(
+        storage.infer_scope_from_context(None).unwrap(),
+        "inbox",
+        "Nebulous atomic temp file must be skipped by scope inference"
+    );
+}

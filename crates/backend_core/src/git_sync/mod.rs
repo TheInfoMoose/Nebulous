@@ -15,6 +15,7 @@ use crate::error::{Result, TrackerError};
 pub use crate::models::project::CommitPolicyConfig;
 use crate::models::registry::{credential_accounts_for_root_in, validate_credential_account_name};
 use crate::models::PreviousFix;
+use crate::storage::atomic::is_temp_atomic_path;
 use crate::storage::{normalize_relative_path_str, TrackerStorage};
 use crate::workflow::lifecycle::now_rfc3339;
 
@@ -605,21 +606,6 @@ fn is_tracker_relative_path(path: &str) -> bool {
         || path.starts_with(".tracker/")
         || path.starts_with(".tracker\\")
         || path.contains("/.tracker/")
-}
-
-fn is_temp_atomic_path(path: &str) -> bool {
-    let basename = path.rsplit(['/', '\\']).next().unwrap_or(path);
-    let Some((rest, seq)) = basename.rsplit_once('.') else {
-        return false;
-    };
-    let Some((prefix, pid)) = rest.rsplit_once('.') else {
-        return false;
-    };
-    prefix.ends_with(".tmp")
-        && !pid.is_empty()
-        && pid.bytes().all(|b| b.is_ascii_digit())
-        && !seq.is_empty()
-        && seq.bytes().all(|b| b.is_ascii_digit())
 }
 
 fn is_derived_tracker_index_path(path: &str) -> bool {

@@ -11,6 +11,7 @@ use crate::error::{Result, TrackerError};
 use crate::ingestion::ECOSYSTEM_MANIFEST_FILES;
 use crate::models::scope::cmp_item_ids;
 use crate::models::{resolve_phase_alias, ItemStatus, ItemType, Severity, CANONICAL_PHASES};
+use crate::storage::atomic::is_temp_atomic_path;
 use crate::storage::{
     normalize_relative_path, normalize_relative_path_str, PhaseIndex, ScopeIndex, TrackerIndex,
     TrackerStorage,
@@ -912,7 +913,7 @@ fn infer_scope_from_git_dirty_files(
         if norm.is_empty()
             || norm == ".tracker"
             || norm.starts_with(".tracker/")
-            || norm.contains(".tmp.")
+            || is_temp_atomic_path(&norm)
         {
             continue;
         }

@@ -179,6 +179,23 @@ fn sync_dir(dir: &Path) -> std::io::Result<()> {
     fs::File::open(dir)?.sync_all()
 }
 
+/// Returns `true` when `path`'s basename matches the sibling temporary filename
+/// format emitted by [`create_unique_temp_file`] (`.<name>.tmp.<pid>.<seq>`).
+pub(crate) fn is_temp_atomic_path(path: &str) -> bool {
+    let basename = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let Some((rest, seq)) = basename.rsplit_once('.') else {
+        return false;
+    };
+    let Some((prefix, pid)) = rest.rsplit_once('.') else {
+        return false;
+    };
+    prefix.ends_with(".tmp")
+        && !pid.is_empty()
+        && pid.bytes().all(|b| b.is_ascii_digit())
+        && !seq.is_empty()
+        && seq.bytes().all(|b| b.is_ascii_digit())
+}
+
 fn create_unique_temp_file(
     parent: &Path,
     file_name: &str,
