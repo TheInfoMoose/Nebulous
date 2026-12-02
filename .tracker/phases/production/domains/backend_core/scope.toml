@@ -1134,7 +1134,7 @@ created_at = "2026-12-02T01:01:21Z"
 [[items.tasks]]
 id = "TASK-0181"
 title = "Preserve explicit --root in McpServer::discover so resolve_active_storage never falls back to global active_project or CWD (BUG-0060)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-02T01:01:21Z"
 
