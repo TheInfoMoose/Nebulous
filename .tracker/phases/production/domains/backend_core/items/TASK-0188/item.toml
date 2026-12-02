@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0188"
 type = "task"
 title = "Skip .tracker/ rollback in close_item_and_commit when HEAD already advanced before a post-commit error (BUG-0043)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-12-02T04:57:19Z"
-updated_at = "2026-12-02T04:57:19Z"
+updated_at = "2026-12-02T05:21:04Z"
 source_ref = "STEP 55E"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 3
 iteration_count = 1
+last_timer_session = "TASK-0188@2026-12-02T05:17:32Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-02"
+commit = "6403e2b"
+summary = "STEP 55E: Skip `.tracker/` rollback in `close_item_and_commit` when `HEAD` already advanced (`BUG-0043`) (phased check PASS)"
