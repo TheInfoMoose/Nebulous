@@ -329,14 +329,14 @@ created_at = "2026-12-01T20:33:36Z"
 [[items.bugs]]
 id = "BUG-0059"
 title = "MCP git_commit_documented dry_run: true bypasses prepare_documented_commit validation"
-status = "pending"
+status = "closed"
 severity = "low"
 created_at = "2026-12-01T22:45:55Z"
 
 [[items.bugs]]
 id = "BUG-0060"
 title = "neb mcp --root silently falls back to global active_project or CWD when explicit root has no .tracker"
-status = "pending"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-01T22:46:01Z"
 
