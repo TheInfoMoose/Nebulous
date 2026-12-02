@@ -2503,23 +2503,7 @@ impl McpServer {
             ));
         }
         let storage = self.resolve_active_storage()?;
-        if parsed.dry_run {
-            if let Some(item_id) = non_empty(parsed.item_id.as_deref()) {
-                storage.load_item_detail_by_id(item_id)?;
-            }
-            let status = storage.git_status()?;
-            let target = if parsed.tracker_only {
-                ".tracker/".to_string()
-            } else {
-                format!(".tracker/ plus {} listed path(s)", parsed.paths.len())
-            };
-            return Ok(json!({
-                "dry_run": true,
-                "status": status,
-                "would": format!("commit {target} with summary '{}'", parsed.summary.trim())
-            }));
-        }
-        let outcome = storage.git_commit_documented(DocumentedCommitInput {
+        let input = DocumentedCommitInput {
             item_id: non_empty(parsed.item_id.as_deref()).map(str::to_string),
             scope_id: non_empty(parsed.scope_id.as_deref()).map(str::to_string),
             summary: parsed.summary,
@@ -2527,7 +2511,22 @@ impl McpServer {
             tracker_only: parsed.tracker_only,
             paths: parsed.paths,
             allow_empty_ok: parsed.allow_empty_ok,
-        })?;
+        };
+        if parsed.dry_run {
+            storage.validate_documented_commit(&input)?;
+            let status = storage.git_status()?;
+            let target = if input.tracker_only {
+                ".tracker/".to_string()
+            } else {
+                format!(".tracker/ plus {} listed path(s)", input.paths.len())
+            };
+            return Ok(json!({
+                "dry_run": true,
+                "status": status,
+                "would": format!("commit {target} with summary '{}'", input.summary.trim())
+            }));
+        }
+        let outcome = storage.git_commit_documented(input)?;
         let mut value = serde_json::to_value(outcome)
             .map_err(|e| TrackerError::ValidationError(e.to_string()))?;
         value["dry_run"] = json!(false);

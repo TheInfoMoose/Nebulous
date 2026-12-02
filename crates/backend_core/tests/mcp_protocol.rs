@@ -1631,3 +1631,182 @@ fn mcp_discover_explicit_root_does_not_fall_back_to_registry_or_cwd() {
         active_bug.manifest.item.id
     );
 }
+
+#[test]
+fn git_commit_documented_dry_run_enforces_prepare_validation() {
+    let temp = tempfile::TempDir::new().expect("create temp dir");
+    let root = temp.path().to_path_buf();
+    let repo = git2::Repository::init(&root).expect("init git repo");
+    let storage = TrackerStorage::init_standard(&root, "McpGitCommitDryRunValidationTest")
+        .expect("init standard tracker");
+    std::fs::write(root.join("notes.txt"), "initial notes\n").expect("write notes.txt");
+
+    let mut index = repo.index().expect("open git index");
+    index
+        .add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None)
+        .expect("stage initial files");
+    let tree_id = index.write_tree().expect("write initial tree");
+    let tree = repo.find_tree(tree_id).expect("find initial tree");
+    let sig = git2::Signature::now("testuser", "testuser@example.com")
+        .expect("create placeholder git signature");
+    let initial_head = repo
+        .commit(Some("HEAD"), &sig, &sig, "Initial commit", &tree, &[])
+        .expect("create initial commit");
+
+    let mut server = McpServer::from_storage(storage);
+    let created = server
+        .call_tool(
+            "create_item",
+            serde_json::json!({
+                "type": "bug",
+                "title": "Existing item for git_commit_documented dry_run validation"
+            }),
+        )
+        .expect("create_item should succeed");
+    let valid_id = created["id"]
+        .as_str()
+        .expect("created item id must be a string")
+        .to_string();
+
+    let mut next_id = 80_u64;
+    let mut call_commit = |arguments: Value| -> Value {
+        let req_id = next_id;
+        next_id += 1;
+        let req = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "method": "tools/call",
+            "params": {
+                "name": "git_commit_documented",
+                "arguments": arguments
+            }
+        })
+        .to_string();
+        let raw = server
+            .handle_raw_message(&req)
+            .expect("tools/call must return a JSON-RPC reply");
+        serde_json::from_str(&raw).expect("parse JSON-RPC reply")
+    };
+
+    // 1. tracker_only: true with paths: ["notes.txt"] -> isError: true (dry_run: true and omitted)
+    for dry_run in [Some(true), None] {
+        let mut args = serde_json::json!({
+            "summary": "Update workspace notes cleanly",
+            "tracker_only": true,
+            "paths": ["notes.txt"]
+        });
+        if let Some(flag) = dry_run {
+            args["dry_run"] = serde_json::json!(flag);
+        }
+        let reply = call_commit(args);
+        assert_eq!(
+            reply["result"]["isError"], true,
+            "expected isError: true for tracker_only: true with workspace paths (dry_run={dry_run:?}), got: {reply}"
+        );
+        assert_eq!(repo.head().expect("read HEAD").target(), Some(initial_head));
+    }
+
+    // 2. tracker_only: false with paths: [] -> isError: true (dry_run: true and omitted)
+    for dry_run in [Some(true), None] {
+        let mut args = serde_json::json!({
+            "summary": "Update workspace notes cleanly",
+            "tracker_only": false,
+            "paths": [],
+            "item_id": valid_id
+        });
+        if let Some(flag) = dry_run {
+            args["dry_run"] = serde_json::json!(flag);
+        }
+        let reply = call_commit(args);
+        assert_eq!(
+            reply["result"]["isError"], true,
+            "expected isError: true for tracker_only: false with empty paths (dry_run={dry_run:?}), got: {reply}"
+        );
+        assert_eq!(repo.head().expect("read HEAD").target(), Some(initial_head));
+    }
+
+    // 3. tracker_only: false with unsafe path ["../outside.txt"] and nonexistent path ["does_not_exist.txt"] -> isError: true
+    for bad_path in ["../outside.txt", "does_not_exist.txt"] {
+        for dry_run in [Some(true), None] {
+            let mut args = serde_json::json!({
+                "summary": "Update workspace notes cleanly",
+                "tracker_only": false,
+                "paths": [bad_path],
+                "item_id": valid_id
+            });
+            if let Some(flag) = dry_run {
+                args["dry_run"] = serde_json::json!(flag);
+            }
+            let reply = call_commit(args);
+            assert_eq!(
+                reply["result"]["isError"], true,
+                "expected isError: true for path '{bad_path}' (dry_run={dry_run:?}), got: {reply}"
+            );
+            assert_eq!(repo.head().expect("read HEAD").target(), Some(initial_head));
+        }
+    }
+
+    // 4. tracker_only: false, paths: ["notes.txt"], missing item_id (default require_item_id: true) -> isError: true
+    for dry_run in [Some(true), None] {
+        let mut args = serde_json::json!({
+            "summary": "Update workspace notes cleanly",
+            "tracker_only": false,
+            "paths": ["notes.txt"]
+        });
+        if let Some(flag) = dry_run {
+            args["dry_run"] = serde_json::json!(flag);
+        }
+        let reply = call_commit(args);
+        assert_eq!(
+            reply["result"]["isError"], true,
+            "expected isError: true for workspace commit missing item_id (dry_run={dry_run:?}), got: {reply}"
+        );
+        assert_eq!(repo.head().expect("read HEAD").target(), Some(initial_head));
+    }
+
+    // 5. tracker_only: false, paths: ["notes.txt"], item_id: valid_id, short summary "short" (default min_summary_length: 12) -> isError: true
+    for dry_run in [Some(true), None] {
+        let mut args = serde_json::json!({
+            "summary": "short",
+            "tracker_only": false,
+            "paths": ["notes.txt"],
+            "item_id": valid_id
+        });
+        if let Some(flag) = dry_run {
+            args["dry_run"] = serde_json::json!(flag);
+        }
+        let reply = call_commit(args);
+        assert_eq!(
+            reply["result"]["isError"], true,
+            "expected isError: true for short summary under min_summary_length (dry_run={dry_run:?}), got: {reply}"
+        );
+        assert_eq!(repo.head().expect("read HEAD").target(), Some(initial_head));
+    }
+
+    // 6. Valid workspace commit preview -> isError: false, structuredContent.dry_run == true, HEAD unchanged
+    for dry_run in [Some(true), None] {
+        let mut args = serde_json::json!({
+            "summary": "Update workspace notes cleanly",
+            "tracker_only": false,
+            "paths": ["notes.txt"],
+            "item_id": valid_id
+        });
+        if let Some(flag) = dry_run {
+            args["dry_run"] = serde_json::json!(flag);
+        }
+        let reply = call_commit(args);
+        assert_eq!(
+            reply["result"]["isError"], false,
+            "expected isError: false for valid workspace dry_run preview (dry_run={dry_run:?}), got: {reply}"
+        );
+        assert_eq!(
+            reply["result"]["structuredContent"]["dry_run"], true,
+            "expected structuredContent.dry_run == true (dry_run={dry_run:?}), got: {reply}"
+        );
+        assert_eq!(
+            repo.head().expect("read HEAD").target(),
+            Some(initial_head),
+            "HEAD must remain identical to initial commit throughout dry_run validation"
+        );
+    }
+}
