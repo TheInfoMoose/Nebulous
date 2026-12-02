@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0191"
 type = "task"
 title = "Tighten storage::atomic::is_temp_atomic_path to require leading . and non-empty <name> and reuse it in watcher::mod (BUG-0063)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-12-02T12:15:57Z"
-updated_at = "2026-12-02T12:15:57Z"
+updated_at = "2026-12-02T12:28:00Z"
 source_ref = "STEP 56B"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 4
 iteration_count = 1
+last_timer_session = "TASK-0191@2026-12-02T12:23:14Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-02"
+commit = "f3c3cd9"
+summary = "STEP 56B: Tighten `is_temp_atomic_path` and share it with `watcher::mod` (`BUG-0063`) (phased check PASS)"
