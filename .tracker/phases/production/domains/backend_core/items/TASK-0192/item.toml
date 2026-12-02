@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0192"
 type = "task"
 title = "Route git_commit_documented's else branch and stage_and_commit_tracker through advance_head_cas (BUG-0064)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-12-02T12:15:57Z"
-updated_at = "2026-12-02T12:15:57Z"
+updated_at = "2026-12-02T12:32:33Z"
 source_ref = "STEP 56C"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 4
 iteration_count = 1
+last_timer_session = "TASK-0192@2026-12-02T12:28:00Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-02"
+commit = "96b58bf"
+summary = "STEP 56C: Route `git_commit_documented`'s `else` branch and `stage_and_commit_tracker` through `advance_head_cas` (`BUG-0064`) (phased check PASS)"
