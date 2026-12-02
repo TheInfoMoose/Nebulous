@@ -1468,3 +1468,166 @@ fn git_commit_documented_dry_run_rejects_nonexistent_explicit_item_id() {
         "HEAD must remain unchanged after valid dry_run preview"
     );
 }
+
+#[test]
+fn mcp_discover_explicit_root_does_not_fall_back_to_registry_or_cwd() {
+    let temp = tempfile::TempDir::new().expect("create temp dir");
+    let cfg_dir = temp.path().join("cfg");
+    let active_proj = temp.path().join("active_proj");
+    let empty_root = temp.path().join("empty_root");
+    let empty_root_2 = temp.path().join("empty_root_2");
+    fs::create_dir_all(&empty_root).expect("create empty_root");
+    fs::create_dir_all(&empty_root_2).expect("create empty_root_2");
+
+    let active_storage =
+        TrackerStorage::init_standard(&active_proj, "ActiveProj").expect("init active_proj");
+    let (_, active_bug) = active_storage
+        .create_item(CreateItemInput::new(
+            ItemType::Bug,
+            "ActiveProj isolated sentinel bug",
+        ))
+        .expect("create active_proj bug");
+    register_project_in(
+        &cfg_dir,
+        active_storage.project_root(),
+        Some("ActiveProj"),
+        vec![],
+        true,
+    )
+    .expect("register active_proj as active");
+
+    let mut server = McpServer::discover(Some(&empty_root)).with_registry_path(&cfg_dir);
+
+    // (1) resolve_active_storage() returns Err(TrackerError::TrackerRootNotFound(_))
+    let err = server
+        .resolve_active_storage()
+        .expect_err("explicit uninitialized root must not fall back to registry or CWD");
+    assert!(
+        matches!(err, TrackerError::TrackerRootNotFound(_)),
+        "expected TrackerRootNotFound, got: {err:?}"
+    );
+
+    // (2) JSON-RPC tools/call list_items returns isError: true and does not expose active_proj or CWD items
+    let list_items_raw = server
+        .handle_raw_message(
+            r#"{"jsonrpc":"2.0","id":70,"method":"tools/call","params":{"name":"list_items","arguments":{}}}"#,
+        )
+        .expect("list_items must return a JSON-RPC reply");
+    let list_items_reply: Value =
+        serde_json::from_str(&list_items_raw).expect("parse list_items reply");
+    assert_eq!(
+        list_items_reply["result"]["isError"], true,
+        "expected isError: true for list_items on uninitialized explicit root, got: {list_items_reply}"
+    );
+    let list_items_text = list_items_reply["result"].to_string();
+    assert!(
+        !list_items_text.contains(&active_bug.manifest.item.id)
+            && !list_items_text.contains("ActiveProj isolated sentinel bug"),
+        "list_items error must not leak active_proj items: {list_items_reply}"
+    );
+    assert_eq!(
+        list_items_reply["result"]["structuredContent"]["status"], "error",
+        "list_items error must report status=error: {list_items_reply}"
+    );
+    assert!(
+        list_items_reply["result"]["structuredContent"]
+            .get("items")
+            .is_none(),
+        "list_items error must not expose items from active_proj or CWD: {list_items_reply}"
+    );
+
+    // (3) JSON-RPC resources/list contains only nebulous://projects
+    let resources_raw = server
+        .handle_raw_message(r#"{"jsonrpc":"2.0","id":71,"method":"resources/list","params":{}}"#)
+        .expect("resources/list must return a JSON-RPC reply");
+    let resources_reply: Value =
+        serde_json::from_str(&resources_raw).expect("parse resources/list reply");
+    let resources = resources_reply["result"]["resources"]
+        .as_array()
+        .expect("resources array");
+    assert_eq!(
+        resources.len(),
+        1,
+        "expected only nebulous://projects in resources/list, got: {resources_reply}"
+    );
+    assert_eq!(resources[0]["uri"], "nebulous://projects");
+
+    // (4) JSON-RPC tools/call list_projects succeeds (isError: false)
+    let list_projects_raw = server
+        .handle_raw_message(
+            r#"{"jsonrpc":"2.0","id":72,"method":"tools/call","params":{"name":"list_projects","arguments":{}}}"#,
+        )
+        .expect("list_projects must return a JSON-RPC reply");
+    let list_projects_reply: Value =
+        serde_json::from_str(&list_projects_raw).expect("parse list_projects reply");
+    assert_eq!(
+        list_projects_reply["result"]["isError"], false,
+        "expected list_projects to succeed, got: {list_projects_reply}"
+    );
+    assert_eq!(
+        list_projects_reply["result"]["structuredContent"]["active_project_id"],
+        "activeproj"
+    );
+
+    // (5) After TrackerStorage::init_standard(&empty_root, "LateInit"), resolve_active_storage()
+    // succeeds for empty_root and list_items reports total: 0
+    TrackerStorage::init_standard(&empty_root, "LateInit").expect("late-init empty_root");
+    let resolved = server
+        .resolve_active_storage()
+        .expect("resolve_active_storage should succeed after LateInit");
+    let resolved_canon = fs::canonicalize(resolved.project_root()).expect("canon resolved root");
+    let empty_canon = fs::canonicalize(&empty_root).expect("canon empty_root");
+    assert_eq!(resolved_canon, empty_canon);
+
+    let late_items_raw = server
+        .handle_raw_message(
+            r#"{"jsonrpc":"2.0","id":73,"method":"tools/call","params":{"name":"list_items","arguments":{}}}"#,
+        )
+        .expect("list_items after LateInit must return a JSON-RPC reply");
+    let late_items_reply: Value =
+        serde_json::from_str(&late_items_raw).expect("parse late list_items reply");
+    assert_eq!(
+        late_items_reply["result"]["isError"], false,
+        "expected list_items after LateInit to succeed, got: {late_items_reply}"
+    );
+    assert_eq!(
+        late_items_reply["result"]["structuredContent"]["total"], 0,
+        "expected total: 0 in LateInit tracker, got: {late_items_reply}"
+    );
+
+    // (6) On a second McpServer::discover(Some(&empty_root_2)).with_registry_path(&cfg_dir),
+    // explicit switch_project (dry_run: false) to active_proj succeeds and allows list_items
+    // to read active_proj
+    let mut server2 = McpServer::discover(Some(&empty_root_2)).with_registry_path(&cfg_dir);
+    let switch_raw = server2
+        .handle_raw_message(
+            r#"{"jsonrpc":"2.0","id":74,"method":"tools/call","params":{"name":"switch_project","arguments":{"id_or_name":"ActiveProj","dry_run":false}}}"#,
+        )
+        .expect("switch_project must return a JSON-RPC reply");
+    let switch_reply: Value =
+        serde_json::from_str(&switch_raw).expect("parse switch_project reply");
+    assert_eq!(
+        switch_reply["result"]["isError"], false,
+        "expected switch_project to succeed, got: {switch_reply}"
+    );
+
+    let switched_items_raw = server2
+        .handle_raw_message(
+            r#"{"jsonrpc":"2.0","id":75,"method":"tools/call","params":{"name":"list_items","arguments":{}}}"#,
+        )
+        .expect("list_items after switch_project must return a JSON-RPC reply");
+    let switched_items_reply: Value =
+        serde_json::from_str(&switched_items_raw).expect("parse switched list_items reply");
+    assert_eq!(
+        switched_items_reply["result"]["isError"], false,
+        "expected list_items after switch_project to succeed, got: {switched_items_reply}"
+    );
+    assert_eq!(
+        switched_items_reply["result"]["structuredContent"]["total"], 1,
+        "expected total: 1 in switched active_proj, got: {switched_items_reply}"
+    );
+    assert_eq!(
+        switched_items_reply["result"]["structuredContent"]["items"][0]["id"],
+        active_bug.manifest.item.id
+    );
+}

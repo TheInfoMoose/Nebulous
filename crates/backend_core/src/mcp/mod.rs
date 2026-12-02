@@ -130,6 +130,7 @@ pub struct CrateBoundaryEntry {
 #[derive(Debug, Clone)]
 pub struct McpServer {
     storage: Option<TrackerStorage>,
+    explicit_root: Option<PathBuf>,
     registry_path_override: Option<PathBuf>,
 }
 
@@ -138,6 +139,7 @@ impl McpServer {
     pub fn new(storage: Option<TrackerStorage>) -> Self {
         Self {
             storage,
+            explicit_root: None,
             registry_path_override: None,
         }
     }
@@ -150,19 +152,25 @@ impl McpServer {
     /// Discovers a `.tracker/` workspace from `root` (or the current directory, or the active
     /// project in `projects.toml`) and constructs an [`McpServer`].
     pub fn discover(root: Option<&Path>) -> Self {
-        let storage = match root {
-            Some(explicit) => TrackerStorage::discover(explicit).ok(),
-            None => std::env::current_dir()
-                .ok()
-                .and_then(|cwd| TrackerStorage::discover(cwd).ok())
-                .or_else(|| {
-                    load_global_registry()
-                        .ok()
-                        .and_then(|reg| reg.active_project().cloned())
-                        .and_then(|proj| TrackerStorage::discover(&proj.root_path).ok())
-                }),
-        };
-        Self::new(storage)
+        match root {
+            Some(explicit) => Self {
+                storage: TrackerStorage::discover(explicit).ok(),
+                explicit_root: Some(explicit.to_path_buf()),
+                registry_path_override: None,
+            },
+            None => {
+                let storage = std::env::current_dir()
+                    .ok()
+                    .and_then(|cwd| TrackerStorage::discover(cwd).ok())
+                    .or_else(|| {
+                        load_global_registry()
+                            .ok()
+                            .and_then(|reg| reg.active_project().cloned())
+                            .and_then(|proj| TrackerStorage::discover(&proj.root_path).ok())
+                    });
+                Self::new(storage)
+            }
+        }
     }
 
     /// Overrides the global `projects.toml` path for isolated testing.
@@ -171,11 +179,17 @@ impl McpServer {
         self
     }
 
-    /// Returns a reference to the active [`TrackerStorage`], attempting fallback discovery from
-    /// the global project registry if none was bound at startup.
+    /// Returns a reference to the active [`TrackerStorage`], re-checking an explicit `--root`
+    /// if provided or attempting fallback discovery from the global project registry and CWD
+    /// when no explicit root was configured.
     pub fn resolve_active_storage(&mut self) -> Result<TrackerStorage> {
         if let Some(ref storage) = self.storage {
             return Ok(storage.clone());
+        }
+        if let Some(ref explicit_root) = self.explicit_root {
+            let discovered = TrackerStorage::discover(explicit_root)?;
+            self.storage = Some(discovered.clone());
+            return Ok(discovered);
         }
         let registry = self.load_registry()?;
         if let Some(active) = registry.active_project() {
