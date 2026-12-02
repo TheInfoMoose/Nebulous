@@ -2,11 +2,11 @@
 id = "BUG-0047"
 type = "bug"
 title = "infer_scope_from_git_status still uses broad .tmp. substring check instead of is_temp_atomic_path"
-status = "pending"
+status = "closed"
 severity = "low"
 scope_ref = "backend_core"
 created_at = "2026-11-28T16:35:56Z"
-updated_at = "2026-11-28T16:36:26Z"
+updated_at = "2026-12-02T12:02:28Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-02"
+commit = "b131250"
+summary = "STEP 55C: Shared storage::atomic::is_temp_atomic_path between git_sync and workflow::assist"

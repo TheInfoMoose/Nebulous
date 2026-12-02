@@ -2,11 +2,11 @@
 id = "BUG-0043"
 type = "bug"
 title = "close_item_and_commit rolls back .tracker on disk if sync_user_index_paths fails after HEAD advances"
-status = "pending"
+status = "closed"
 severity = "low"
 scope_ref = "backend_core"
 created_at = "2026-11-28T03:42:03Z"
-updated_at = "2026-11-28T03:42:03Z"
+updated_at = "2026-12-02T12:02:28Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-02"
+commit = "6403e2b"
+summary = "STEP 55E: Preserved .tracker/ on disk in close_item_and_commit when HEAD advanced before post-commit error (follow-up BUG-0061)"
