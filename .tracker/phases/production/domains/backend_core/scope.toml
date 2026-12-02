@@ -1155,7 +1155,7 @@ created_at = "2026-12-02T04:57:19Z"
 [[items.tasks]]
 id = "TASK-0185"
 title = "Add allow_strip_passphrase policy variants to KeyPairManager::import_ssh_key_file and TrackerStorage::import_ssh_keypair (BUG-0042)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-02T04:57:19Z"
 
