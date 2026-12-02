@@ -567,9 +567,11 @@ impl TrackerStorage {
     /// Validates, closes (or merges when `merged == true`), and creates a documented Git commit
     /// for `item_id` inside a single [`Self::with_write_lock`] critical section.
     ///
-    /// If the post-close manifest adjustment or documented commit fails, restores the pre-close
-    /// item detail, indexes, and active timer snapshot. Any rollback error is surfaced alongside
-    /// the original commit error instead of being discarded.
+    /// If the post-close manifest adjustment or documented commit fails before `HEAD` advances,
+    /// restores the pre-close item detail, indexes, and active timer snapshot. Any rollback error
+    /// is surfaced alongside the original commit error instead of being discarded. If `HEAD`
+    /// already advanced before the error occurred, preserves `.tracker/` on disk and the stopped
+    /// timer so disk state stays aligned with `HEAD`.
     pub fn close_item_and_commit(
         &self,
         item_id: &str,
@@ -593,6 +595,13 @@ impl TrackerStorage {
                 allow_empty_ok: false,
             };
             self.validate_documented_commit(&commit_input)?;
+
+            let repo = git2::Repository::discover(self.project_root())?;
+            let head_before = repo
+                .head()
+                .ok()
+                .and_then(|h| h.peel_to_commit().ok())
+                .map(|c| c.id());
 
             let (loc, detail_snapshot) = self.load_item_detail_by_id(&normalized_id)?;
             let timer_snapshot = self.read_active_timer()?;
@@ -626,12 +635,36 @@ impl TrackerStorage {
                         commit,
                     ))
                 }
-                Err(commit_err) => Err(self.rollback_close_and_commit(
-                    &loc,
-                    &detail_snapshot,
-                    timer_snapshot.as_ref(),
-                    commit_err,
-                )),
+                Err(commit_err) => {
+                    let head_after = repo
+                        .head()
+                        .ok()
+                        .and_then(|h| h.peel_to_commit().ok())
+                        .map(|c| c.id());
+                    if head_after != head_before {
+                        let sha_clause = head_after
+                            .map(|oid| {
+                                let short = repo
+                                    .find_commit(oid)
+                                    .ok()
+                                    .and_then(|c| c.as_object().short_id().ok())
+                                    .and_then(|buf| buf.as_str().ok().map(str::to_string))
+                                    .unwrap_or_else(|| oid.to_string().chars().take(7).collect());
+                                format!(" to {short}")
+                            })
+                            .unwrap_or_default();
+                        Err(TrackerError::GitError(format!(
+                            "HEAD already advanced{sha_clause}; .tracker/ on disk was preserved rather than rolled back: {commit_err}"
+                        )))
+                    } else {
+                        Err(self.rollback_close_and_commit(
+                            &loc,
+                            &detail_snapshot,
+                            timer_snapshot.as_ref(),
+                            commit_err,
+                        ))
+                    }
+                }
             }
         })
     }
@@ -1293,5 +1326,139 @@ mod tests {
             }
             other => panic!("expected TrackerError::GitError, got: {other:?}"),
         }
+    }
+
+    #[test]
+    fn close_item_and_commit_preserves_tracker_when_head_already_advanced() {
+        let (dir, storage) = init_git_tracker();
+        storage
+            .start_timer("BUG-0001", None)
+            .expect("start timer on BUG-0001");
+
+        let repo = Repository::open(dir.path()).expect("open git repo");
+        let head_before = repo
+            .head()
+            .expect("HEAD before")
+            .peel_to_commit()
+            .expect("peel HEAD before")
+            .id();
+
+        // Hold `.git/index.lock` so `git_commit_documented` advances `HEAD` and then fails
+        // while refreshing the user's index in `sync_user_index_paths`.
+        fs::write(repo.path().join("index.lock"), "locked\n").expect("create index.lock");
+
+        let err = storage
+            .close_item_and_commit("BUG-0001", "resolve bug after commit", None, false, &[])
+            .expect_err("locked user index should fail post-commit index sync");
+
+        let head_after_commit = repo
+            .head()
+            .expect("HEAD after")
+            .peel_to_commit()
+            .expect("peel HEAD after");
+        assert_ne!(
+            head_after_commit.id(),
+            head_before,
+            "HEAD should have advanced with the closing commit"
+        );
+        assert!(
+            head_after_commit
+                .message()
+                .unwrap_or_default()
+                .contains("BUG-0001"),
+            "expected closing commit message to reference BUG-0001, got: {:?}",
+            head_after_commit.message()
+        );
+
+        match err {
+            TrackerError::GitError(msg) => {
+                assert!(
+                    msg.contains("HEAD already advanced"),
+                    "expected HEAD advancement notice in error, got: {msg}"
+                );
+                let msg_lower = msg.to_ascii_lowercase();
+                assert!(
+                    msg_lower.contains("index") || msg_lower.contains("lock"),
+                    "expected underlying index lock failure in error, got: {msg}"
+                );
+            }
+            other => panic!("expected TrackerError::GitError, got: {other:?}"),
+        }
+
+        let (_, detail) = storage
+            .load_item_detail_by_id("BUG-0001")
+            .expect("load BUG-0001 after failed index sync");
+        assert_eq!(
+            detail.manifest.item.status,
+            ItemStatus::Closed,
+            "BUG-0001 must remain Closed on disk to match advanced HEAD"
+        );
+        assert!(
+            storage
+                .read_active_timer()
+                .expect("read active timer")
+                .is_none(),
+            "stopped timer must not be restored when HEAD already advanced"
+        );
+    }
+
+    #[test]
+    fn close_item_and_commit_rolls_back_when_head_did_not_advance() {
+        let (dir, storage) = init_git_tracker();
+        storage
+            .start_timer("BUG-0001", None)
+            .expect("start timer on BUG-0001");
+
+        let repo = Repository::open(dir.path()).expect("open git repo");
+        let head_ref = repo.find_reference("HEAD").expect("find HEAD");
+        let symbolic_ref = head_ref
+            .symbolic_target()
+            .expect("read symbolic HEAD")
+            .expect("HEAD should be symbolic")
+            .to_string();
+        let head_before = head_ref.peel_to_commit().expect("peel HEAD before").id();
+
+        // Lock the branch ref so `git_commit_documented` fails before advancing `HEAD`.
+        let ref_lock_path = repo.path().join(format!("{symbolic_ref}.lock"));
+        if let Some(parent) = ref_lock_path.parent() {
+            fs::create_dir_all(parent).expect("create ref lock parent");
+        }
+        fs::write(&ref_lock_path, "locked\n").expect("create branch ref lock");
+
+        let err = storage
+            .close_item_and_commit(
+                "BUG-0001",
+                "resolve bug before head advance",
+                None,
+                false,
+                &[],
+            )
+            .expect_err("locked branch ref should fail before advancing HEAD");
+        assert!(
+            !err.to_string().contains("HEAD already advanced"),
+            "error should not claim HEAD advanced when ref update failed: {err}"
+        );
+
+        let head_after = repo
+            .head()
+            .expect("HEAD after")
+            .peel_to_commit()
+            .expect("peel HEAD after")
+            .id();
+        assert_eq!(head_after, head_before, "HEAD must remain unchanged");
+
+        let (_, detail) = storage
+            .load_item_detail_by_id("BUG-0001")
+            .expect("load BUG-0001 after rollback");
+        assert_eq!(
+            detail.manifest.item.status,
+            ItemStatus::Open,
+            "BUG-0001 must be rolled back to Open when HEAD did not advance"
+        );
+        let active_timer = storage
+            .read_active_timer()
+            .expect("read active timer")
+            .expect("active timer should be restored on rollback");
+        assert_eq!(active_timer.item_id, "BUG-0001");
     }
 }
