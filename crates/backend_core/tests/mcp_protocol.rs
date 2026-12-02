@@ -1227,6 +1227,146 @@ fn record_rolling_update_rolls_back_desc_edit_when_manifest_write_fails() {
 }
 
 #[test]
+fn record_rolling_update_restores_component_manifest_and_desc_when_project_write_fails() {
+    let temp = tempfile::TempDir::new().expect("create temp dir");
+    let root = temp.path().to_path_buf();
+    let storage = TrackerStorage::init_standard(&root, "RollingRollbackProjectWriteTest")
+        .expect("init standard tracker");
+
+    let comp_dir = root.join("deploy");
+    fs::create_dir_all(&comp_dir).expect("create deploy dir");
+    let mut server = McpServer::new(Some(storage.clone()));
+    server
+        .call_tool(
+            "upsert_component_manifest",
+            serde_json::json!({
+                "id": "deploy",
+                "name": "Deploy Scripts",
+                "relative_path": "deploy",
+                "component_type": "build_scripts"
+            }),
+        )
+        .expect("component upsert should succeed");
+
+    let (loc, _) = storage
+        .create_item(CreateItemInput::new(ItemType::Bug, "Existing deploy bug"))
+        .expect("create BUG-0001");
+    assert_eq!(loc.stub.id, "BUG-0001");
+
+    let manifest_path = comp_dir.join("nebulous.component.toml");
+    let manifest_before =
+        fs::read(&manifest_path).expect("snapshot deploy/nebulous.component.toml");
+    let desc_path = storage
+        .item_desc_path(&loc.phase_id, &loc.scope_id, &loc.stub.id)
+        .expect("resolve BUG-0001 desc.md path");
+    let desc_before = fs::read(&desc_path).expect("snapshot BUG-0001 desc.md");
+    let project_toml_path = root.join(".tracker/project.toml");
+
+    let err = storage
+        .with_write_lock(|locked| {
+            let _ = locked
+                .read_project()
+                .expect("warm read_project cache under write lock");
+            fs::remove_file(&project_toml_path).expect("remove project.toml");
+            fs::create_dir(&project_toml_path).expect("replace project.toml with directory");
+            fs::write(project_toml_path.join("blocker"), b"non-empty")
+                .expect("make project.toml directory non-empty");
+            Ok(server.call_tool(
+                "record_rolling_update",
+                serde_json::json!({
+                    "component_id": "deploy",
+                    "dependency_name": "upstream-pkg",
+                    "new_version": "2.0.0",
+                    "tracked_item_id": "BUG-0001"
+                }),
+            ))
+        })
+        .expect("outer lock should succeed")
+        .expect_err("record_rolling_update must fail when project.toml write fails");
+
+    assert!(
+        !matches!(err, TrackerError::ValidationError(_)),
+        "expected non-ValidationError persistence failure, got: {err:?}"
+    );
+
+    let manifest_after =
+        fs::read(&manifest_path).expect("read deploy/nebulous.component.toml after");
+    assert_eq!(
+        manifest_after, manifest_before,
+        "deploy/nebulous.component.toml must be byte-for-byte identical after project-write rollback"
+    );
+    let desc_after = fs::read(&desc_path).expect("read BUG-0001 desc.md after");
+    assert_eq!(
+        desc_after, desc_before,
+        "BUG-0001 desc.md must be byte-for-byte identical after project-write rollback"
+    );
+}
+
+#[test]
+fn record_rolling_update_combined_rollback_failure_is_not_validation_error() {
+    let temp = tempfile::TempDir::new().expect("create temp dir");
+    let root = temp.path().to_path_buf();
+    let storage = TrackerStorage::init_standard(&root, "RollingCombinedRollbackFailureTest")
+        .expect("init standard tracker");
+
+    let comp_dir = root.join("deploy");
+    fs::create_dir_all(&comp_dir).expect("create deploy dir");
+    let mut server = McpServer::new(Some(storage.clone()));
+    server
+        .call_tool(
+            "upsert_component_manifest",
+            serde_json::json!({
+                "id": "deploy",
+                "name": "Deploy Scripts",
+                "relative_path": "deploy",
+                "component_type": "build_scripts"
+            }),
+        )
+        .expect("component upsert should succeed");
+
+    // Replace deploy/nebulous.component.toml with a directory so write_component_manifest fails.
+    let manifest_path = comp_dir.join("nebulous.component.toml");
+    fs::remove_file(&manifest_path).expect("remove manifest file");
+    fs::create_dir(&manifest_path).expect("create directory blocking manifest path");
+
+    // Create an unregistered phase with an invalid ID so load_index and create_item succeed
+    // while reconcile_indexes() fails during CreatedItem rollback.
+    let bad_phase_dir = root.join(".tracker/phases/bad_phase");
+    fs::create_dir_all(&bad_phase_dir).expect("create bad_phase dir");
+    fs::write(
+        bad_phase_dir.join("phase.toml"),
+        "[phase]\nid = \"../invalid\"\ntitle = \"Bad Phase\"\n",
+    )
+    .expect("write bad phase.toml");
+
+    let err = server
+        .call_tool(
+            "record_rolling_update",
+            serde_json::json!({
+                "component_id": "deploy",
+                "dependency_name": "upstream-pkg",
+                "new_version": "2.0.0",
+                "create_tracking_item": true
+            }),
+        )
+        .expect_err("record_rolling_update must fail when manifest write and rollback fail");
+
+    assert!(
+        matches!(err, TrackerError::RawIo(_)),
+        "expected TrackerError::RawIo on combined rollback failure, got: {err:?}"
+    );
+    let msg = err.to_string();
+    assert!(
+        msg.contains("rollback also failed"),
+        "expected error message to mention 'rollback also failed', got: {msg}"
+    );
+    assert!(
+        msg.contains("reconcile indexes"),
+        "expected error message to mention 'reconcile indexes', got: {msg}"
+    );
+}
+
+#[test]
 fn mcp_rollback_explicit_missing_item_returns_error_without_mutating_manifest() {
     let temp = tempfile::TempDir::new().expect("create temp dir");
     let root = temp.path().to_path_buf();

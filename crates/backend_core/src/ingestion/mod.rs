@@ -14,10 +14,10 @@ use crate::models::{
     COMPONENT_MANIFEST_FILE_NAME,
 };
 use crate::storage::{
-    atomic_write_str, is_valid_identifier, normalize_identifier, normalize_relative_path,
-    normalize_relative_path_list, normalize_relative_path_str, resolve_contained_reference,
-    resolve_safe_relative_path, validate_identifier, validate_safe_project_root, TrackerStorage,
-    MAX_IDENTIFIER_LEN,
+    atomic_write_bytes, atomic_write_str, is_valid_identifier, normalize_identifier,
+    normalize_relative_path, normalize_relative_path_list, normalize_relative_path_str,
+    resolve_contained_reference, resolve_safe_relative_path, validate_identifier,
+    validate_safe_project_root, TrackerStorage, MAX_IDENTIFIER_LEN,
 };
 
 /// Directories unconditionally skipped during project directory ingestion.
@@ -631,11 +631,52 @@ impl TrackerStorage {
                 }
             }
 
+            let mut project = self.read_project()?;
+
+            let manifest_path = self.component_manifest_path(&normalized.relative_path)?;
+            let previous_bytes = match fs::symlink_metadata(&manifest_path) {
+                Ok(meta) if meta.is_file() => {
+                    let bytes = fs::read(&manifest_path).map_err(|source| TrackerError::Io {
+                        path: manifest_path.clone(),
+                        source,
+                    })?;
+                    Some(bytes)
+                }
+                Ok(_) => None,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+                Err(source) => {
+                    return Err(TrackerError::Io {
+                        path: manifest_path,
+                        source,
+                    });
+                }
+            };
+
             let path = self.write_component_file_only(&normalized)?;
 
-            let mut project = self.read_project()?;
             project.components.upsert(normalized);
-            self.write_project(&project)?;
+            if let Err(project_err) = self.write_project(&project) {
+                let rollback_result: Result<()> = match previous_bytes {
+                    Some(bytes) => atomic_write_bytes(&path, &bytes),
+                    None => match fs::remove_file(&path) {
+                        Ok(()) => Ok(()),
+                        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                        Err(source) => Err(TrackerError::Io {
+                            path: path.clone(),
+                            source,
+                        }),
+                    },
+                };
+                if let Err(rollback_err) = rollback_result {
+                    return Err(TrackerError::Io {
+                        path,
+                        source: std::io::Error::other(format!(
+                            "{project_err}; rollback also failed: {rollback_err}"
+                        )),
+                    });
+                }
+                return Err(project_err);
+            }
 
             Ok(path)
         })
@@ -1141,5 +1182,124 @@ fn allocate_unique_component_id(
             return candidate;
         }
         idx += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::ComponentDependency;
+
+    #[test]
+    fn write_component_manifest_rolls_back_existing_and_new_files_when_project_write_fails() {
+        let temp = tempfile::TempDir::new().expect("create temp dir");
+        let root = temp.path().to_path_buf();
+        let storage = TrackerStorage::init_standard(&root, "ComponentRollbackTest")
+            .expect("init standard tracker");
+
+        let deploy_dir = root.join("deploy");
+        fs::create_dir_all(&deploy_dir).expect("create deploy dir");
+        let initial_manifest = ComponentManifest {
+            id: "deploy".to_string(),
+            name: "Deploy Scripts".to_string(),
+            relative_path: "deploy".to_string(),
+            component_type: "build_scripts".to_string(),
+            description: None,
+            tech_stack: Vec::new(),
+            tags: Vec::new(),
+            flags: Vec::new(),
+            files: Vec::new(),
+            dependencies: Vec::new(),
+            pinned_release: None,
+            rolling_updates: Vec::new(),
+        };
+        let deploy_manifest_path = storage
+            .write_component_manifest(&initial_manifest)
+            .expect("initial write_component_manifest should succeed");
+        let deploy_before =
+            fs::read(&deploy_manifest_path).expect("snapshot deploy/nebulous.component.toml");
+
+        let project_toml_path = root.join(".tracker/project.toml");
+        let project_backup = fs::read(&project_toml_path).expect("snapshot .tracker/project.toml");
+
+        let mut updated_manifest = initial_manifest.clone();
+        updated_manifest.dependencies.push(ComponentDependency {
+            name: "upstream-pkg".to_string(),
+            kind: "package".to_string(),
+            version_constraint: "*".to_string(),
+            current_version: "2.0.0".to_string(),
+            upstream_source: "https://example.com/upstream-pkg".to_string(),
+        });
+
+        let existing_err = storage
+            .with_write_lock(|locked| {
+                let _ = locked
+                    .read_project()
+                    .expect("warm read_project cache under write lock");
+                fs::remove_file(&project_toml_path).expect("remove project.toml");
+                fs::create_dir(&project_toml_path).expect("replace project.toml with directory");
+                fs::write(project_toml_path.join("blocker"), b"non-empty")
+                    .expect("make project.toml directory non-empty");
+                Ok(locked.write_component_manifest(&updated_manifest))
+            })
+            .expect("outer lock should succeed")
+            .expect_err("write_component_manifest must fail when project.toml write fails");
+
+        assert!(
+            !matches!(existing_err, TrackerError::ValidationError(_)),
+            "expected non-ValidationError persistence failure, got: {existing_err:?}"
+        );
+        let deploy_after =
+            fs::read(&deploy_manifest_path).expect("read deploy/nebulous.component.toml after");
+        assert_eq!(
+            deploy_after, deploy_before,
+            "deploy/nebulous.component.toml must be rolled back byte-for-byte"
+        );
+
+        // Restore .tracker/project.toml and verify rollback of a newly created manifest file.
+        fs::remove_dir_all(&project_toml_path).expect("remove blocking project.toml directory");
+        fs::write(&project_toml_path, &project_backup).expect("restore project.toml");
+
+        let fresh_dir = root.join("fresh");
+        fs::create_dir_all(&fresh_dir).expect("create fresh dir");
+        let fresh_manifest = ComponentManifest {
+            id: "fresh".to_string(),
+            name: "Fresh Component".to_string(),
+            relative_path: "fresh".to_string(),
+            component_type: "custom".to_string(),
+            description: None,
+            tech_stack: Vec::new(),
+            tags: Vec::new(),
+            flags: Vec::new(),
+            files: Vec::new(),
+            dependencies: Vec::new(),
+            pinned_release: None,
+            rolling_updates: Vec::new(),
+        };
+
+        let new_err = storage
+            .with_write_lock(|locked| {
+                let _ = locked
+                    .read_project()
+                    .expect("warm read_project cache under write lock");
+                fs::remove_file(&project_toml_path).expect("remove project.toml");
+                fs::create_dir(&project_toml_path).expect("replace project.toml with directory");
+                fs::write(project_toml_path.join("blocker"), b"non-empty")
+                    .expect("make project.toml directory non-empty");
+                Ok(locked.write_component_manifest(&fresh_manifest))
+            })
+            .expect("outer lock should succeed")
+            .expect_err(
+                "write_component_manifest for fresh must fail when project.toml write fails",
+            );
+
+        assert!(
+            !matches!(new_err, TrackerError::ValidationError(_)),
+            "expected non-ValidationError persistence failure for fresh, got: {new_err:?}"
+        );
+        assert!(
+            !fresh_dir.join(COMPONENT_MANIFEST_FILE_NAME).exists(),
+            "newly created fresh/nebulous.component.toml must be removed on project write rollback"
+        );
     }
 }

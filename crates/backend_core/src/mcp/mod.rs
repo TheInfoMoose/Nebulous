@@ -2067,10 +2067,10 @@ impl McpServer {
                 if rollback_errors.is_empty() {
                     return Err(manifest_err);
                 }
-                return Err(TrackerError::ValidationError(format!(
+                return Err(TrackerError::RawIo(std::io::Error::other(format!(
                     "{manifest_err}; rollback also failed: {}",
                     rollback_errors.join("; ")
-                )));
+                ))));
             }
 
             let updated_manifest = storage.read_component_manifest(&comp_id).unwrap_or_else(|_| {
