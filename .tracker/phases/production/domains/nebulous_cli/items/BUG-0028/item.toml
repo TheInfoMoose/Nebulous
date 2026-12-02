@@ -2,11 +2,11 @@
 id = "BUG-0028"
 type = "bug"
 title = "[AUD-25] TUI stability, UX, and performance issues (hardcoded phases, per-keystroke reads, swallowed errors, filter jump, panic hook)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "nebulous_cli"
 created_at = "2026-11-25T03:28:23Z"
-updated_at = "2026-11-25T03:28:23Z"
+updated_at = "2026-12-02T00:11:14Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-02"
+commit = "c6d72ed"
+summary = "Replaced remaining hardcoded [1/2/3] TUI hints with dynamic stage-key hints (STEP 53B)"

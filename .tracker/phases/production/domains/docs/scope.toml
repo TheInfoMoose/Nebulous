@@ -64,7 +64,7 @@ created_at = "2026-11-20T12:02:00Z"
 [[items.tasks]]
 id = "TASK-0106"
 title = "CHANGELOG, README Releasing, USAGE bundle section"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-11-20T12:02:00Z"
 
