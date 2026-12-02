@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0193"
 type = "task"
 title = "Report actual HEAD advancement from git_commit_documented and fix close_item_and_commit rollback on concurrent external HEAD move (BUG-0061)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-12-02T12:15:57Z"
-updated_at = "2026-12-02T12:15:57Z"
+updated_at = "2026-12-02T12:38:00Z"
 source_ref = "STEP 56D"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 5
 iteration_count = 1
+last_timer_session = "TASK-0193@2026-12-02T12:32:33Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-02"
+commit = "f504eaf"
+summary = "STEP 56D: Report actual `HEAD` advancement from `git_commit_documented` into `close_item_and_commit` (`BUG-0061`) (phased check PASS)"
