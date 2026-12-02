@@ -24,13 +24,15 @@ Versions: `0.0.x` = alpha, `0.1.x` = beta, `1.0.0` = first stable release.
 - Component rollback (`neb component rollback` and MCP `rollback_to_pinned_release`) validates explicit `--item` / `item_id` before mutating `nebulous.component.toml`.
 - Working-tree rollback when post-merge index reconciliation fails during `git pull`, and `move_item_to_phase` cleanup of `TASK-*` stubs.
 - TUI responsive footer handling (default footer and active `status_message` branch keep `[q] Quit` unclipped down to `64` columns) and dynamic stage-key hints for custom stage counts.
-- MCP `dry_run: true` validation of explicit `item_id` in `rollback_to_pinned_release` and `git_commit_documented`.
+- MCP `git_commit_documented` `dry_run: true` runs full read-only `validate_documented_commit` checks (explicit `item_id`, `tracker_only`/path rules, path safety/existence, and `[git.commit_policy]`), alongside `rollback_to_pinned_release` explicit `item_id` dry-run validation.
+- `neb mcp --root <dir>` preserves the explicit root and returns `TrackerRootNotFound` instead of falling back to the global `active_project` or CWD when `<dir>` lacks `.tracker/`.
 
 ### Security
 - Hardened `.tracker/` and vault file safety: reject symlinked `.tracker/` roots, use `O_NOFOLLOW` on Unix opens, mode-aware atomic vault writes, keyring/vault split-brain fix, and `zeroize` for PAT material.
 - Pinned `libgit2` HTTPS PAT credentials to the configured remote host and disabled cross-host redirects.
 - Sanitized single-line untrusted fields and Unicode bidirectional format characters in `synthesize_bounded_prompt`.
 - Updated `url` (`>= 2.5.9`) for `RUSTSEC-2026-0592`.
+- Updated `curve25519-dalek` (`>= 5.1.0`) for `RUSTSEC-2026-0620`.
 
 ## [0.1.0] - 2026-11-18
 
