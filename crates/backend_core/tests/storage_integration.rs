@@ -3198,10 +3198,7 @@ fn registry_writes_serialize_on_projects_lock() {
 #[test]
 fn read_only_registry_lookup_succeeds_without_creating_lock_file() {
     use backend_core::load_global_registry_from;
-    use backend_core::models::registry::{
-        credential_accounts_for_root_in, GlobalProjectRegistry, RegisteredProject,
-        GLOBAL_PROJECTS_FILE_NAME, GLOBAL_PROJECTS_LOCK_FILE_NAME,
-    };
+    use backend_core::models::registry::{GlobalProjectRegistry, GLOBAL_PROJECTS_LOCK_FILE_NAME};
 
     let temp = TempTrackerDir::new("registry_read_only_lookup");
     let empty_dir = temp.path().join("empty_cfg");
@@ -3217,6 +3214,9 @@ fn read_only_registry_lookup_succeeds_without_creating_lock_file() {
 
     #[cfg(unix)]
     {
+        use backend_core::models::registry::{
+            credential_accounts_for_root_in, RegisteredProject, GLOBAL_PROJECTS_FILE_NAME,
+        };
         use std::os::unix::fs::PermissionsExt;
 
         struct RestoreDirMode(std::path::PathBuf);

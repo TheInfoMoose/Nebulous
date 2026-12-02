@@ -510,7 +510,9 @@ fn ssh_remote_falls_back_to_ssh_when_pat_is_present() {
         CredentialType::USER_PASS_PLAINTEXT | CredentialType::SSH_MEMORY | CredentialType::SSH_KEY,
     )
     .expect("SSH remote must fall back to SSH keypair even when PAT is present");
-    let cred_type = CredentialType::from_bits_truncate(cred.credtype());
+    let cred_type_bits = u32::try_from(i64::from(cred.credtype()))
+        .expect("git credential type bitmask must be non-negative");
+    let cred_type = CredentialType::from_bits_truncate(cred_type_bits);
     assert!(
         cred_type.intersects(CredentialType::SSH_MEMORY | CredentialType::SSH_KEY),
         "expected SSH credential, got {cred_type:?}"
