@@ -213,6 +213,6 @@ created_at = "2026-12-02T01:01:21Z"
 [[items.tasks]]
 id = "TASK-0183"
 title = "Update CHANGELOG.md [Unreleased] for Phase 36 MCP fixes (BUG-0060, BUG-0059) and curve25519-dalek security update"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-02T01:01:21Z"
