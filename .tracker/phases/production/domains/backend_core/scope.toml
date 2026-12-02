@@ -1169,7 +1169,7 @@ created_at = "2026-12-02T04:57:19Z"
 [[items.tasks]]
 id = "TASK-0187"
 title = "Add HEAD CAS protection and surface doc-rollback errors in git_commit_documented (BUG-0041)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-02T04:57:19Z"
 
