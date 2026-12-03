@@ -1,0 +1,132 @@
+id = "nebulous_cli"
+name = "nebulous_cli"
+kind = "cli_tool"
+description = "Companion `neb` CLI (`clap`), Retro Amber-on-Black `ratatui` + `crossterm` terminal dashboard, clipboard context export (`arboard`), and `neb mcp` stdio entrypoint."
+relative_path = "crates/nebulous_cli"
+tags = [
+    "cli",
+    "tui",
+    "ratatui",
+    "mcp-stdio",
+    "amber-crt",
+]
+tech_stack = [
+    "rust",
+    "clap",
+    "ratatui",
+    "crossterm",
+    "arboard",
+    "unicode-width",
+]
+files = [
+    "crates/nebulous_cli/Cargo.toml",
+    "crates/nebulous_cli/src/lib.rs",
+    "crates/nebulous_cli/src/main.rs",
+    "crates/nebulous_cli/src/args.rs",
+    "crates/nebulous_cli/src/clipboard.rs",
+    "crates/nebulous_cli/src/commands/mod.rs",
+    "crates/nebulous_cli/src/tui/mod.rs",
+    "crates/nebulous_cli/src/tui/render.rs",
+    "crates/nebulous_cli/src/tui/state.rs",
+    "crates/nebulous_cli/src/tui/theme.rs",
+    "crates/nebulous_cli/tests/cli_integration.rs",
+    "crates/nebulous_cli/tests/done_commit_safety.rs",
+    "crates/nebulous_cli/tests/pat_input.rs",
+]
+flags = ["binary"]
+
+[position]
+col = 2
+row = 0
+
+[[features]]
+id = "zero_id_cli_workflow"
+title = "Zero-ID predictive CLI shortcuts (neb start, done, show, next, plan import) and --json output"
+pushed = true
+external_id = "FEAT-0005"
+
+[[features]]
+id = "amber_crt_tui_dashboard"
+title = "Retro Amber-on-Black ratatui dashboard with responsive scaling locks and clipboard context copy"
+pushed = true
+external_id = "FEAT-0006"
+
+[[external_tasks]]
+external_id = "STEPS-nebulous_cli"
+title = "Completed 24 implementation steps"
+status = "complete"
+
+[[external_tasks]]
+external_id = "FEAT-0005"
+title = "Zero-ID predictive CLI shortcuts (neb start, done, show, next, plan import) and --json output"
+status = "pending"
+
+[[external_tasks]]
+external_id = "FEAT-0006"
+title = "Retro Amber-on-Black ratatui dashboard with responsive scaling locks and clipboard context copy"
+status = "pending"
+
+[[external_tasks]]
+external_id = "BUG-0015"
+title = "[AUD-08] neb done -c (handle_close) lacks outer .tracker/.lock across close+commit and swallows rollback errors"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0022"
+title = "[AUD-19] arboard blocks indefinitely on stalled X11 sockets (neb start --copy, neb context --copy, TUI s/c)"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0027"
+title = "[AUD-24] CLI correctness bugs & silent error swallowing (handle_sync, handle_start, handle_move, handle_sync_index, handle_init, Rollback)"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0028"
+title = "[AUD-25] TUI stability, UX, and performance issues (hardcoded phases, per-keystroke reads, swallowed errors, filter jump, panic hook)"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0029"
+title = "[AUD-26] TUI hash-ID column clipping (Constraint::Length(9)) and CloseModal Unicode char-count truncation"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0031"
+title = "[AUD-31] Minor CLI hygiene & input validation (NEB_GIT_PAT zeroization, --json stderr warnings, case-sensitive timer IDs, invalid --type, Wayland feature)"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0050"
+title = "PanicHookGuard::drop calls std::panic::set_hook while unwinding, aborting process on TUI panic"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0051"
+title = "Component rollback with invalid explicit --item mutates manifest before failing; MCP sibling swallows error"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0052"
+title = "render_stage_and_timer_bar drops timer when compact fits alone even though tight fits both"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0053"
+title = "render_move_modal hardcodes [1/2/3] shortcut hint when project has 1 or 2 stages"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0055"
+title = "TUI default footer exceeds 120 columns after adding [r] Reload, clipping [q] Quit at 120..130 cols"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0058"
+title = "TUI render_footer_bar status_message branch clips [q] Quit at 64..120 cols"
+status = "complete"
+
+[[external_tasks]]
+external_id = "TASK-0113"
+title = "[AUD-28] Split monolithic commands/mod.rs (3,146 LOC), reconcile overlapping commands, and fix dead --use flag"
+status = "pending"

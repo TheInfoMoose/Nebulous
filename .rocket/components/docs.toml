@@ -1,0 +1,45 @@
+id = "docs"
+name = "docs & specifications"
+kind = "concept"
+description = "Architecture reference for the 4-tier .tracker schema, CLI/TUI/MCP usage guide, codebase audit report, README, and release changelog."
+relative_path = "docs"
+tags = [
+    "docs",
+    "architecture",
+    "usage",
+    "changelog",
+]
+tech_stack = ["markdown"]
+files = [
+    "docs/ARCHITECTURE.md",
+    "docs/USAGE.md",
+    "docs/codebase-audit-report.md",
+    "README.md",
+    "CHANGELOG.md",
+]
+flags = []
+
+[position]
+col = 2
+row = 2
+
+[[features]]
+id = "architecture_and_usage_docs"
+title = "4-tier schema architecture reference, CLI/TUI/MCP usage guide, and release changelog"
+pushed = true
+external_id = "FEAT-0004"
+
+[[external_tasks]]
+external_id = "STEPS-docs"
+title = "Completed 8 implementation steps"
+status = "complete"
+
+[[external_tasks]]
+external_id = "FEAT-0004"
+title = "4-tier schema architecture reference, CLI/TUI/MCP usage guide, and release changelog"
+status = "pending"
+
+[[external_tasks]]
+external_id = "BUG-0017"
+title = "[AUD-10] docs/USAGE.md documents removed --all flag on neb git commit and neb sync"
+status = "complete"

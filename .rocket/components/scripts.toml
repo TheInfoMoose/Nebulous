@@ -1,0 +1,46 @@
+id = "scripts"
+name = "scripts & release automation"
+kind = "custom"
+description = "Turnkey install, version bump, release verification, neutrality ratchet, and phased workflow step-gate scripts plus MCP bundle/CI manifests."
+relative_path = "scripts"
+tags = [
+    "scripts",
+    "ci",
+    "release",
+    "phased-workflow",
+]
+tech_stack = [
+    "shell",
+    "github-actions",
+    "toml",
+]
+files = [
+    "scripts/install.sh",
+    "scripts/bump-version.sh",
+    "scripts/release-check.sh",
+    "scripts/check-neutral.sh",
+    "scripts/phased-step.sh",
+    "scripts/neon-dispatch",
+    "scripts/validate-step.sh",
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
+    "mcpb/manifest.json",
+    "server.json",
+    "deny.toml",
+]
+flags = []
+
+[position]
+col = 0
+row = 2
+
+[[features]]
+id = "install_and_release_scripts"
+title = "Turnkey installer, version bump, release tag verification, and neutrality ratchet scripts"
+pushed = true
+external_id = "FEAT-0007"
+
+[[external_tasks]]
+external_id = "FEAT-0007"
+title = "Turnkey installer, version bump, release tag verification, and neutrality ratchet scripts"
+status = "pending"

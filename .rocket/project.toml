@@ -1,0 +1,32 @@
+name = "Nebulous"
+description = "CLI-first, local-first, Git-backed 4-tier project, bug, and release-engineering tracker (`neb`) with Amber-on-Black CRT phosphor TUI and JSON-RPC 2.0 MCP server."
+theme = "crt_amber"
+active_adapters = ["nebulous"]
+
+[grid]
+cols = 8
+rows = 6
+
+[[connections]]
+from = "nebulous_cli"
+to = "backend_core"
+kind = "depends_on"
+label = "storage, workflow, mcp & crypto"
+
+[[connections]]
+from = "scripts"
+to = "nebulous_cli"
+kind = "invokes"
+label = "install, bump-version & release-check"
+
+[[connections]]
+from = "docs"
+to = "backend_core"
+kind = "custom"
+label = "documents 4-tier .tracker schema"
+
+[[connections]]
+from = "docs"
+to = "nebulous_cli"
+kind = "custom"
+label = "documents CLI, TUI & MCP usage"

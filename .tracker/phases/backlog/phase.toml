@@ -1,0 +1,19 @@
+[phase]
+id = "backlog"
+title = "Backlog"
+status = "planned"
+start_date = "2026-12-03"
+
+[[scopes.manifest]]
+id = "inbox"
+type = "inbox"
+path = "domains/inbox"
+
+[[scopes.manifest]]
+id = "backend_core"
+type = "rust_crate"
+path = "domains/backend_core"
+
+[summary]
+total_items = 1
+completed_items = 0

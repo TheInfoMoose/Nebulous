@@ -1,0 +1,388 @@
+id = "backend_core"
+name = "backend_core"
+kind = "service_core"
+description = "Core 4-tier TOML/Markdown .tracker persistence, 3-stage lifecycle & cross-stage scope mirroring, predictive What's Next engine, directory ingestion, AES-256-GCM vault + SSH KeyPairManager, git2 sync, plan import, notify watcher, and JSON-RPC 2.0 MCP server."
+relative_path = "crates/backend_core"
+tags = [
+    "core",
+    "storage",
+    "workflow",
+    "mcp",
+    "crypto",
+    "git2",
+]
+tech_stack = [
+    "rust",
+    "serde",
+    "toml",
+    "git2",
+    "aes-gcm",
+    "ssh-key",
+    "jiff",
+    "notify",
+]
+files = [
+    "crates/backend_core/Cargo.toml",
+    "crates/backend_core/src/lib.rs",
+    "crates/backend_core/src/error.rs",
+    "crates/backend_core/src/agent_context/mod.rs",
+    "crates/backend_core/src/crypto/keys.rs",
+    "crates/backend_core/src/crypto/mod.rs",
+    "crates/backend_core/src/git_sync/mod.rs",
+    "crates/backend_core/src/ingestion/mod.rs",
+    "crates/backend_core/src/mcp/mod.rs",
+    "crates/backend_core/src/models/component.rs",
+    "crates/backend_core/src/models/item.rs",
+    "crates/backend_core/src/models/mod.rs",
+    "crates/backend_core/src/models/phase.rs",
+    "crates/backend_core/src/models/project.rs",
+    "crates/backend_core/src/models/registry.rs",
+    "crates/backend_core/src/models/scope.rs",
+    "crates/backend_core/src/models/time.rs",
+    "crates/backend_core/src/models/timer.rs",
+    "crates/backend_core/src/planning/import.rs",
+    "crates/backend_core/src/planning/mod.rs",
+    "crates/backend_core/src/storage/atomic.rs",
+    "crates/backend_core/src/storage/compat.rs",
+    "crates/backend_core/src/storage/id.rs",
+    "crates/backend_core/src/storage/mod.rs",
+    "crates/backend_core/src/storage/reconcile.rs",
+    "crates/backend_core/src/watcher/mod.rs",
+    "crates/backend_core/src/workflow/assist.rs",
+    "crates/backend_core/src/workflow/lifecycle.rs",
+    "crates/backend_core/src/workflow/metrics.rs",
+    "crates/backend_core/src/workflow/mod.rs",
+    "crates/backend_core/src/workflow/timer.rs",
+    "crates/backend_core/tests/credential_hygiene.rs",
+    "crates/backend_core/tests/git_safety.rs",
+    "crates/backend_core/tests/mcp_orrery_context.rs",
+    "crates/backend_core/tests/mcp_protocol.rs",
+    "crates/backend_core/tests/path_containment.rs",
+    "crates/backend_core/tests/plan_import.rs",
+    "crates/backend_core/tests/storage_integration.rs",
+    "crates/backend_core/tests/watcher_integration.rs",
+    "crates/backend_core/tests/workflow_integration.rs",
+]
+flags = []
+
+[position]
+col = 0
+row = 0
+
+[[features]]
+id = "mcp_orrery_context"
+title = "Resolve item from Orrery step context in MCP status tools"
+pushed = true
+external_id = "FEAT-0001"
+
+[[features]]
+id = "four_tier_toml_storage"
+title = "4-tier TOML/Markdown .tracker persistence, cross-stage scope mirroring, and predictive What's Next engine"
+pushed = true
+external_id = "FEAT-0002"
+
+[[features]]
+id = "mcp_stdio_and_git_sync"
+title = "Built-in JSON-RPC 2.0 MCP server, AES-256-GCM credential vault, and policy-enforced git2 sync"
+pushed = true
+external_id = "FEAT-0003"
+
+[[external_tasks]]
+external_id = "STEPS-backend_core"
+title = "Completed 117 implementation steps"
+status = "complete"
+
+[[external_tasks]]
+external_id = "FEAT-0001"
+title = "Resolve item from Orrery step context in MCP status tools"
+status = "complete"
+
+[[external_tasks]]
+external_id = "FEAT-0002"
+title = "4-tier TOML/Markdown .tracker persistence, cross-stage scope mirroring, and predictive What's Next engine"
+status = "pending"
+
+[[external_tasks]]
+external_id = "FEAT-0003"
+title = "Built-in JSON-RPC 2.0 MCP server, AES-256-GCM credential vault, and policy-enforced git2 sync"
+status = "pending"
+
+[[external_tasks]]
+external_id = "BUG-0001"
+title = "Accept unknown fields in plan_import MCP args"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0002"
+title = "Make git_fetch dry run report status without origin"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0003"
+title = "Stop plan import from reverting hand-edited item titles"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0004"
+title = "Treat an empty documented commit as success when the caller allows it"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0008"
+title = "[AUD-01] Locked url 2.5.8 triggers RUSTSEC-2026-0592, failing cargo deny and CI/release gates"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0009"
+title = "[AUD-02] Pre-0600 creation window, ignored dir/ACL hardening errors, and /tmp/nebulous fallback for vault files"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0010"
+title = "[AUD-03] .tracker/ root symlink escape bypass and TOCTOU window in guard_tracker_path / contained_path"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0011"
+title = "[AUD-04] SecureStorage keyring-first read + silent keyring write failure causes credential split-brain"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0012"
+title = "[AUD-05] move_item_to_phase leaves ghost TASK-* stubs and corrupts source phase.toml summary"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0013"
+title = "[AUD-06] Non-canonicalized HELD_WRITE_LOCKS & PROJECT_CACHE key causes same-thread 30s self-deadlock"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0014"
+title = "[AUD-07] git_sync merge-reconcile error suppression, unchecked duplicate_ids push, and git_commit_documented pre-amend failure window"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0018"
+title = "[AUD-12] agent_context::synthesize_bounded_prompt fails to sanitize/fence untrusted single-line fields"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0019"
+title = "[AUD-14] Cross-host HTTPS redirect PAT leakage via libgit2 default redirects"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0020"
+title = "[AUD-17] Unsynchronized public TrackerStorage mutators, lockless read_active_timer quarantine race, and process-local-only projects.toml lock"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0021"
+title = "[AUD-18] MCP protocol & tool gaps: git_fetch dry_run, missing deny_unknown_fields, EOF frame crash, non-atomic writes, path leaks"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0023"
+title = "[AUD-20] TrackerWatcher::drop blocks up to 30s on contended locks and hash_index_files follows directory symlinks without cycle guards"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0024"
+title = "[AUD-21] reconcile_indexes and compute_metrics_at abort globally on one corrupt/future-schema file"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0025"
+title = "[AUD-22] compat::unknown_keys re-injects explicit default fields in O(K*N) and write_versioned downgrades schema_version"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0026"
+title = "[AUD-23] planning/mod.rs & planning/import.rs parser fragility and cross-phase source_ref hijack/collision"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0030"
+title = "[AUD-27] assist.rs redundant I/O & fallback quirks, timer.rs u32 truncation, and lifecycle.rs double timer call"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0032"
+title = "[AUD-32] Minor robustness & path-normalization hygiene (registry.rs, git_sync, ingestion, .gitignore)"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0033"
+title = "Read-only registry lookups open projects.lock for write and fail on read-only config dirs"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0034"
+title = "Sibling component read-modify-write paths lack outer with_write_lock (CLI ComponentCommand::Pin, MCP upsert_component_manifest and record_rolling_update)"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0035"
+title = "git_credential_for_remote blocks SSH fallback on non-HTTPS remotes when PAT is present"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0036"
+title = "push_repo_with_auth pins PAT to remote.url() instead of remote.pushurl()"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0037"
+title = "vault_only_manager_does_not_fall_back_to_global_keyring_store never seeds global store"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0038"
+title = "ensure_secure_dir_propagates_permission_error does not test set_permissions failure"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0039"
+title = "pull_repo_with_auth leaves dirty working tree when reconcile_indexes fails after checkout_tree"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0040"
+title = "Unsynchronized NEBULOUS_CONFIG_DIR env::set_var race in credential_hygiene.rs"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0041"
+title = "git_commit_documented force-updates branch ref without HEAD CAS check and discards doc rollback errors"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0042"
+title = "import_ssh_key_file and free import_ssh_keypair lack allow_strip_passphrase policy variant"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0043"
+title = "close_item_and_commit rolls back .tracker on disk if sync_user_index_paths fails after HEAD advances"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0044"
+title = "rollback_merge_checkout uses unscoped force checkout, clobbering unrelated unstaged tracked-file edits"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0045"
+title = "MCP item_id_from_orrery_step fails with ambiguity error when two phases reuse the same source_ref"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0046"
+title = "fetch_repo_with_auth_does_not_double_retry_auth_failure asserts observed <= 1 instead of == 1"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0047"
+title = "infer_scope_from_git_status still uses broad .tmp. substring check instead of is_temp_atomic_path"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0048"
+title = "mcp_auth_request and resolve_credential_account reject valid vault accounts matching CWD paths"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0049"
+title = "MCP record_rolling_update persists new dependency before create_item succeeds"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0054"
+title = "MCP tool_record_rolling_update leaves orphaned tracking item if manifest write fails after create_item"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0056"
+title = "MCP rollback_to_pinned_release dry_run: true does not validate explicit item_id"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0057"
+title = "MCP git_commit_documented dry_run: true does not validate explicit item_id"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0059"
+title = "MCP git_commit_documented dry_run: true bypasses prepare_documented_commit validation"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0060"
+title = "neb mcp --root silently falls back to global active_project or CWD when explicit root has no .tracker"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0061"
+title = "close_item_and_commit skips rollback when concurrent HEAD move fails commit"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0062"
+title = "write_component_manifest partial failure leaves nebulous.component.toml mutated on rollback"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0063"
+title = "is_temp_atomic_path matches non-hidden and empty-name .tmp.<pid>.<seq> files"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0064"
+title = "git_commit_documented else branch and stage_and_commit_tracker bypass advance_head_cas"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0065"
+title = "tracker_storage_import_ssh_keypair_with_policy test mutates host OS keyring"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0066"
+title = 'pull_and_merge commits via repo.commit(Some("HEAD")) instead of advance_head_cas'
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0067"
+title = "ingest_project_directory leaves written component manifests on disk when write_project fails"
+status = "complete"
+
+[[external_tasks]]
+external_id = "TASK-0085"
+title = "Upgrade jiff to 1.0 once it is two weeks old"
+status = "pending"
+
+[[external_tasks]]
+external_id = "TASK-0086"
+title = "Exclude pending items from stagnant warnings or label them parked"
+status = "pending"
+
+[[external_tasks]]
+external_id = "TASK-0094"
+title = "Answer the MCP 2026-07-28 server/discover handshake"
+status = "pending"
+
+[[external_tasks]]
+external_id = "TASK-0110"
+title = "[AUD-13] Harden vault.key/KDF, zeroize PATs in git_sync, and avoid silently stripping SSH passphrases"
+status = "pending"
+
+[[external_tasks]]
+external_id = "TASK-0111"
+title = "[AUD-15] Pre-release ssh-key 0.7.0-rc.11 splits RustCrypto stack into dual incompatible versions"
+status = "pending"
+
+[[external_tasks]]
+external_id = "TASK-0116"
+title = "[AUD-33] Replace wildcard lib.rs re-exports and fix test-suite hazards (env::set_var) & regression coverage gaps"
+status = "pending"
