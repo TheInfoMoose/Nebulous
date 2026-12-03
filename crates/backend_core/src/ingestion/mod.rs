@@ -316,6 +316,7 @@ impl TrackerStorage {
 
             let mut discovered_components = Vec::new();
             let mut manifests_written = Vec::new();
+            let mut manifest_rollback_journal: Vec<(PathBuf, Option<Vec<u8>>)> = Vec::new();
             let mut used_ids: BTreeSet<String> = project
                 .components
                 .registry
@@ -485,7 +486,26 @@ impl TrackerStorage {
                 used_ids.insert(manifest.id.clone());
 
                 if options.write_manifests {
-                    let written_path = self.write_component_file_only(&manifest)?;
+                    let manifest_path = match self.component_manifest_path(&manifest.relative_path)
+                    {
+                        Ok(path) => path,
+                        Err(err) => {
+                            return Err(rollback_manifest_journal(manifest_rollback_journal, err));
+                        }
+                    };
+                    let previous_bytes = match snapshot_manifest_bytes(&manifest_path) {
+                        Ok(bytes) => bytes,
+                        Err(err) => {
+                            return Err(rollback_manifest_journal(manifest_rollback_journal, err));
+                        }
+                    };
+                    let written_path = match self.write_component_file_only(&manifest) {
+                        Ok(path) => path,
+                        Err(err) => {
+                            return Err(rollback_manifest_journal(manifest_rollback_journal, err));
+                        }
+                    };
+                    manifest_rollback_journal.push((written_path.clone(), previous_bytes));
                     manifests_written.push(written_path);
                 }
 
@@ -494,7 +514,12 @@ impl TrackerStorage {
             }
 
             discovered_components.sort_by(|a, b| a.id.cmp(&b.id));
-            self.write_project(&project)?;
+            if let Err(project_err) = self.write_project(&project) {
+                return Err(rollback_manifest_journal(
+                    manifest_rollback_journal,
+                    project_err,
+                ));
+            }
 
             let mut promoted_scopes = Vec::new();
             if options.promote_all {
@@ -921,6 +946,60 @@ impl TrackerStorage {
     }
 }
 
+fn snapshot_manifest_bytes(manifest_path: &Path) -> Result<Option<Vec<u8>>> {
+    match fs::symlink_metadata(manifest_path) {
+        Ok(meta) if meta.is_file() => {
+            let bytes = fs::read(manifest_path).map_err(|source| TrackerError::Io {
+                path: manifest_path.to_path_buf(),
+                source,
+            })?;
+            Ok(Some(bytes))
+        }
+        Ok(_) => Ok(None),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(TrackerError::Io {
+            path: manifest_path.to_path_buf(),
+            source,
+        }),
+    }
+}
+
+fn rollback_manifest_journal(
+    journal: Vec<(PathBuf, Option<Vec<u8>>)>,
+    original_err: TrackerError,
+) -> TrackerError {
+    let mut rollback_errors: Vec<(PathBuf, String)> = Vec::new();
+    for (path, previous_bytes) in journal.into_iter().rev() {
+        let rollback_result: Result<()> = match previous_bytes {
+            Some(bytes) => atomic_write_bytes(&path, &bytes),
+            None => match fs::remove_file(&path) {
+                Ok(()) => Ok(()),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(source) => Err(TrackerError::Io {
+                    path: path.clone(),
+                    source,
+                }),
+            },
+        };
+        if let Err(rollback_err) = rollback_result {
+            rollback_errors.push((path, rollback_err.to_string()));
+        }
+    }
+    if rollback_errors.is_empty() {
+        return original_err;
+    }
+    let first_path = rollback_errors[0].0.clone();
+    let details = rollback_errors
+        .into_iter()
+        .map(|(_, msg)| msg)
+        .collect::<Vec<_>>()
+        .join("; ");
+    TrackerError::Io {
+        path: first_path,
+        source: std::io::Error::other(format!("{original_err}; rollback also failed: {details}")),
+    }
+}
+
 fn should_skip_entry(entry: &DirEntry, scan_root: &Path) -> bool {
     if entry.path() == scan_root {
         return false;
@@ -1300,6 +1379,124 @@ mod tests {
         assert!(
             !fresh_dir.join(COMPONENT_MANIFEST_FILE_NAME).exists(),
             "newly created fresh/nebulous.component.toml must be removed on project write rollback"
+        );
+    }
+
+    #[test]
+    fn ingest_project_directory_rolls_back_manifests_on_partial_failure() {
+        let temp = tempfile::TempDir::new().expect("create temp dir");
+        let root = temp.path().to_path_buf();
+        let storage = TrackerStorage::init_standard(&root, "IngestRollbackTest")
+            .expect("init standard tracker");
+
+        let alpha_dir = root.join("alpha");
+        fs::create_dir_all(alpha_dir.join("src")).expect("create alpha/src");
+        fs::write(
+            alpha_dir.join("Cargo.toml"),
+            "[package]\nname = \"alpha\"\nversion = \"0.1.0\"\n",
+        )
+        .expect("write alpha/Cargo.toml");
+        fs::write(alpha_dir.join("src/lib.rs"), "pub fn alpha() {}\n")
+            .expect("write alpha/src/lib.rs");
+        let alpha_manifest_path = alpha_dir.join(COMPONENT_MANIFEST_FILE_NAME);
+        let alpha_before = b"id = \"alpha\"\nname = \"Alpha Custom\"\nrelative_path = \"alpha\"\ncomponent_type = \"custom\"\n".to_vec();
+        fs::write(&alpha_manifest_path, &alpha_before)
+            .expect("write pre-existing alpha/nebulous.component.toml");
+
+        let beta_dir = root.join("beta");
+        fs::create_dir_all(beta_dir.join("src")).expect("create beta/src");
+        fs::write(
+            beta_dir.join("Cargo.toml"),
+            "[package]\nname = \"beta\"\nversion = \"0.1.0\"\n",
+        )
+        .expect("write beta/Cargo.toml");
+        fs::write(beta_dir.join("src/lib.rs"), "pub fn beta() {}\n")
+            .expect("write beta/src/lib.rs");
+        let beta_manifest_path = beta_dir.join(COMPONENT_MANIFEST_FILE_NAME);
+
+        let project_toml_path = root.join(".tracker/project.toml");
+        let project_backup = fs::read(&project_toml_path).expect("snapshot .tracker/project.toml");
+
+        // 1. write_project failure case
+        let write_project_err = storage
+            .with_write_lock(|locked| {
+                let _ = locked
+                    .read_project()
+                    .expect("warm read_project cache under write lock");
+                fs::remove_file(&project_toml_path).expect("remove project.toml");
+                fs::create_dir(&project_toml_path).expect("replace project.toml with directory");
+                fs::write(project_toml_path.join("blocker"), b"non-empty")
+                    .expect("make project.toml directory non-empty");
+                Ok(locked.ingest_project_directory(IngestionOptions {
+                    write_manifests: true,
+                    ..Default::default()
+                }))
+            })
+            .expect("outer lock should succeed")
+            .expect_err("ingest_project_directory must fail when project.toml write fails");
+
+        assert!(
+            !matches!(write_project_err, TrackerError::ValidationError(_)),
+            "expected non-ValidationError persistence failure, got: {write_project_err:?}"
+        );
+        assert_eq!(
+            fs::read(&alpha_manifest_path).expect("read alpha/nebulous.component.toml after"),
+            alpha_before,
+            "alpha/nebulous.component.toml must be rolled back byte-for-byte"
+        );
+        assert!(
+            !beta_manifest_path.exists(),
+            "beta/nebulous.component.toml must not exist after write_project rollback"
+        );
+
+        // 2. Mid-loop manifest write failure case
+        fs::remove_dir_all(&project_toml_path).expect("remove blocking project.toml directory");
+        fs::write(&project_toml_path, &project_backup).expect("restore project.toml");
+
+        let gamma_dir = root.join("gamma");
+        fs::create_dir_all(gamma_dir.join("src")).expect("create gamma/src");
+        fs::write(
+            gamma_dir.join("Cargo.toml"),
+            "[package]\nname = \"gamma\"\nversion = \"0.1.0\"\n",
+        )
+        .expect("write gamma/Cargo.toml");
+        fs::write(gamma_dir.join("src/lib.rs"), "pub fn gamma() {}\n")
+            .expect("write gamma/src/lib.rs");
+        let gamma_manifest_dir = gamma_dir.join(COMPONENT_MANIFEST_FILE_NAME);
+        fs::create_dir(&gamma_manifest_dir)
+            .expect("create gamma/nebulous.component.toml directory");
+        fs::write(gamma_manifest_dir.join("blocker"), b"non-empty")
+            .expect("make gamma/nebulous.component.toml directory non-empty");
+
+        let mid_loop_err = storage
+            .ingest_project_directory(IngestionOptions {
+                write_manifests: true,
+                ..Default::default()
+            })
+            .expect_err("ingest_project_directory must fail when gamma manifest write fails");
+
+        assert!(
+            !matches!(mid_loop_err, TrackerError::ValidationError(_)),
+            "expected non-ValidationError persistence failure on gamma, got: {mid_loop_err:?}"
+        );
+        assert_eq!(
+            fs::read(&alpha_manifest_path)
+                .expect("read alpha/nebulous.component.toml after mid-loop failure"),
+            alpha_before,
+            "alpha/nebulous.component.toml must still match pre-ingest bytes byte-for-byte"
+        );
+        assert!(
+            !beta_manifest_path.exists(),
+            "beta/nebulous.component.toml must not exist after mid-loop rollback"
+        );
+        let project = storage
+            .read_project()
+            .expect("read .tracker/project.toml after mid-loop failure");
+        assert!(
+            project.components.find("alpha").is_none()
+                && project.components.find("beta").is_none()
+                && project.components.find("gamma").is_none(),
+            "no alpha/beta/gamma components should be persisted in .tracker/project.toml"
         );
     }
 }
