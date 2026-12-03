@@ -223,3 +223,10 @@ title = "Update CHANGELOG.md [Unreleased] for Phase 37–38 hardening fixes"
 status = "closed"
 severity = "medium"
 created_at = "2026-12-02T12:15:57Z"
+
+[[items.tasks]]
+id = "TASK-0200"
+title = "Update CHANGELOG.md [Unreleased] for Phase 39 hardening fixes"
+status = "open"
+severity = "medium"
+created_at = "2026-12-03T02:23:46Z"
