@@ -3245,8 +3245,15 @@ mod tests {
         }
     }
 
-    #[test]
-    fn pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch() {
+    struct DivergedNormalMergeFixture {
+        _remote_dir: tempfile::TempDir,
+        local_dir: tempfile::TempDir,
+        local_repo: Repository,
+        c_local: Oid,
+        c_remote: Oid,
+    }
+
+    fn setup_diverged_normal_merge_fixture(autocrlf: &str) -> DivergedNormalMergeFixture {
         let remote_dir = tempfile::TempDir::new().expect("remote tempdir");
         let remote_repo = Repository::init_bare(remote_dir.path()).expect("init bare remote");
 
@@ -3258,6 +3265,10 @@ mod tests {
                 .expect("set user.name");
             cfg.set_str("user.email", "testuser@example.com")
                 .expect("set user.email");
+            // Explicitly set core.autocrlf so tests do not depend on host global git config
+            // (Windows CI runners set core.autocrlf=true globally).
+            cfg.set_str("core.autocrlf", autocrlf)
+                .expect("set core.autocrlf");
         }
         local_repo
             .set_head("refs/heads/main")
@@ -3281,12 +3292,14 @@ mod tests {
         };
 
         let remote_url = remote_dir.path().to_str().expect("utf8 remote path");
-        let mut origin = local_repo
-            .remote("origin", remote_url)
-            .expect("add origin remote");
-        origin
-            .push(&["refs/heads/main:refs/heads/main"], None)
-            .expect("push base commit to origin");
+        {
+            let mut origin = local_repo
+                .remote("origin", remote_url)
+                .expect("add origin remote");
+            origin
+                .push(&["refs/heads/main:refs/heads/main"], None)
+                .expect("push base commit to origin");
+        }
 
         // Create diverged remote commit `c_remote` editing `remote.txt` on `origin/main`.
         let c_remote = {
@@ -3343,10 +3356,31 @@ mod tests {
         };
 
         // Create sibling branch `other` pointing at `c_local`.
-        let c_local_commit = local_repo.find_commit(c_local).expect("find c_local");
-        local_repo
-            .branch("other", &c_local_commit, false)
-            .expect("create sibling branch other");
+        {
+            let c_local_commit = local_repo.find_commit(c_local).expect("find c_local");
+            local_repo
+                .branch("other", &c_local_commit, false)
+                .expect("create sibling branch other");
+        }
+
+        DivergedNormalMergeFixture {
+            _remote_dir: remote_dir,
+            local_dir,
+            local_repo,
+            c_local,
+            c_remote,
+        }
+    }
+
+    #[test]
+    fn pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch() {
+        // Windows CI runners set core.autocrlf=true globally while this test compares
+        // checked-out LF bytes.
+        let fixture = setup_diverged_normal_merge_fixture("false");
+        let local_dir = &fixture.local_dir;
+        let local_repo = &fixture.local_repo;
+        let c_local = fixture.c_local;
+        let c_remote = fixture.c_remote;
 
         // Concurrent branch switch right before ref advance must fail closed and roll back.
         let err = pull_repo_with_auth_with_pre_advance_hook(
@@ -3435,6 +3469,125 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(local_dir.path().join("remote.txt"))
                 .expect("read remote.txt after merge"),
+            "remote content\n"
+        );
+    }
+
+    #[test]
+    fn pull_repo_with_auth_normal_merge_handles_autocrlf_true() {
+        // Explicitly enable core.autocrlf=true to reproduce windows-latest runner behavior
+        // across Linux, macOS, and Windows.
+        let fixture = setup_diverged_normal_merge_fixture("true");
+        let local_dir = &fixture.local_dir;
+        let local_repo = &fixture.local_repo;
+        let c_local = fixture.c_local;
+        let c_remote = fixture.c_remote;
+
+        // Concurrent branch switch right before ref advance must fail closed and roll back.
+        let err = pull_repo_with_auth_with_pre_advance_hook(
+            local_dir.path(),
+            "origin",
+            "main",
+            GitAuthMaterial::default(),
+            |r| {
+                r.set_head("refs/heads/other")
+                    .expect("switch HEAD to other");
+            },
+        )
+        .expect_err("concurrent branch switch during normal merge pull must fail");
+        assert!(
+            matches!(err, TrackerError::GitError(_)),
+            "expected GitError, got {err:?}"
+        );
+        assert!(
+            err.to_string().contains("HEAD changed concurrently"),
+            "unexpected error message: {err}"
+        );
+        assert_eq!(
+            local_repo
+                .find_reference("refs/heads/main")
+                .expect("main ref")
+                .target(),
+            Some(c_local),
+            "refs/heads/main must not advance past c_local"
+        );
+        assert_eq!(
+            local_repo
+                .find_reference("refs/heads/other")
+                .expect("other ref")
+                .target(),
+            Some(c_local),
+            "refs/heads/other must not advance past c_local"
+        );
+        assert!(
+            !local_dir.path().join("remote.txt").exists(),
+            "remote.txt must be rolled back after failed ref advance"
+        );
+        assert_eq!(
+            std::fs::read_to_string(local_dir.path().join("local.txt"))
+                .expect("read local.txt")
+                .replace("\r\n", "\n"),
+            "local content\n",
+            "local.txt must retain its c_local content"
+        );
+
+        // Switching HEAD back to main and pulling cleanly must complete the 2-parent merge.
+        local_repo
+            .set_head("refs/heads/main")
+            .expect("switch HEAD back to main");
+        let pulled = pull_repo_with_auth(
+            local_dir.path(),
+            "origin",
+            "main",
+            GitAuthMaterial::default(),
+        )
+        .expect("pull after switching back to main must succeed");
+        assert!(pulled, "expected pull_repo_with_auth to return Ok(true)");
+
+        let merged_commit = local_repo
+            .find_reference("refs/heads/main")
+            .expect("main ref after pull")
+            .peel_to_commit()
+            .expect("peel merged commit");
+        assert_eq!(
+            merged_commit.parent_count(),
+            2,
+            "expected 2-parent merge commit"
+        );
+        assert_eq!(
+            merged_commit.parent_id(0).expect("parent 0"),
+            c_local,
+            "first merge parent must be c_local"
+        );
+        assert_eq!(
+            merged_commit.parent_id(1).expect("parent 1"),
+            c_remote,
+            "second merge parent must be c_remote"
+        );
+
+        let merged_tree = merged_commit.tree().expect("merged commit tree");
+        let remote_entry = merged_tree
+            .get_path(Path::new("remote.txt"))
+            .expect("remote.txt in merged tree");
+        let remote_blob = local_repo
+            .find_blob(remote_entry.id())
+            .expect("remote.txt blob");
+        assert_eq!(
+            remote_blob.content(),
+            b"remote content\n",
+            "merge commit tree must store exact LF bytes for remote.txt"
+        );
+
+        assert_eq!(
+            std::fs::read_to_string(local_dir.path().join("local.txt"))
+                .expect("read local.txt after merge")
+                .replace("\r\n", "\n"),
+            "local content\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(local_dir.path().join("remote.txt"))
+                .expect("read remote.txt after merge")
+                .replace("\r\n", "\n"),
             "remote content\n"
         );
     }
