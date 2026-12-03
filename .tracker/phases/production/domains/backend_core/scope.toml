@@ -1288,7 +1288,7 @@ created_at = "2026-12-03T02:23:46Z"
 [[items.tasks]]
 id = "TASK-0198"
 title = "Route pull_repo_with_auth normal-merge commit path through advance_head_cas (BUG-0066)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-03T02:23:46Z"
 
