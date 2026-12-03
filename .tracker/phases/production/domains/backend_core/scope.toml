@@ -1281,7 +1281,7 @@ created_at = "2026-12-03T01:29:10Z"
 [[items.tasks]]
 id = "TASK-0197"
 title = "Strengthen config_dir_env_guard_set_vault_only_restores_disable_keyring against pre-set NEBULOUS_DISABLE_KEYRING=1 (TASK-0196)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-03T02:23:46Z"
 
