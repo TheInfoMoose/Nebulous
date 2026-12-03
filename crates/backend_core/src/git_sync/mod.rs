@@ -1326,10 +1326,20 @@ pub fn pull_repo_with_auth(
     branch: &str,
     auth: GitAuthMaterial,
 ) -> Result<bool> {
-    let repo = Repository::discover(repo_path.as_ref())?;
+    pull_repo_with_auth_with_pre_advance_hook(repo_path.as_ref(), remote_name, branch, auth, |_| {})
+}
+
+fn pull_repo_with_auth_with_pre_advance_hook(
+    repo_path: &Path,
+    remote_name: &str,
+    branch: &str,
+    auth: GitAuthMaterial,
+    before_advance: impl FnOnce(&Repository),
+) -> Result<bool> {
+    let repo = Repository::discover(repo_path)?;
     // Refuse before touching any ref when HEAD is not on the configured branch.
     let head_branch = checked_head_branch(&repo, branch)?;
-    let prefix = project_prefix(&repo, repo_path.as_ref())?;
+    let prefix = project_prefix(&repo, repo_path)?;
     let mut remote = repo.find_remote(remote_name)?;
     let remote_url = remote.url().ok().map(str::to_string);
     let mut fetch_opts = FetchOptions::new();
@@ -1364,8 +1374,8 @@ pub fn pull_repo_with_auth(
     let local_tree_opt = local_commit_opt.as_ref().and_then(|c| c.tree().ok());
     let remote_commit = repo.find_commit(fetch_commit.id())?;
     let remote_tree = remote_commit.tree()?;
-    let status = repo_status_with_hints(repo_path.as_ref(), Some(remote_name), Some(&head_branch))
-        .map_err(|e| {
+    let status =
+        repo_status_with_hints(repo_path, Some(remote_name), Some(&head_branch)).map_err(|e| {
             TrackerError::GitError(format!(
                 "Refusing to pull: could not verify working tree is clean ({e})"
             ))
@@ -1463,7 +1473,7 @@ pub fn pull_repo_with_auth(
 
         let commit_result: Result<(Oid, Vec<String>)> = (|| {
             let (final_tree_id, reconciled_paths) = if resolved_derived_index_conflict {
-                let storage = TrackerStorage::discover(repo_path.as_ref())?;
+                let storage = TrackerStorage::discover(repo_path)?;
                 storage.reconcile_indexes()?;
                 // Stage only the reconciled derived indexes into a private index seeded from
                 // the merge tree; unrelated local `.tracker/` edits stay uncommitted.
@@ -1494,13 +1504,21 @@ pub fn pull_repo_with_auth(
             let final_tree = repo.find_tree(final_tree_id)?;
             let sig = resolve_signature(&repo)?;
             let msg = format!("Merge remote-tracking branch '{remote_name}/{head_branch}'");
-            repo.commit(
-                Some("HEAD"),
+            let merge_commit_oid = repo.commit(
+                None,
                 &sig,
                 &sig,
                 &msg,
                 &final_tree,
                 &[&local_commit, &remote_commit],
+            )?;
+            before_advance(&repo);
+            advance_head_cas(
+                &repo,
+                Some(refname.as_str()),
+                Some(local_commit.id()),
+                merge_commit_oid,
+                &msg,
             )?;
             Ok((final_tree_id, reconciled_paths))
         })();
@@ -3225,5 +3243,199 @@ mod tests {
 
             std::fs::remove_file(&index_lock_path).expect("remove index.lock");
         }
+    }
+
+    #[test]
+    fn pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch() {
+        let remote_dir = tempfile::TempDir::new().expect("remote tempdir");
+        let remote_repo = Repository::init_bare(remote_dir.path()).expect("init bare remote");
+
+        let local_dir = tempfile::TempDir::new().expect("local tempdir");
+        let local_repo = Repository::init(local_dir.path()).expect("init local repo");
+        {
+            let mut cfg = local_repo.config().expect("local git config");
+            cfg.set_str("user.name", "Test User")
+                .expect("set user.name");
+            cfg.set_str("user.email", "testuser@example.com")
+                .expect("set user.email");
+        }
+        local_repo
+            .set_head("refs/heads/main")
+            .expect("set initial HEAD to main");
+
+        let sig = Signature::now("Test User", "testuser@example.com").expect("signature");
+
+        // Create initial base commit on main and push to origin.
+        std::fs::write(local_dir.path().join("base.txt"), "base\n").expect("write base.txt");
+        let c_base = {
+            let mut index = local_repo.index().expect("local index");
+            index
+                .add_path(Path::new("base.txt"))
+                .expect("stage base.txt");
+            index.write().expect("write index");
+            let tree_id = index.write_tree().expect("write base tree");
+            let tree = local_repo.find_tree(tree_id).expect("find base tree");
+            local_repo
+                .commit(Some("HEAD"), &sig, &sig, "initial base commit", &tree, &[])
+                .expect("commit c_base")
+        };
+
+        let remote_url = remote_dir.path().to_str().expect("utf8 remote path");
+        let mut origin = local_repo
+            .remote("origin", remote_url)
+            .expect("add origin remote");
+        origin
+            .push(&["refs/heads/main:refs/heads/main"], None)
+            .expect("push base commit to origin");
+
+        // Create diverged remote commit `c_remote` editing `remote.txt` on `origin/main`.
+        let c_remote = {
+            let remote_base = remote_repo
+                .find_commit(c_base)
+                .expect("find base on remote");
+            let remote_base_tree = remote_base.tree().expect("remote base tree");
+            let remote_blob = remote_repo
+                .blob(b"remote content\n")
+                .expect("create remote.txt blob");
+            let mut tb = remote_repo
+                .treebuilder(Some(&remote_base_tree))
+                .expect("remote treebuilder");
+            tb.insert("remote.txt", remote_blob, 0o100644)
+                .expect("insert remote.txt");
+            let remote_tree_id = tb.write().expect("write remote tree");
+            let remote_tree = remote_repo
+                .find_tree(remote_tree_id)
+                .expect("find remote tree");
+            remote_repo
+                .commit(
+                    Some("refs/heads/main"),
+                    &sig,
+                    &sig,
+                    "remote commit",
+                    &remote_tree,
+                    &[&remote_base],
+                )
+                .expect("commit c_remote")
+        };
+
+        // Create diverged local commit `c_local` editing `local.txt` on `main`.
+        std::fs::write(local_dir.path().join("local.txt"), "local content\n")
+            .expect("write local.txt");
+        let c_local = {
+            let base_commit = local_repo.find_commit(c_base).expect("find local c_base");
+            let mut index = local_repo.index().expect("local index");
+            index
+                .add_path(Path::new("local.txt"))
+                .expect("stage local.txt");
+            index.write().expect("write index");
+            let tree_id = index.write_tree().expect("write local tree");
+            let tree = local_repo.find_tree(tree_id).expect("find local tree");
+            local_repo
+                .commit(
+                    Some("HEAD"),
+                    &sig,
+                    &sig,
+                    "local commit",
+                    &tree,
+                    &[&base_commit],
+                )
+                .expect("commit c_local")
+        };
+
+        // Create sibling branch `other` pointing at `c_local`.
+        let c_local_commit = local_repo.find_commit(c_local).expect("find c_local");
+        local_repo
+            .branch("other", &c_local_commit, false)
+            .expect("create sibling branch other");
+
+        // Concurrent branch switch right before ref advance must fail closed and roll back.
+        let err = pull_repo_with_auth_with_pre_advance_hook(
+            local_dir.path(),
+            "origin",
+            "main",
+            GitAuthMaterial::default(),
+            |r| {
+                r.set_head("refs/heads/other")
+                    .expect("switch HEAD to other");
+            },
+        )
+        .expect_err("concurrent branch switch during normal merge pull must fail");
+        assert!(
+            matches!(err, TrackerError::GitError(_)),
+            "expected GitError, got {err:?}"
+        );
+        assert!(
+            err.to_string().contains("HEAD changed concurrently"),
+            "unexpected error message: {err}"
+        );
+        assert_eq!(
+            local_repo
+                .find_reference("refs/heads/main")
+                .expect("main ref")
+                .target(),
+            Some(c_local),
+            "refs/heads/main must not advance past c_local"
+        );
+        assert_eq!(
+            local_repo
+                .find_reference("refs/heads/other")
+                .expect("other ref")
+                .target(),
+            Some(c_local),
+            "refs/heads/other must not advance past c_local"
+        );
+        assert!(
+            !local_dir.path().join("remote.txt").exists(),
+            "remote.txt must be rolled back after failed ref advance"
+        );
+        assert_eq!(
+            std::fs::read_to_string(local_dir.path().join("local.txt")).expect("read local.txt"),
+            "local content\n",
+            "local.txt must retain its c_local content"
+        );
+
+        // Switching HEAD back to main and pulling cleanly must complete the 2-parent merge.
+        local_repo
+            .set_head("refs/heads/main")
+            .expect("switch HEAD back to main");
+        let pulled = pull_repo_with_auth(
+            local_dir.path(),
+            "origin",
+            "main",
+            GitAuthMaterial::default(),
+        )
+        .expect("pull after switching back to main must succeed");
+        assert!(pulled, "expected pull_repo_with_auth to return Ok(true)");
+
+        let merged_commit = local_repo
+            .find_reference("refs/heads/main")
+            .expect("main ref after pull")
+            .peel_to_commit()
+            .expect("peel merged commit");
+        assert_eq!(
+            merged_commit.parent_count(),
+            2,
+            "expected 2-parent merge commit"
+        );
+        assert_eq!(
+            merged_commit.parent_id(0).expect("parent 0"),
+            c_local,
+            "first merge parent must be c_local"
+        );
+        assert_eq!(
+            merged_commit.parent_id(1).expect("parent 1"),
+            c_remote,
+            "second merge parent must be c_remote"
+        );
+        assert_eq!(
+            std::fs::read_to_string(local_dir.path().join("local.txt"))
+                .expect("read local.txt after merge"),
+            "local content\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(local_dir.path().join("remote.txt"))
+                .expect("read remote.txt after merge"),
+            "remote content\n"
+        );
     }
 }
