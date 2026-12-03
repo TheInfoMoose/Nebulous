@@ -396,6 +396,20 @@ status = "closed"
 severity = "medium"
 created_at = "2026-11-19T02:21:53Z"
 
+[[items.features]]
+id = "FEAT-0002"
+title = "4-tier TOML/Markdown .tracker persistence, cross-stage scope mirroring, and predictive What's Next engine"
+status = "open"
+severity = "medium"
+created_at = "2026-12-03T03:04:49Z"
+
+[[items.features]]
+id = "FEAT-0003"
+title = "Built-in JSON-RPC 2.0 MCP server, AES-256-GCM credential vault, and policy-enforced git2 sync"
+status = "open"
+severity = "medium"
+created_at = "2026-12-03T03:04:49Z"
+
 [[items.tasks]]
 id = "TASK-0001"
 title = "MCP framing bounds, JSON-RPC compliance, destructive-tool dry-run, bounded context"

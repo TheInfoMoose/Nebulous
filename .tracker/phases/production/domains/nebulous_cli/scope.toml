@@ -19,9 +19,6 @@ tracked_files = [
     "crates/nebulous_cli/tests/pat_input.rs",
 ]
 
-[items]
-features = []
-
 [[items.bugs]]
 id = "BUG-0015"
 title = "[AUD-08] neb done -c (handle_close) lacks outer .tracker/.lock across close+commit and swallows rollback errors"
@@ -105,6 +102,20 @@ title = "TUI render_footer_bar status_message branch clips [q] Quit at 64..120 c
 status = "closed"
 severity = "low"
 created_at = "2026-12-01T20:33:37Z"
+
+[[items.features]]
+id = "FEAT-0005"
+title = "Zero-ID predictive CLI shortcuts (neb start, done, show, next, plan import) and --json output"
+status = "open"
+severity = "medium"
+created_at = "2026-12-03T03:04:49Z"
+
+[[items.features]]
+id = "FEAT-0006"
+title = "Retro Amber-on-Black ratatui dashboard with responsive scaling locks and clipboard context copy"
+status = "open"
+severity = "medium"
+created_at = "2026-12-03T03:04:49Z"
 
 [[items.tasks]]
 id = "TASK-0003"

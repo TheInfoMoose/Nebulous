@@ -8,4 +8,10 @@ tracked_files = ["archive/scripts/build-appimage.sh"]
 
 [items]
 bugs = []
-features = []
+
+[[items.features]]
+id = "FEAT-0007"
+title = "Turnkey installer, version bump, release tag verification, and neutrality ratchet scripts"
+status = "open"
+severity = "medium"
+created_at = "2026-12-03T03:04:49Z"

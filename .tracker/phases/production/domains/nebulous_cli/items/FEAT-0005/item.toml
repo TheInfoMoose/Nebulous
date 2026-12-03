@@ -1,0 +1,17 @@
+[item]
+id = "FEAT-0005"
+type = "feature"
+title = "Zero-ID predictive CLI shortcuts (neb start, done, show, next, plan import) and --json output"
+status = "open"
+severity = "medium"
+scope_ref = "nebulous_cli"
+created_at = "2026-12-03T03:04:49Z"
+updated_at = "2026-12-03T03:04:49Z"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []

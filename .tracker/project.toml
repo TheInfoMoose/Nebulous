@@ -7,7 +7,7 @@ created_at = "2026-11-09T20:41:30Z"
 
 [counters]
 bug = 67
-feature = 1
+feature = 7
 task = 200
 
 [[phases.registry]]

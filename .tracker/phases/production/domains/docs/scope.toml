@@ -9,15 +9,19 @@ tracked_files = [
     "docs/USAGE.md",
 ]
 
-[items]
-features = []
-
 [[items.bugs]]
 id = "BUG-0017"
 title = "[AUD-10] docs/USAGE.md documents removed --all flag on neb git commit and neb sync"
 status = "closed"
 severity = "high"
 created_at = "2026-11-25T03:28:23Z"
+
+[[items.features]]
+id = "FEAT-0004"
+title = "4-tier schema architecture reference, CLI/TUI/MCP usage guide, and release changelog"
+status = "open"
+severity = "medium"
+created_at = "2026-12-03T03:04:49Z"
 
 [[items.tasks]]
 id = "TASK-0083"

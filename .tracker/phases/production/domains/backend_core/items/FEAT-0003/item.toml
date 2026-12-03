@@ -1,0 +1,17 @@
+[item]
+id = "FEAT-0003"
+type = "feature"
+title = "Built-in JSON-RPC 2.0 MCP server, AES-256-GCM credential vault, and policy-enforced git2 sync"
+status = "open"
+severity = "medium"
+scope_ref = "backend_core"
+created_at = "2026-12-03T03:04:49Z"
+updated_at = "2026-12-03T03:04:49Z"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []

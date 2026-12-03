@@ -1,0 +1,17 @@
+[item]
+id = "FEAT-0004"
+type = "feature"
+title = "4-tier schema architecture reference, CLI/TUI/MCP usage guide, and release changelog"
+status = "open"
+severity = "medium"
+scope_ref = "docs"
+created_at = "2026-12-03T03:04:49Z"
+updated_at = "2026-12-03T03:04:49Z"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []
