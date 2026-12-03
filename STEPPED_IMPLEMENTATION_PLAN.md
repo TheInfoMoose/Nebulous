@@ -17,13 +17,12 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 **How to read this:** work goes strictly top to bottom through **Up Next**, one step at a time. The **#** column is the only order. Step IDs are kept because commits and notes cite them. A step whose "Waits on" names an Open Question or a **[USER]** action doesn't start until that's resolved. `neb plan import` reads the **Up Next** and **Completed** tables, so keep their columns as they are.
 
 **Who runs what (phased workflow):**
-- **Hydrogen (`/project-plan`, `/phase-plan`, `/phase-review`), fresh session each:** direction, contract steps (no pre-written code), and code-first phase review.
-- **Orrery TUI:** Gemini Hydrogen orchestrates, Gemini Neon implements, Gemini Hydrogen validates. Hooks gate, commit, and defer. Nothing failing is committed.
-- **Neon (`/phase-issue`), fresh session:** fixes and restages a stopped or deferred step, with the user's approval.
-- **Neon** never commits, never edits this file or the forbidden paths, and files bugs and scope lapses as **pending** neb items.
+- **`Neon High` (`gemini-4-neon-high`, fresh session each) for `/project-plan`, `/phase-plan`, `/phase-review`, `/phase-issue`:** direction, contract steps (no pre-written code), independent blind code-first phase review, and mid-phase unblocking (`Carbon Medium`/`Carbon High` flagged only for complex steps, architectural escalations, or `--profile high-assurance`).
+- **Orrery TUI / `phased-conductor`:** `Hydrogen` performs mechanical intra-phase step dispatch and checklist validation; `Neon Medium` implements routine `/goal` steps (escalating to `Neon High` via `--high` on `/boost` or Strike-1 retry). Hooks gate, commit, and defer. Nothing failing is committed.
+- **`Neon`** never commits, never edits this file or the forbidden paths, and files bugs and scope lapses as **pending** neb items.
 - **Repeated failures** or a scope lapse defer the step. A step whose PRE_GATE then fails is deferred without running. Too many deferrals (`max(2, ceil(steps/3))`) stop the phase.
 
-**Phase goal (Phase 39):** Resolve all 3 Phase 38 review follow-ups (`TASK-0196`, `BUG-0066`, `BUG-0067`) and sync `CHANGELOG.md` `[Unreleased]` before `v0.2.0`: strengthen `config_dir_env_guard_set_vault_only_restores_disable_keyring` against pre-set `NEBULOUS_DISABLE_KEYRING=1` (`TASK-0196`), route `pull_repo_with_auth`'s normal-merge commit path through `advance_head_cas` (`BUG-0066`), roll back already-written `nebulous.component.toml` files in `ingest_project_directory` when a later manifest write or `write_project` fails (`BUG-0067`), and update `CHANGELOG.md` `[Unreleased]`.
+**Phase goal (Phase 40):** Fix the `windows-latest` CI failure blocking `v0.2.0` (`git_sync::tests::pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch` failing at `crates/backend_core/src/git_sync/mod.rs:3435` due to global `core.autocrlf=true` converting checked-out `remote.txt` to CRLF) by isolating that test with `core.autocrlf = "false"` and adding cross-platform `core.autocrlf = "true"` regression coverage.
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = step ID); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -33,10 +32,7 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 57A** | `/goal` | Strengthen `config_dir_env_guard_set_vault_only_restores_disable_keyring` against pre-set `NEBULOUS_DISABLE_KEYRING=1` (`TASK-0196`) | `crates/backend_core/tests/credential_hygiene.rs` | — |
-| 2 | **STEP 57B** | `/goal` | Route `pull_repo_with_auth` normal-merge commit path through `advance_head_cas` (`BUG-0066`) | `crates/backend_core/src/git_sync/mod.rs` | — |
-| 3 | **STEP 57C** | `/goal` | Roll back written `nebulous.component.toml` files in `ingest_project_directory` when a later manifest write or `write_project` fails (`BUG-0067`) | `crates/backend_core/src/ingestion/mod.rs` | — |
-| 4 | **STEP 57D** | `/goal` | Update `CHANGELOG.md` `[Unreleased]` for Phase 39 hardening fixes | `CHANGELOG.md` | `STEP 57A`, `STEP 57B`, `STEP 57C` |
+| 1 | **STEP 58A** | `/goal` | Fix Windows CI `core.autocrlf` failure in `pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch` and add `core.autocrlf = "true"` regression test | `crates/backend_core/src/git_sync/mod.rs` | — |
 
 ### Completed
 
@@ -297,18 +293,22 @@ Rows 1–12 are recorded from git history; their `POST_GATE`s weren't re-run whe
 | **STEP 56D** | **COMPLETED** (`f504eaf`) | `/goal` | Report actual `HEAD` advancement from `git_commit_documented` and fix `close_item_and_commit` rollback on concurrent external `HEAD` move (`BUG-0061` closed; `TASK-0193` closed) | `crates/backend_core/src/git_sync/mod.rs`, `crates/backend_core/src/workflow/lifecycle.rs` |
 | **STEP 56E** | **COMPLETED** (`61132e7`) | `/goal` | Roll back `nebulous.component.toml` when `write_project` fails in `write_component_manifest`, and preserve a persistence error variant on MCP rolling-update rollback failure (`BUG-0062` closed; `TASK-0194` closed; follow-up `BUG-0067`) | `crates/backend_core/src/ingestion/mod.rs`, `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs` |
 | **STEP 56F** | **COMPLETED** (`d58577f`) | `/goal` | Update `CHANGELOG.md` `[Unreleased]` for Phase 37–38 hardening fixes (`TASK-0195` closed) | `CHANGELOG.md` |
+| **STEP 57A** | **COMPLETED** (`d646f71`) | `/goal` | Strengthen `config_dir_env_guard_set_vault_only_restores_disable_keyring` against pre-set `NEBULOUS_DISABLE_KEYRING=1` (`TASK-0196` closed; `TASK-0197` closed) | `crates/backend_core/tests/credential_hygiene.rs` |
+| **STEP 57B** | **COMPLETED** (`de57d3b`) | `/goal` | Route `pull_repo_with_auth` normal-merge commit path through `advance_head_cas` (`BUG-0066` closed; `TASK-0198` closed; backlog follow-up `BUG-0068`) | `crates/backend_core/src/git_sync/mod.rs` |
+| **STEP 57C** | **COMPLETED** (`f5c7f31`) | `/goal` | Roll back written `nebulous.component.toml` files in `ingest_project_directory` when a later manifest write or `write_project` fails (`BUG-0067` closed; `TASK-0199` closed) | `crates/backend_core/src/ingestion/mod.rs` |
+| **STEP 57D** | **COMPLETED** (`a355888`) | `/goal` | Update `CHANGELOG.md` `[Unreleased]` for Phase 39 hardening fixes (`TASK-0200` closed) | `CHANGELOG.md` |
 
 
 ### Future phases
 
 Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the contract step blocks just before each phase starts.
 
-- **Post-Phase 39 `[USER]` Release & Verification (`v0.2.0`):**
+- **Post-Phase 40 `[USER]` Release & Verification (`v0.2.0`):**
   - Push `main` (without tag) and confirm CI matrix green across Linux/macOS/Windows.
   - Create protected GitHub environment `mcp-registry` with required reviewer before tagging.
   - Run `scripts/bump-version.sh 0.2.0`, commit, tag `v0.2.0`, push, inspect the released `.mcpb` (`TASK-0107`), approve `publish-registry`, and verify the live MCP Registry listing (`TASK-0108`).
 - **Future maintenance phases (as prioritized after `v0.2.0`):**
-  - Parked tasks (`TASK-0085` `jiff` 1.0, `TASK-0086` stagnant pending warnings, `TASK-0094` MCP `2026-07-28` `server/discover`, `TASK-0110` KDF migration, `TASK-0111` `ssh-key` 0.7.0 stable, `TASK-0113` `commands/mod.rs` split, `TASK-0116` `lib.rs` wildcard re-exports).
+  - Parked tasks (`TASK-0085` `jiff` 1.0, `TASK-0086` stagnant pending warnings, `TASK-0094` MCP `2026-07-28` `server/discover`, `TASK-0110` KDF migration, `TASK-0111` `ssh-key` 0.7.0 stable, `TASK-0113` `commands/mod.rs` split, `TASK-0116` `lib.rs` wildcard re-exports) and `backlog` (`BUG-0068` fast-forward `advance_head_cas` + checkout rollback).
 
 ### Open Questions
 
@@ -353,6 +353,9 @@ Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the c
 
 **Recorded decisions (2026-12-02, Phase 39, user):**
 - **Phase 39 scope:** 4-step hardening and changelog phase (`STEP 57A`–`STEP 57D`) resolving all 3 Phase 38 review follow-ups (`TASK-0196`, `BUG-0066`, `BUG-0067`) and syncing `CHANGELOG.md` `[Unreleased]` ahead of `v0.2.0`; keep older parked tasks (`TASK-0085`, `TASK-0086`, `TASK-0094`, `TASK-0110`, `TASK-0111`, `TASK-0113`, `TASK-0116`, `TASK-0122`) parked.
+
+**Recorded decisions (2026-12-03, Phase 40, user):**
+- **Phase 40 scope:** Surgical 1-step pre-`v0.2.0` Windows CI blocker fix (`STEP 58A`) resolving `git_sync::tests::pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch` (`crates/backend_core/src/git_sync/mod.rs:3435`) failing on `windows-latest` (GitHub Actions run `47119816173`) due to global `core.autocrlf=true`, while keeping `backlog` (`BUG-0068`) and older parked tasks parked until after `v0.2.0`. No `CHANGELOG.md` entry is needed because the fix is test-only.
 
 **Open before future phases:**
 - None currently open before `v0.2.0` user release steps (`TASK-0107`, `TASK-0108`).
@@ -4687,6 +4690,61 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && scripts/check-neutral.sh && grep -qE 'pull_repo_with_auth' CHANGELOG.md && grep -qE 'ingest_project_directory' CHANGELOG.md
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+## Phase 40 Step Contracts
+
+### STEP 58A: Fix Windows CI `core.autocrlf` failure in `pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch`
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 58A: Set `core.autocrlf = "false"` in `pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch` and add a cross-platform `core.autocrlf = "true"` regression test so `windows-latest` CI passes before `v0.2.0`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/git_sync/mod.rs
+READ_ONLY_REFS:
+  - crates/backend_core/tests/workflow_integration.rs:918-977 (core.autocrlf = false precedent in git tests)
+  - crates/backend_core/src/git_sync/mod.rs:1417-1645 (pull_repo_with_auth normal-merge path and rollback_merge_checkout)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify production code outside `#[cfg(test)] mod tests` in `crates/backend_core/src/git_sync/mod.rs`, do not weaken assertions in `pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch`, and never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+grep -qE 'fn pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch' crates/backend_core/src/git_sync/mod.rs
+
+[MUTATION_SPEC]
+Goal: `cargo test --workspace` passes on `windows-latest` (where global `core.autocrlf=true` converts checked-out LF blobs to CRLF) as well as Linux and macOS, while preserving strict LF assertions in `pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch` and adding cross-platform regression coverage for `core.autocrlf = "true"`.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/git_sync/mod.rs` (`mod tests`, `pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch`):
+     - In the `local_repo.config()` block alongside `user.name` and `user.email`, set `core.autocrlf` to `"false"` (matching `crates/backend_core/tests/workflow_integration.rs:923-924, 971`) with a concise comment noting that Windows CI runners set `core.autocrlf=true` globally while this test compares checked-out LF bytes.
+     - Keep every existing assertion in `pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch` unchanged (including exact `"local content\n"` and `"remote content\n"` checks).
+  2. `crates/backend_core/src/git_sync/mod.rs` (`mod tests`, new unit test `pull_repo_with_auth_normal_merge_handles_autocrlf_true`):
+     - Add an unconditional cross-platform unit test (runs on Linux, macOS, and Windows without `#[cfg(windows)]`) using the same bare-remote + diverged `main` (`base.txt`, `local.txt`, `remote.txt`) fixture with reserved placeholder identity (`Test User` / `testuser@example.com`), except `local_repo.config()` explicitly sets `core.autocrlf` to `"true"` to reproduce the `windows-latest` runner environment on all platforms.
+     - Verify both failure/rollback and clean recovery:
+       a. `pull_repo_with_auth_with_pre_advance_hook` switching `HEAD` to `refs/heads/other` returns `Err(TrackerError::GitError(_))` containing `"HEAD changed concurrently"`, leaves `refs/heads/main` and `refs/heads/other` at `c_local`, removes `remote.txt` from disk, and keeps `local.txt` (normalized `\r\n` -> `\n` equals `"local content\n"`).
+       b. Switching `HEAD` back to `refs/heads/main` and calling `pull_repo_with_auth` returns `Ok(true)`, advances `refs/heads/main` to a 2-parent merge commit with parents `(c_local, c_remote)`, stores exact LF blob bytes `b"remote content\n"` for `remote.txt` in the merge commit tree, and checks out `remote.txt` and `local.txt` whose contents after normalizing `\r\n` -> `\n` equal `"remote content\n"` and `"local content\n"`.
+     - Test-only helper extraction inside `mod tests` is permitted to avoid duplicating the bare-remote/diverged-branch setup, provided no production code or public signatures change.
+  3. Zero changes outside `#[cfg(test)] mod tests`.
+
+Must still work:
+  - All existing `git_sync` unit tests, `git_safety`, and `workflow_integration` tests across Linux, macOS, and Windows, plus `scripts/check-neutral.sh`.
+
+Drops: none
+
+Tests:
+  - `pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch`: `local_repo` configures `core.autocrlf = "false"`, runs concurrent branch switch via `pull_repo_with_auth_with_pre_advance_hook` then clean `pull_repo_with_auth` -> exact LF strings `"local content\n"` and `"remote content\n"` match on disk regardless of host global git config.
+  - `pull_repo_with_auth_normal_merge_handles_autocrlf_true`: `local_repo` explicitly configures `core.autocrlf = "true"`, runs concurrent branch switch via `pull_repo_with_auth_with_pre_advance_hook` then clean `pull_repo_with_auth` -> branch switch fails closed and rolls back `remote.txt`, clean retry produces 2-parent merge commit `(c_local, c_remote)` with `remote.txt` tree blob `b"remote content\n"` and CRLF-normalized working-tree `remote.txt` / `local.txt` equal to `"remote content\n"` / `"local content\n"`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'core\.autocrlf' crates/backend_core/src/git_sync/mod.rs && grep -qE 'fn pull_repo_with_auth_normal_merge_handles_autocrlf_true' crates/backend_core/src/git_sync/mod.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.
