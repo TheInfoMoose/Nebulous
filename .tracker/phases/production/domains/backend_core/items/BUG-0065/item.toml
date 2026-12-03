@@ -2,11 +2,11 @@
 id = "BUG-0065"
 type = "bug"
 title = "tracker_storage_import_ssh_keypair_with_policy test mutates host OS keyring"
-status = "pending"
+status = "closed"
 severity = "low"
 scope_ref = "backend_core"
 created_at = "2026-12-02T11:59:50Z"
-updated_at = "2026-12-02T12:00:06Z"
+updated_at = "2026-12-03T01:43:05Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-03"
+commit = "5561d40"
+summary = "Resolved in Phase 38 STEP 56A: isolate credential_hygiene.rs policy storage test from host OS keyring via ConfigDirEnvGuard::set_vault_only"

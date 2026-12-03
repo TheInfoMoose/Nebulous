@@ -2,11 +2,11 @@
 id = "BUG-0064"
 type = "bug"
 title = "git_commit_documented else branch and stage_and_commit_tracker bypass advance_head_cas"
-status = "pending"
+status = "closed"
 severity = "low"
 scope_ref = "backend_core"
 created_at = "2026-12-02T11:59:47Z"
-updated_at = "2026-12-02T12:00:06Z"
+updated_at = "2026-12-03T01:43:05Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-03"
+commit = "96b58bf"
+summary = "Resolved in Phase 38 STEP 56C: route git_commit_documented else branch and stage_and_commit_tracker through advance_head_cas"
