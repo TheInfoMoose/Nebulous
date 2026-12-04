@@ -7,13 +7,13 @@ members = [
 exclude = ["archive/cosmic_interface"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 authors = ["Nebulous Contributors"]
 
 [workspace.dependencies]
-backend_core = { path = "crates/backend_core", version = "0.1.0" }
+backend_core = { path = "crates/backend_core", version = "0.2.0" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1"
 toml = { version = "0.8", features = ["preserve_order"] }

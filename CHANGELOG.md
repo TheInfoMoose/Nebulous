@@ -5,6 +5,8 @@ Versions: `0.0.x` = alpha, `0.1.x` = beta, `1.0.0` = first stable release.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
 ### Added
 - MCP protocol `2025-11-25` support (now the default negotiated version) and Orrery step-context (`orrery.step_title`) resolution on `plan_import`, `update_item_status`, and `close_item`.
 - Opt-in `allow_empty_ok` parameter (default `false`) on `git_commit_documented` and MCP `git_commit_documented`.
