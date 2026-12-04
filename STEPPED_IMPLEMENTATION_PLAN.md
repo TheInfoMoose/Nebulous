@@ -22,7 +22,7 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 - **`Neon`** never commits, never edits this file or the forbidden paths, and files bugs and scope lapses as **pending** neb items.
 - **Repeated failures** or a scope lapse defer the step. A step whose PRE_GATE then fails is deferred without running. Too many deferrals (`max(2, ceil(steps/3))`) stop the phase.
 
-**Phase goal (Phase 40):** Fix the `windows-latest` CI failure blocking `v0.2.0` (`git_sync::tests::pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch` failing at `crates/backend_core/src/git_sync/mod.rs:3435` due to global `core.autocrlf=true` converting checked-out `remote.txt` to CRLF) by isolating that test with `core.autocrlf = "false"` and adding cross-platform `core.autocrlf = "true"` regression coverage.
+**Phase goal (Post-Phase 40):** Paused for `[USER]` `v0.2.0` release and verification (`TASK-0107`, `TASK-0108`).
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = step ID); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -32,7 +32,6 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 58A** | `/goal` | Fix Windows CI `core.autocrlf` failure in `pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch` and add `core.autocrlf = "true"` regression test | `crates/backend_core/src/git_sync/mod.rs` | — |
 
 ### Completed
 
@@ -297,6 +296,7 @@ Rows 1–12 are recorded from git history; their `POST_GATE`s weren't re-run whe
 | **STEP 57B** | **COMPLETED** (`de57d3b`) | `/goal` | Route `pull_repo_with_auth` normal-merge commit path through `advance_head_cas` (`BUG-0066` closed; `TASK-0198` closed; backlog follow-up `BUG-0068`) | `crates/backend_core/src/git_sync/mod.rs` |
 | **STEP 57C** | **COMPLETED** (`f5c7f31`) | `/goal` | Roll back written `nebulous.component.toml` files in `ingest_project_directory` when a later manifest write or `write_project` fails (`BUG-0067` closed; `TASK-0199` closed) | `crates/backend_core/src/ingestion/mod.rs` |
 | **STEP 57D** | **COMPLETED** (`a355888`) | `/goal` | Update `CHANGELOG.md` `[Unreleased]` for Phase 39 hardening fixes (`TASK-0200` closed) | `CHANGELOG.md` |
+| **STEP 58A** | **COMPLETED** (`00f9027`) | `/goal` | Fix Windows CI `core.autocrlf` failure in `pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch` and add `core.autocrlf = "true"` regression test (`TASK-0201` closed) | `crates/backend_core/src/git_sync/mod.rs` |
 
 
 ### Future phases
