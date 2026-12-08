@@ -125,10 +125,27 @@ if ! bash scripts/release-check.sh "v${NEW}" > /dev/null; then
   exit 1
 fi
 
-cat <<EOF
-Next (run these yourself):
+BRANCH="$(git symbolic-ref --quiet --short HEAD || true)"
+if [[ -z "$BRANCH" || "$BRANCH" == "main" || "$BRANCH" == "master" ]]; then
+  cat <<EOF
+Next (run these yourself — main is protected, merge via PR before tagging):
+  git checkout -b release/v${NEW}
   git add Cargo.toml Cargo.lock CHANGELOG.md
   git commit -m "Release v${NEW}"
+  git push -u origin release/v${NEW}
+  # Open and merge the PR into main once CI passes, then tag the merged commit:
+  git checkout main && git pull --ff-only
   git tag v${NEW}
-  git push origin main v${NEW}
+  git push origin v${NEW}
 EOF
+else
+  cat <<EOF
+Next (run these yourself on branch ${BRANCH}):
+  git add Cargo.toml Cargo.lock CHANGELOG.md
+  git commit -m "Release v${NEW}"
+  git push -u origin ${BRANCH}
+  # If releasing from main, merge the PR into main first, then tag the merged commit:
+  git tag v${NEW}
+  git push origin v${NEW}
+EOF
+fi

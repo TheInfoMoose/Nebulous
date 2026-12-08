@@ -15,7 +15,7 @@ authors = ["Nebulous Contributors"]
 [workspace.dependencies]
 backend_core = { path = "crates/backend_core", version = "0.2.0" }
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1"
+serde_json = "1.0.157"
 toml = { version = "0.8", features = ["preserve_order"] }
 thiserror = "1.0"
 # UTC only; no tz database or system time zone needed.
