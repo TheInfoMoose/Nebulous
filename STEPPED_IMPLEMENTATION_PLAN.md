@@ -4860,7 +4860,7 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 ### STEP 59C: Align `backend_core` RustCrypto (`aes-gcm 0.11`, `sha2 0.11`) with `ssh-key` (`TASK-0111`)
 
 * **Recommended Command:** `/goal`
-* **Restaged:** 1
+* **Restaged:** 2
 
 ```text
 [STEP_ID]
@@ -4900,7 +4900,7 @@ Tests:
   - Active dependency & lockfile check: `cargo tree --offline -d --workspace` shows zero duplicates across all 14 RustCrypto crates and the 9 non-`ratatui-termwiz` crates appear once each in `Cargo.lock` -> passes.
 
 [POST_GATE]
-cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '^aes-gcm = "0\.11"' crates/backend_core/Cargo.toml && grep -qE '^sha2 = "0\.11"' crates/backend_core/Cargo.toml && grep -qE 'fn aes256_gcm_and_sha256_kdf_preserve_wire_format_vector' crates/backend_core/src/crypto/mod.rs && ! cargo tree --offline -d --workspace --prefix none --format '{p}' | grep -qE '^(aead|aes|aes-gcm|block-buffer|cipher|cpufeatures|crypto-common|ctr|digest|ghash|inout|polyval|sha2|universal-hash) ' && for c in aead aes aes-gcm cipher ctr ghash inout polyval universal-hash; do [ "$(grep -c "^name = \"$c\"$" Cargo.lock)" -eq 1 ] || exit 1; done
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '^aes-gcm = "0\.11"' crates/backend_core/Cargo.toml && grep -qE '^sha2 = "0\.11"' crates/backend_core/Cargo.toml && grep -qE 'fn aes256_gcm_and_sha256_kdf_preserve_wire_format_vector' crates/backend_core/src/crypto/mod.rs && ! cargo tree --offline -d --workspace --depth 0 --prefix none --format '{p}' | grep -qE '^(aead|aes|aes-gcm|block-buffer|cipher|cpufeatures|crypto-common|ctr|digest|ghash|inout|polyval|sha2|universal-hash) ' && for c in aead aes aes-gcm cipher ctr ghash inout polyval universal-hash; do [ "$(grep -c "^name = \"$c\"$" Cargo.lock)" -eq 1 ] || exit 1; done
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.
@@ -4909,7 +4909,7 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 ### STEP 59D: Replace `rand = "0.8"` (`OsRng`) with `getrandom = "0.4"` across `backend_core` (`TASK-0111`)
 
 * **Recommended Command:** `/boost`
-* **Restaged:** 1
+* **Restaged:** 2
 
 ```text
 [STEP_ID]
@@ -4954,7 +4954,7 @@ Tests:
   - Active dependency check: `rand`, `rand_chacha`, and `ppv-lite86` are absent from `cargo tree --offline --workspace`, `getrandom` and `rand_core` have zero duplicates in `cargo tree --offline -d --workspace`, and `getrandom v0.4.` is resolved -> passes.
 
 [POST_GATE]
-cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '^getrandom = "0\.4"' crates/backend_core/Cargo.toml && ! grep -qE '^rand\s*=' crates/backend_core/Cargo.toml && grep -qE 'fn allocate_hash_id_propagates_rng_error' crates/backend_core/src/storage/id.rs && ! cargo tree --offline --workspace --prefix none --format '{p}' | grep -qE '^(rand|rand_chacha|ppv-lite86) ' && ! cargo tree --offline -d --workspace --prefix none --format '{p}' | grep -qE '^(getrandom|rand_core) ' && cargo tree --offline --workspace --prefix none --format '{p}' | grep -qE '^getrandom v0\.4\.'
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '^getrandom = "0\.4"' crates/backend_core/Cargo.toml && ! grep -qE '^rand\s*=' crates/backend_core/Cargo.toml && grep -qE 'fn allocate_hash_id_propagates_rng_error' crates/backend_core/src/storage/id.rs && ! cargo tree --offline --workspace --prefix none --format '{p}' | grep -qE '^(rand|rand_chacha|ppv-lite86) ' && ! cargo tree --offline -d --workspace --depth 0 --prefix none --format '{p}' | grep -qE '^(getrandom|rand_core) ' && cargo tree --offline --workspace --prefix none --format '{p}' | grep -qE '^getrandom v0\.4\.'
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.
@@ -4963,6 +4963,7 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 ### STEP 59E: Upgrade `notify` `6` -> `8` (`backend_core`) and disable unused `arboard` `image-data` feature (`nebulous_cli`)
 
 * **Recommended Command:** `/goal`
+* **Restaged:** 1
 
 ```text
 [STEP_ID]
@@ -4991,7 +4992,7 @@ Contract & Behavior:
   1. `crates/backend_core/Cargo.toml`: upgrade `notify = "6"` -> `notify = "8"`.
   2. `crates/backend_core/src/watcher/mod.rs`: adapt any minor `notify 8` import/type differences if needed (zero behavior changes to `TrackerWatcher`, atomic-temp filtering, debounce, or shutdown).
   3. `crates/nebulous_cli/Cargo.toml`: set `default-features = false` on **both** `arboard` declarations (`[dependencies]` `arboard = { version = "3", default-features = false }` and `[target.'cfg(target_os = "linux")'.dependencies]` `arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }`) so Cargo feature unification does not re-enable `image-data` on Linux.
-  4. `Cargo.lock`: refresh lockfile so `bitflags` == 1, `mio` == 1, `miniz_oxide` == 0, `image` == 0, and no `windows-sys 0.48.0` entry remains.
+  4. `Cargo.lock`: refresh lockfile so `bitflags` has zero active duplicates and zero `bitflags v1.` entries in `cargo tree --offline --workspace` (disabled optional `jiff`/`ratatui-termwiz` `Cargo.lock` entries are ignored by Cargo/rustc), and `Cargo.lock` has `mio` == 1, `miniz_oxide` == 0, `image` == 0, and no `windows-sys 0.48.0` entry.
 
 Must still work:
   - `TrackerWatcher` live-reload integration tests in `crates/backend_core/tests/workflow_integration.rs` and unit tests in `crates/backend_core/src/watcher/mod.rs`.
@@ -5001,10 +5002,10 @@ Drops: none
 
 Tests:
   - Existing `TrackerWatcher` tests (`crates/backend_core/src/watcher/mod.rs` and `workflow_integration.rs`) and `clipboard.rs` tests -> all pass.
-  - Lockfile check: `bitflags` == 1, `mio` == 1, `miniz_oxide` == 0, `image` == 0, and zero `windows-sys 0.48.0` entries in `Cargo.lock` -> passes.
+  - Active dependency & lockfile check: `bitflags` has zero active duplicates and zero `bitflags v1.` entries in `cargo tree --offline --workspace`, and `Cargo.lock` has `mio` == 1, `miniz_oxide` == 0, `image` == 0, and zero `windows-sys 0.48.0` entries -> passes.
 
 [POST_GATE]
-cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '^notify = "8"' crates/backend_core/Cargo.toml && [ "$(grep -cE '^arboard = .*default-features = false' crates/nebulous_cli/Cargo.toml)" -eq 2 ] && [ "$(grep -c '^name = "bitflags"$' Cargo.lock)" -eq 1 ] && [ "$(grep -c '^name = "mio"$' Cargo.lock)" -eq 1 ] && [ "$(grep -c '^name = "miniz_oxide"$' Cargo.lock)" -eq 0 ] && [ "$(grep -c '^name = "image"$' Cargo.lock)" -eq 0 ] && awk '/^\[\[package\]\]/{n="";v=""} /^name = /{n=$3;gsub(/"/,"",n)} /^version = /{v=$3;gsub(/"/,"",v); if(n=="windows-sys" && v=="0.48.0") exit 1}' Cargo.lock
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '^notify = "8"' crates/backend_core/Cargo.toml && [ "$(grep -cE '^arboard = .*default-features = false' crates/nebulous_cli/Cargo.toml)" -eq 2 ] && ! cargo tree --offline -d --workspace --depth 0 --prefix none --format '{p}' | grep -qE '^bitflags ' && ! cargo tree --offline --workspace --prefix none --format '{p}' | grep -qE '^bitflags v1\.' && [ "$(grep -c '^name = "mio"$' Cargo.lock)" -eq 1 ] && [ "$(grep -c '^name = "miniz_oxide"$' Cargo.lock)" -eq 0 ] && [ "$(grep -c '^name = "image"$' Cargo.lock)" -eq 0 ] && awk '/^\[\[package\]\]/{n="";v=""} /^name = /{n=$3;gsub(/"/,"",n)} /^version = /{v=$3;gsub(/"/,"",v); if(n=="windows-sys" && v=="0.48.0") exit 1}' Cargo.lock
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.
