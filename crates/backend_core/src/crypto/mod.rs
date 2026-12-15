@@ -256,10 +256,10 @@ pub fn encrypt_aes256_gcm(key: &[u8; AES256_KEY_LEN], plaintext: &[u8]) -> Resul
 
     let mut nonce_bytes = [0u8; GCM_NONCE_LEN];
     OsRng.fill_bytes(&mut nonce_bytes);
-    let nonce = Nonce::from_slice(&nonce_bytes);
+    let nonce = Nonce::from(nonce_bytes);
 
     let ciphertext = cipher
-        .encrypt(nonce, plaintext)
+        .encrypt(&nonce, plaintext)
         .map_err(|e| TrackerError::KeyringError(format!("AES-256-GCM encryption failed: {e}")))?;
 
     let mut out = Vec::with_capacity(VAULT_HEADER_MAGIC.len() + GCM_NONCE_LEN + ciphertext.len());
@@ -290,12 +290,15 @@ pub fn decrypt_aes256_gcm(
         ));
     }
 
-    let (nonce_bytes, ciphertext) = body.split_at(GCM_NONCE_LEN);
+    let (nonce_slice, ciphertext) = body.split_at(GCM_NONCE_LEN);
+    let nonce_bytes: [u8; GCM_NONCE_LEN] = nonce_slice.try_into().map_err(|_| {
+        TrackerError::KeyringError("Encrypted vault payload has invalid nonce length".to_string())
+    })?;
     let cipher = Aes256Gcm::new_from_slice(key)
         .map_err(|e| TrackerError::KeyringError(format!("Invalid AES-256-GCM key: {e}")))?;
-    let nonce = Nonce::from_slice(nonce_bytes);
+    let nonce = Nonce::from(nonce_bytes);
 
-    let plaintext = cipher.decrypt(nonce, ciphertext).map_err(|_| {
+    let plaintext = cipher.decrypt(&nonce, ciphertext).map_err(|_| {
         TrackerError::KeyringError(
             "AES-256-GCM authentication failed (wrong key or tampered vault)".to_string(),
         )
@@ -976,5 +979,55 @@ mod tests {
             matches!(err, TrackerError::KeyringError(_)),
             "expected KeyringError, got {err:?}"
         );
+    }
+
+    #[test]
+    fn aes256_gcm_and_sha256_kdf_preserve_wire_format_vector() {
+        // SHA-256("test-context\x00test-secret")
+        let expected_key: [u8; AES256_KEY_LEN] = [
+            0x61, 0xd8, 0x96, 0x08, 0x56, 0x26, 0x4f, 0x8c, 0xc5, 0x51, 0x15, 0xf7, 0xea, 0x68,
+            0x90, 0x33, 0x27, 0xd2, 0xd6, 0x0b, 0x03, 0xc9, 0xd2, 0x35, 0x7c, 0x8c, 0xaa, 0xfc,
+            0x72, 0x68, 0xc3, 0x10,
+        ];
+        let derived = derive_key_sha256(b"test-secret", b"test-context");
+        assert_eq!(*derived, expected_key);
+
+        // NIST SP 800-38D Test Case 14 (AES-256-GCM, 96-bit IV, 16-byte plaintext, empty AAD)
+        // framed with NEBV\x01 || 12B nonce || ciphertext || 16B tag.
+        let nist_key = [0u8; AES256_KEY_LEN];
+        let nist_nonce = [0u8; GCM_NONCE_LEN];
+        let nist_plaintext = [0u8; 16];
+        let nist_ciphertext_and_tag: [u8; 32] = [
+            0xce, 0xa7, 0x40, 0x3d, 0x4d, 0x60, 0x6b, 0x6e, 0x07, 0x4e, 0xc5, 0xd3, 0xba, 0xf3,
+            0x9d, 0x18, 0xd0, 0xd1, 0xc8, 0xa7, 0x99, 0x99, 0x6b, 0xf0, 0x26, 0x5b, 0x98, 0xb5,
+            0xd4, 0x8a, 0xb9, 0x19,
+        ];
+
+        let mut framed_vector = Vec::with_capacity(
+            VAULT_HEADER_MAGIC.len() + GCM_NONCE_LEN + nist_ciphertext_and_tag.len(),
+        );
+        framed_vector.extend_from_slice(VAULT_HEADER_MAGIC);
+        framed_vector.extend_from_slice(&nist_nonce);
+        framed_vector.extend_from_slice(&nist_ciphertext_and_tag);
+
+        let decrypted = decrypt_aes256_gcm(&nist_key, &framed_vector)
+            .expect("known-good NEBV\\x01 AES-256-GCM vector must decrypt");
+        assert_eq!(decrypted.as_slice(), &nist_plaintext);
+
+        // Legacy headerless format (12B nonce || ciphertext || 16B tag) must also decrypt.
+        let legacy_decrypted =
+            decrypt_aes256_gcm(&nist_key, &framed_vector[VAULT_HEADER_MAGIC.len()..])
+                .expect("known-good legacy headerless AES-256-GCM vector must decrypt");
+        assert_eq!(legacy_decrypted.as_slice(), &nist_plaintext);
+
+        let plaintext = b"nebulous-vault-wire-format-check";
+        let encrypted = encrypt_aes256_gcm(&derived, plaintext).expect("encryption must succeed");
+        assert!(encrypted.starts_with(VAULT_HEADER_MAGIC));
+        assert_eq!(
+            encrypted.len(),
+            VAULT_HEADER_MAGIC.len() + GCM_NONCE_LEN + plaintext.len() + GCM_TAG_LEN
+        );
+        let round_trip = decrypt_aes256_gcm(&derived, &encrypted).expect("round-trip must succeed");
+        assert_eq!(round_trip.as_slice(), plaintext);
     }
 }

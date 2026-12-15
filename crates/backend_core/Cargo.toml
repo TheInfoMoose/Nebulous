@@ -7,7 +7,7 @@ authors.workspace = true
 description = "Core 4-tier TOML/Markdown persistence, workflow, and analytics engine for Nebulous"
 
 [dependencies]
-aes-gcm = "0.10"
+aes-gcm = "0.11"
 base64 = "0.22"
 jiff.workspace = true
 fd-lock = "4"
@@ -18,7 +18,7 @@ notify = "6"
 rand = "0.8"
 serde.workspace = true
 serde_json.workspace = true
-sha2 = "0.10"
+sha2 = "0.11"
 ssh-key = { version = "0.7.0-rc.11", features = ["ed25519", "rand_core", "encryption"] }
 thiserror.workspace = true
 toml.workspace = true
