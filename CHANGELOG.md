@@ -5,6 +5,13 @@ Versions: `0.0.x` = alpha, `0.1.x` = beta, `1.0.0` = first stable release.
 
 ## [Unreleased]
 
+### Changed
+- Aligned `backend_core` dependencies on `thiserror` 2, `aes-gcm` 0.11, `sha2` 0.11, `getrandom` 0.4 (replacing `rand` 0.8), and `notify` 8.
+- Disabled `arboard`'s unused default `image-data` feature in `nebulous_cli`.
+
+### Security
+- Updated yanked `serde` (`1.0.229` -> `>= 1.0.230`) and removed unused license entries from `deny.toml`.
+
 ## [0.2.0] - 2026-12-04
 
 ### Added
