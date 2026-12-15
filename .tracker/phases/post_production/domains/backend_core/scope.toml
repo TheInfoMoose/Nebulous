@@ -53,7 +53,7 @@ created_at = "2026-11-25T03:28:23Z"
 [[items.tasks]]
 id = "TASK-0203"
 title = "Upgrade workspace thiserror 1.0 -> 2 and add explicit .display() formatting on TrackerError PathBuf variants"
-status = "open"
+status = "pending"
 severity = "medium"
 created_at = "2026-12-15T04:56:24Z"
 
@@ -77,3 +77,10 @@ title = "Upgrade notify 6 -> 8 and disable unused arboard image-data feature to 
 status = "open"
 severity = "medium"
 created_at = "2026-12-15T04:56:24Z"
+
+[[items.tasks]]
+id = "TASK-0208"
+title = "Amend STEP 59B POST_GATE lockfile grep for thiserror"
+status = "pending"
+severity = "high"
+created_at = "2026-12-15T05:02:36Z"
