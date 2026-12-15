@@ -7,7 +7,7 @@ pub type Result<T> = std::result::Result<T, TrackerError>;
 /// Strongly-typed error enum for all Nebulous `.tracker/` persistence, model, workflow, and sync operations.
 #[derive(Debug, Error)]
 pub enum TrackerError {
-    #[error("I/O error at '{path}': {source}")]
+    #[error("I/O error at '{}': {source}", path.display())]
     Io {
         path: PathBuf,
         #[source]
@@ -59,15 +59,17 @@ pub enum TrackerError {
     NoActiveTimer,
 
     #[error(
-        "Could not locate '.tracker' directory starting from '{0}'. \
-         Run 'neb init' to create one, or pass --root <PATH>."
+        "Could not locate '.tracker' directory starting from '{}'. \
+         Run 'neb init' to create one, or pass --root <PATH>.",
+        .0.display()
     )]
     TrackerRootNotFound(PathBuf),
 
     #[error(
-        "No '.tracker' workspace found starting from '{0}' and no active project is registered \
+        "No '.tracker' workspace found starting from '{}' and no active project is registered \
          in projects.toml. Run 'neb init' here, 'neb project add <PATH>', \
-         or 'neb --root <PATH>'."
+         or 'neb --root <PATH>'.",
+        .0.display()
     )]
     NoWorkspaceForTui(PathBuf),
 
@@ -83,11 +85,15 @@ pub enum TrackerError {
     #[error("Validation error: {0}")]
     ValidationError(String),
 
-    #[error("timed out after {waited_ms} ms waiting for tracker lock {path}")]
+    #[error(
+        "timed out after {waited_ms} ms waiting for tracker lock {}",
+        path.display()
+    )]
     LockTimeout { path: PathBuf, waited_ms: u64 },
 
     #[error(
-        "{path} has schema_version {found}; this Nebulous build supports up to {supported}. Upgrade Nebulous."
+        "{} has schema_version {found}; this Nebulous build supports up to {supported}. Upgrade Nebulous.",
+        path.display()
     )]
     UnsupportedSchema {
         path: PathBuf,
@@ -152,5 +158,53 @@ mod tests {
         assert!(msg.contains("Upgrade Nebulous."), "msg: {msg}");
         assert!(!msg.contains("this neb"), "msg: {msg}");
         assert!(!msg.contains("neb"), "msg: {msg}");
+    }
+
+    #[test]
+    fn pathbuf_error_variants_preserve_display_format() {
+        let path = PathBuf::from("example/tracker.toml");
+
+        let io_err = TrackerError::Io {
+            path: path.clone(),
+            source: std::io::Error::new(std::io::ErrorKind::NotFound, "file not found"),
+        };
+        assert_eq!(
+            io_err.to_string(),
+            "I/O error at 'example/tracker.toml': file not found"
+        );
+
+        let root_not_found = TrackerError::TrackerRootNotFound(path.clone());
+        assert_eq!(
+            root_not_found.to_string(),
+            "Could not locate '.tracker' directory starting from 'example/tracker.toml'. \
+             Run 'neb init' to create one, or pass --root <PATH>."
+        );
+
+        let no_workspace = TrackerError::NoWorkspaceForTui(path.clone());
+        assert_eq!(
+            no_workspace.to_string(),
+            "No '.tracker' workspace found starting from 'example/tracker.toml' and no active project is registered \
+             in projects.toml. Run 'neb init' here, 'neb project add <PATH>', \
+             or 'neb --root <PATH>'."
+        );
+
+        let lock_timeout = TrackerError::LockTimeout {
+            path: path.clone(),
+            waited_ms: 5000,
+        };
+        assert_eq!(
+            lock_timeout.to_string(),
+            "timed out after 5000 ms waiting for tracker lock example/tracker.toml"
+        );
+
+        let unsupported_schema = TrackerError::UnsupportedSchema {
+            path,
+            found: 3,
+            supported: 1,
+        };
+        assert_eq!(
+            unsupported_schema.to_string(),
+            "example/tracker.toml has schema_version 3; this Nebulous build supports up to 1. Upgrade Nebulous."
+        );
     }
 }
