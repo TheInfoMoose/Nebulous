@@ -4,18 +4,22 @@ schema_version = 2
 id = "TASK-0203"
 type = "task"
 title = "Upgrade workspace thiserror 1.0 -> 2 and add explicit .display() formatting on TrackerError PathBuf variants"
-status = "pending"
+status = "closed"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-12-15T04:56:24Z"
-updated_at = "2026-12-15T05:05:35Z"
+updated_at = "2026-12-15T05:22:46Z"
 source_ref = "STEP 59B"
 
 [effort]
-logged_time_minutes = 4
+logged_time_minutes = 6
 iteration_count = 1
-last_timer_session = "TASK-0203@2026-12-15T05:00:44Z"
+last_timer_session = "TASK-0203@2026-12-15T05:20:28Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-15"
+commit = "d8cbb6c"
+summary = "STEP 59B: Upgrade workspace `thiserror` `1.0` -> `2` and format `TrackerError` `PathBuf` variants (phased check PASS)"
