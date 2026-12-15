@@ -4814,10 +4814,11 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 ### STEP 59B: Upgrade workspace `thiserror` `1.0` -> `2` and format `TrackerError` `PathBuf` variants
 
 * **Recommended Command:** `/goal`
+* **Restaged:** 1
 
 ```text
 [STEP_ID]
-STEP 59B: Upgrade `thiserror` from `1.0` to `2` in workspace `Cargo.toml` and update `PathBuf` `#[error(...)]` attributes in `crates/backend_core/src/error.rs` to eliminate duplicate `thiserror` and `thiserror-impl` lock entries.
+STEP 59B: Upgrade `thiserror` from `1.0` to `2` in workspace `Cargo.toml` and update `PathBuf` `#[error(...)]` attributes in `crates/backend_core/src/error.rs` to eliminate duplicate active `thiserror` and `thiserror-impl` dependencies.
 
 [SCOPE_LOCK]
 ALLOWED_FILES:
@@ -4833,12 +4834,12 @@ FORBIDDEN_SCOPE:
 true
 
 [MUTATION_SPEC]
-Goal: Deduplicate `thiserror` and `thiserror-impl` in `Cargo.lock` to a single `2.x` version while preserving every `TrackerError` `Display` message verbatim.
+Goal: Deduplicate `thiserror` and `thiserror-impl` in the active workspace dependency graph to a single `2.x` version while preserving every `TrackerError` `Display` message verbatim.
 
 Contract & Behavior:
   1. `Cargo.toml`: change `[workspace.dependencies]` `thiserror = "1.0"` to `thiserror = "2"`.
   2. `crates/backend_core/src/error.rs`: update the 5 `PathBuf`-bearing `#[error(...)]` attributes on `TrackerError` (`Io`, `TrackerRootNotFound`, `NoWorkspaceForTui`, `LockTimeout`, `UnsupportedSchema`) to format paths explicitly via `.display()` (required by `thiserror 2`), keeping the rendered `Display` string for every variant character-for-character identical to the current format.
-  3. `Cargo.lock`: refresh lockfile so only one `thiserror` (`2.x`) and one `thiserror-impl` (`2.x`) entry remain.
+  3. `Cargo.lock`: refresh lockfile so the active workspace dependency graph (`cargo tree --offline --workspace`) resolves only `thiserror 2.x` and zero `thiserror 1.x` / `thiserror-impl 1.x` entries (disabled optional `ratatui-termwiz` entries in `Cargo.lock` are ignored by Cargo/rustc).
 
 Must still work:
   - All existing `TrackerError` unit tests (`toml_deserialize_error_keeps_message`, `unsupported_schema_display_mentions_nebulous_not_cli_binary`) and every `backend_core` / `nebulous_cli` error assertion across the workspace.
@@ -4847,10 +4848,10 @@ Drops: none
 
 Tests:
   - `pathbuf_error_variants_preserve_display_format` (unit test in `crates/backend_core/src/error.rs`): instantiate `TrackerError::Io`, `TrackerRootNotFound`, `NoWorkspaceForTui`, `LockTimeout`, and `UnsupportedSchema` with a synthetic `PathBuf` (e.g. `example/tracker.toml`) and assert each `.to_string()` matches the exact expected text -> passes.
-  - Lockfile check: `Cargo.lock` has exactly 1 `thiserror` entry and 1 `thiserror-impl` entry -> passes.
+  - Active dependency check: `cargo tree --offline --workspace` has zero `thiserror v1.` / `thiserror-impl v1.` entries and resolves `thiserror v2.` -> passes.
 
 [POST_GATE]
-cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '^thiserror = "2"' Cargo.toml && grep -qE 'fn pathbuf_error_variants_preserve_display_format' crates/backend_core/src/error.rs && [ "$(grep -c '^name = "thiserror"$' Cargo.lock)" -eq 1 ] && [ "$(grep -c '^name = "thiserror-impl"$' Cargo.lock)" -eq 1 ]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '^thiserror = "2"' Cargo.toml && grep -qE 'fn pathbuf_error_variants_preserve_display_format' crates/backend_core/src/error.rs && ! cargo tree --offline --workspace --prefix none --format '{p}' | grep -qE '^thiserror(-impl)? v1\.' && cargo tree --offline --workspace --prefix none --format '{p}' | grep -qE '^thiserror v2\.'
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.
@@ -4859,10 +4860,11 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 ### STEP 59C: Align `backend_core` RustCrypto (`aes-gcm 0.11`, `sha2 0.11`) with `ssh-key` (`TASK-0111`)
 
 * **Recommended Command:** `/goal`
+* **Restaged:** 1
 
 ```text
 [STEP_ID]
-STEP 59C: Upgrade `aes-gcm` (`0.10` -> `0.11`) and `sha2` (`0.10` -> `0.11`) in `backend_core` to align with `ssh-key` and eliminate 14 duplicate RustCrypto crates in `Cargo.lock` (advances `TASK-0111`).
+STEP 59C: Upgrade `aes-gcm` (`0.10` -> `0.11`) and `sha2` (`0.10` -> `0.11`) in `backend_core` to align with `ssh-key` and eliminate 14 duplicate RustCrypto crates from the active workspace dependency graph (advances `TASK-0111`).
 
 [SCOPE_LOCK]
 ALLOWED_FILES:
@@ -4879,14 +4881,14 @@ FORBIDDEN_SCOPE:
 true
 
 [MUTATION_SPEC]
-Goal: Eliminate the 14 duplicate RustCrypto crates (`aead`, `aes`, `aes-gcm`, `block-buffer`, `cipher`, `cpufeatures`, `crypto-common`, `ctr`, `digest`, `ghash`, `inout`, `polyval`, `sha2`, `universal-hash`) from `Cargo.lock` while keeping `vault.enc` encryption and SHA-256 KDF byte-for-byte compatible with existing vaults.
+Goal: Eliminate the 14 duplicate RustCrypto crates (`aead`, `aes`, `aes-gcm`, `block-buffer`, `cipher`, `cpufeatures`, `crypto-common`, `ctr`, `digest`, `ghash`, `inout`, `polyval`, `sha2`, `universal-hash`) from the active workspace dependency graph while keeping `vault.enc` encryption and SHA-256 KDF byte-for-byte compatible with existing vaults.
 
 Contract & Behavior:
   1. `crates/backend_core/Cargo.toml`: upgrade `aes-gcm = "0.10"` -> `aes-gcm = "0.11"` and `sha2 = "0.10"` -> `sha2 = "0.11"`.
   2. `crates/backend_core/src/crypto/mod.rs`:
      - Migrate `encrypt_aes256_gcm` and `decrypt_aes256_gcm` to `aes-gcm 0.11` (`Nonce::from([u8; GCM_NONCE_LEN])` instead of `Nonce::from_slice`, converting the 12-byte slice on decrypt without `.unwrap()`/`.expect()`).
      - Keep `VAULT_HEADER_MAGIC` (`b"NEBV\x01"`), `VAULT_KDF_CONTEXT`, `derive_key_sha256`, `encrypt_aes256_gcm`, and `decrypt_aes256_gcm` public signatures, error variants (`TrackerError::KeyringError`), and output wire format unchanged.
-  3. `Cargo.lock`: refresh lockfile so all 14 RustCrypto crates (`aead`, `aes`, `aes-gcm`, `block-buffer`, `cipher`, `cpufeatures`, `crypto-common`, `ctr`, `digest`, `ghash`, `inout`, `polyval`, `sha2`, `universal-hash`) have exactly 1 entry each.
+  3. `Cargo.lock`: refresh lockfile so all 14 RustCrypto crates have zero active duplicates in `cargo tree --offline -d --workspace`, and the 9 non-`ratatui-termwiz` crates (`aead`, `aes`, `aes-gcm`, `cipher`, `ctr`, `ghash`, `inout`, `polyval`, `universal-hash`) have exactly 1 entry each in `Cargo.lock`.
 
 Must still work:
   - Decryption of existing `NEBV\x01` and legacy headerless AES-256-GCM vault payloads, tampered-tag rejection, wrong-key rejection, and all `SecureStorage` / `credential_hygiene` tests.
@@ -4895,10 +4897,10 @@ Drops: none
 
 Tests:
   - `aes256_gcm_and_sha256_kdf_preserve_wire_format_vector` (unit test in `crates/backend_core/src/crypto/mod.rs`): verify `derive_key_sha256(b"test-secret", b"test-context")` produces the exact deterministic 32-byte SHA-256 digest of `b"test-context\x00test-secret"`, verify `decrypt_aes256_gcm` decrypts a fixed known-good `NEBV\x01 || 12B nonce || ciphertext+16B tag` vector produced under AES-256-GCM, and verify `encrypt_aes256_gcm` output begins with `b"NEBV\x01"` and has length `5 + 12 + plaintext.len() + 16` -> passes.
-  - Lockfile check: every one of the 14 RustCrypto crates appears exactly once in `Cargo.lock` -> passes.
+  - Active dependency & lockfile check: `cargo tree --offline -d --workspace` shows zero duplicates across all 14 RustCrypto crates and the 9 non-`ratatui-termwiz` crates appear once each in `Cargo.lock` -> passes.
 
 [POST_GATE]
-cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '^aes-gcm = "0\.11"' crates/backend_core/Cargo.toml && grep -qE '^sha2 = "0\.11"' crates/backend_core/Cargo.toml && grep -qE 'fn aes256_gcm_and_sha256_kdf_preserve_wire_format_vector' crates/backend_core/src/crypto/mod.rs && for c in aead aes aes-gcm block-buffer cipher cpufeatures crypto-common ctr digest ghash inout polyval sha2 universal-hash; do [ "$(grep -c "^name = \"$c\"$" Cargo.lock)" -eq 1 ] || exit 1; done
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '^aes-gcm = "0\.11"' crates/backend_core/Cargo.toml && grep -qE '^sha2 = "0\.11"' crates/backend_core/Cargo.toml && grep -qE 'fn aes256_gcm_and_sha256_kdf_preserve_wire_format_vector' crates/backend_core/src/crypto/mod.rs && ! cargo tree --offline -d --workspace --prefix none --format '{p}' | grep -qE '^(aead|aes|aes-gcm|block-buffer|cipher|cpufeatures|crypto-common|ctr|digest|ghash|inout|polyval|sha2|universal-hash) ' && for c in aead aes aes-gcm cipher ctr ghash inout polyval universal-hash; do [ "$(grep -c "^name = \"$c\"$" Cargo.lock)" -eq 1 ] || exit 1; done
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.
@@ -4907,10 +4909,11 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 ### STEP 59D: Replace `rand = "0.8"` (`OsRng`) with `getrandom = "0.4"` across `backend_core` (`TASK-0111`)
 
 * **Recommended Command:** `/boost`
+* **Restaged:** 1
 
 ```text
 [STEP_ID]
-STEP 59D: Remove `rand = "0.8"` (used solely for `OsRng`) in favor of `getrandom = "0.4"` across `backend_core` to eliminate `getrandom` and `rand_core` duplicates and drop unused `rand`/`rand_chacha`/`ppv-lite86` crates (advances `TASK-0111`).
+STEP 59D: Remove `rand = "0.8"` (used solely for `OsRng`) in favor of `getrandom = "0.4"` across `backend_core` to eliminate active `getrandom` and `rand_core` duplicates and drop unused `rand`/`rand_chacha`/`ppv-lite86` crates from the active build graph (advances `TASK-0111`).
 
 [SCOPE_LOCK]
 ALLOWED_FILES:
@@ -4930,7 +4933,7 @@ FORBIDDEN_SCOPE:
 grep -qE '^aes-gcm = "0\.11"' crates/backend_core/Cargo.toml && grep -qE '^sha2 = "0\.11"' crates/backend_core/Cargo.toml
 
 [MUTATION_SPEC]
-Goal: Remove the unused `rand 0.8` PRNG dependency tree (`rand`, `rand_chacha`, `ppv-lite86`) and deduplicate `getrandom` (`0.4.x`) and `rand_core` (`0.10.x`) to 1 lock entry each while keeping OS CSPRNG error propagation clean and panic-free.
+Goal: Remove the unused `rand 0.8` PRNG dependency tree (`rand`, `rand_chacha`, `ppv-lite86`) and deduplicate `getrandom` (`0.4.x`) and `rand_core` (`0.10.x`) in the active workspace build graph while keeping OS CSPRNG error propagation clean and panic-free.
 
 Contract & Behavior:
   1. `crates/backend_core/Cargo.toml`: remove `rand = "0.8"` and add `getrandom = "0.4"`.
@@ -4938,7 +4941,7 @@ Contract & Behavior:
   3. `crates/backend_core/src/crypto/keys.rs`: replace `OsRng.fill_bytes(&mut *seed)` in `generate_ed25519_keypair` with `getrandom::fill(&mut *seed)`, mapping errors to `TrackerError::KeyringError(...)`.
   4. `crates/backend_core/src/storage/id.rs`: replace `OsRng.next_u32()` in `allocate_next_id` with `getrandom::u32()` without panicking on CSPRNG errors (e.g., propagate CSPRNG `Result` via `allocate_hash_id` or a fallible draw closure returning `Result<u32>` mapped to `TrackerError::ValidationError`), updating unit tests in `id.rs` accordingly while preserving all existing hash-ID redraw and max-attempt behavior.
   5. `crates/backend_core/tests/credential_hygiene.rs`: update `TestCryptoRng` (`ssh_key::rand_core::TryRng` impls) to source bytes/u32/u64 via `getrandom::u32()`, `getrandom::u64()`, and `getrandom::fill(dst)` instead of `rand::rngs::OsRng`.
-  6. `Cargo.lock`: `rand`, `rand_chacha`, and `ppv-lite86` are absent (`0` entries); `getrandom` and `rand_core` appear exactly `1` time each.
+  6. `Cargo.lock`: refresh lockfile so `rand`, `rand_chacha`, and `ppv-lite86` are absent from the active workspace graph (`cargo tree --offline --workspace`), and `getrandom` (`0.4.x`) and `rand_core` (`0.10.x`) have zero active duplicates in `cargo tree --offline -d --workspace`.
 
 Must still work:
   - Vault key generation, AES-256-GCM nonce randomness, Ed25519 SSH keypair generation and passphrase-strip guard tests (`credential_hygiene.rs`), and sequential/hash ID allocation (`storage/id.rs`).
@@ -4948,10 +4951,10 @@ Drops: none
 Tests:
   - `allocate_hash_id_propagates_rng_error` (unit test in `crates/backend_core/src/storage/id.rs`): invoke `allocate_hash_id` with a failing draw closure -> returns `Err(TrackerError::ValidationError(_))` without panicking.
   - Existing `allocate_hash_id_redraws_all_digit_and_taken_ids`, `allocate_hash_id_fails_after_max_attempts_on_repeated_invalid_draws`, and `credential_hygiene.rs` SSH key tests -> all pass.
-  - Lockfile check: `getrandom` count == 1, `rand_core` count == 1, `rand` count == 0, `rand_chacha` count == 0 -> passes.
+  - Active dependency check: `rand`, `rand_chacha`, and `ppv-lite86` are absent from `cargo tree --offline --workspace`, `getrandom` and `rand_core` have zero duplicates in `cargo tree --offline -d --workspace`, and `getrandom v0.4.` is resolved -> passes.
 
 [POST_GATE]
-cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '^getrandom = "0\.4"' crates/backend_core/Cargo.toml && ! grep -qE '^rand\s*=' crates/backend_core/Cargo.toml && grep -qE 'fn allocate_hash_id_propagates_rng_error' crates/backend_core/src/storage/id.rs && [ "$(grep -c '^name = "getrandom"$' Cargo.lock)" -eq 1 ] && [ "$(grep -c '^name = "rand_core"$' Cargo.lock)" -eq 1 ] && [ "$(grep -c '^name = "rand"$' Cargo.lock)" -eq 0 ] && [ "$(grep -c '^name = "rand_chacha"$' Cargo.lock)" -eq 0 ]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '^getrandom = "0\.4"' crates/backend_core/Cargo.toml && ! grep -qE '^rand\s*=' crates/backend_core/Cargo.toml && grep -qE 'fn allocate_hash_id_propagates_rng_error' crates/backend_core/src/storage/id.rs && ! cargo tree --offline --workspace --prefix none --format '{p}' | grep -qE '^(rand|rand_chacha|ppv-lite86) ' && ! cargo tree --offline -d --workspace --prefix none --format '{p}' | grep -qE '^(getrandom|rand_core) ' && cargo tree --offline --workspace --prefix none --format '{p}' | grep -qE '^getrandom v0\.4\.'
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.
