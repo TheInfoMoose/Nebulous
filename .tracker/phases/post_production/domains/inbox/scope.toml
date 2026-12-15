@@ -25,7 +25,7 @@ created_at = "2026-11-20T12:02:00Z"
 [[items.tasks]]
 id = "TASK-0202"
 title = "Update yanked serde (1.0.229 -> >= 1.0.230) in Cargo.lock and prune unused licenses in deny.toml"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-15T04:56:24Z"
 
