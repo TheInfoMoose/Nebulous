@@ -4,18 +4,22 @@ schema_version = 2
 id = "TASK-0204"
 type = "task"
 title = "Align backend_core RustCrypto (aes-gcm 0.11, sha2 0.11) with ssh-key to eliminate 14 crypto duplicates (advances TASK-0111)"
-status = "pending"
+status = "closed"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-12-15T04:56:24Z"
-updated_at = "2026-12-15T11:37:09Z"
+updated_at = "2026-12-15T11:53:45Z"
 source_ref = "STEP 59C"
 
 [effort]
-logged_time_minutes = 388
+logged_time_minutes = 390
 iteration_count = 1
-last_timer_session = "TASK-0204@2026-12-15T05:22:46Z"
+last_timer_session = "TASK-0204@2026-12-15T11:50:58Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-15"
+commit = "2a43eb0"
+summary = "STEP 59C: Align `backend_core` RustCrypto (`aes-gcm 0.11`, `sha2 0.11`) with `ssh-key` (`TASK-0111`) (phased check PASS)"
