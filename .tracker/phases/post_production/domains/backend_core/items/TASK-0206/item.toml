@@ -4,18 +4,22 @@ schema_version = 2
 id = "TASK-0206"
 type = "task"
 title = "Upgrade notify 6 -> 8 and disable unused arboard image-data feature to remove bitflags/mio/miniz_oxide duplicates and windows-sys 0.48.0"
-status = "pending"
+status = "closed"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-12-15T04:56:24Z"
-updated_at = "2026-12-15T11:50:58Z"
+updated_at = "2026-12-15T11:58:52Z"
 source_ref = "STEP 59E"
 
 [effort]
-logged_time_minutes = 13
+logged_time_minutes = 15
 iteration_count = 1
-last_timer_session = "TASK-0206@2026-12-15T11:37:09Z"
+last_timer_session = "TASK-0206@2026-12-15T11:56:52Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-15"
+commit = "13a10fb"
+summary = "STEP 59E: Upgrade `notify` `6` -> `8` (`backend_core`) and disable unused `arboard` `image-data` feature (`nebulous_cli`) (phased check PASS)"
