@@ -91,3 +91,10 @@ title = "Adjust STEP 59C POST_GATE lockfile duplicate check for ratatui-termwiz 
 status = "pending"
 severity = "high"
 created_at = "2026-12-15T05:09:08Z"
+
+[[items.tasks]]
+id = "TASK-0210"
+title = "Fix STEP 59C POST_GATE cargo tree duplicate-crate grep"
+status = "pending"
+severity = "high"
+created_at = "2026-12-15T05:24:51Z"
