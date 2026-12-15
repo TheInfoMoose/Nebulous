@@ -2,8 +2,6 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use rand::{rngs::OsRng, RngCore};
-
 use crate::error::{Result, TrackerError};
 use crate::models::item::is_hash_item_id;
 use crate::models::project::IdScheme;
@@ -73,10 +71,10 @@ impl TrackerStorage {
     pub(crate) fn allocate_hash_id(
         &self,
         item_type: ItemType,
-        mut draw: impl FnMut() -> u32,
+        mut draw: impl FnMut() -> Result<u32>,
     ) -> Result<String> {
         for _ in 0..MAX_HASH_ID_ATTEMPTS {
-            let id = item_type.format_hash_id(draw());
+            let id = item_type.format_hash_id(draw()?);
             if !is_hash_item_id(&id) {
                 continue;
             }
@@ -102,7 +100,13 @@ impl TrackerStorage {
         self.with_write_lock(|_| {
             let mut project = self.read_project()?;
             if project.project.id_scheme == IdScheme::Hash {
-                return self.allocate_hash_id(item_type, || OsRng.next_u32());
+                return self.allocate_hash_id(item_type, || {
+                    getrandom::u32().map_err(|e| {
+                        TrackerError::ValidationError(format!(
+                            "OS CSPRNG failed while allocating hash ID: {e}"
+                        ))
+                    })
+                });
             }
             let scanned = self.scan_max_counters()?;
 
@@ -218,7 +222,7 @@ mod hash_id_tests {
             .allocate_hash_id(ItemType::Bug, || {
                 let val = scripted[calls];
                 calls += 1;
-                val
+                Ok(val)
             })
             .unwrap();
 
@@ -238,7 +242,7 @@ mod hash_id_tests {
         let err = storage
             .allocate_hash_id(ItemType::Bug, || {
                 calls += 1;
-                0x111111
+                Ok(0x111111)
             })
             .unwrap_err();
 
@@ -246,6 +250,31 @@ mod hash_id_tests {
         assert!(
             matches!(err, TrackerError::ValidationError(ref msg) if msg.contains("16 attempts")),
             "expected ValidationError after 16 attempts, got {err:?}"
+        );
+    }
+
+    #[test]
+    fn allocate_hash_id_propagates_rng_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let storage = TrackerStorage::init_standard(dir.path(), "hash-test").unwrap();
+        let mut p = storage.read_project().unwrap();
+        p.project.id_scheme = IdScheme::Hash;
+        storage.write_project(&p).unwrap();
+
+        let mut calls = 0u32;
+        let err = storage
+            .allocate_hash_id(ItemType::Bug, || {
+                calls += 1;
+                Err(TrackerError::ValidationError(
+                    "OS CSPRNG unavailable".to_string(),
+                ))
+            })
+            .unwrap_err();
+
+        assert_eq!(calls, 1);
+        assert!(
+            matches!(err, TrackerError::ValidationError(ref msg) if msg.contains("OS CSPRNG unavailable")),
+            "expected ValidationError from failing draw closure, got {err:?}"
         );
     }
 }

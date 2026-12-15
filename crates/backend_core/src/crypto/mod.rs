@@ -10,7 +10,6 @@ use aes_gcm::{
     Aes256Gcm, Nonce,
 };
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
-use rand::{rngs::OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroize;
@@ -247,7 +246,7 @@ pub fn derive_key_sha256(secret: &[u8], context: &[u8]) -> Zeroizing<[u8; AES256
     key
 }
 
-/// Encrypts `plaintext` with AES-256-GCM using a fresh 96-bit random nonce from [`OsRng`].
+/// Encrypts `plaintext` with AES-256-GCM using a fresh 96-bit random nonce from the OS CSPRNG.
 ///
 /// Output format: `VAULT_HEADER_MAGIC (5B) || nonce (12B) || ciphertext_with_16B_gcm_tag`.
 pub fn encrypt_aes256_gcm(key: &[u8; AES256_KEY_LEN], plaintext: &[u8]) -> Result<Vec<u8>> {
@@ -255,7 +254,9 @@ pub fn encrypt_aes256_gcm(key: &[u8; AES256_KEY_LEN], plaintext: &[u8]) -> Resul
         .map_err(|e| TrackerError::KeyringError(format!("Invalid AES-256-GCM key: {e}")))?;
 
     let mut nonce_bytes = [0u8; GCM_NONCE_LEN];
-    OsRng.fill_bytes(&mut nonce_bytes);
+    getrandom::fill(&mut nonce_bytes).map_err(|e| {
+        TrackerError::KeyringError(format!("Failed to generate AES-256-GCM nonce: {e}"))
+    })?;
     let nonce = Nonce::from(nonce_bytes);
 
     let ciphertext = cipher
@@ -629,7 +630,9 @@ fn load_or_create_vault_master_key(key_path: &Path) -> Result<Zeroizing<[u8; AES
         }
 
         let mut random_seed = Zeroizing::new([0u8; AES256_KEY_LEN]);
-        OsRng.fill_bytes(&mut *random_seed);
+        getrandom::fill(&mut *random_seed).map_err(|e| {
+            TrackerError::KeyringError(format!("Failed to generate vault master key seed: {e}"))
+        })?;
         let encoded = Zeroizing::new(BASE64_STANDARD.encode(*random_seed));
 
         if let Some(parent) = key_path.parent() {

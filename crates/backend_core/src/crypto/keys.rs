@@ -1,7 +1,6 @@
 use std::fs;
 use std::path::Path;
 
-use rand::{rngs::OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use ssh_key::{
     private::{Ed25519Keypair, KeypairData},
@@ -111,7 +110,9 @@ impl KeyPairManager {
             .unwrap_or(&normalized_account);
 
         let mut seed = Zeroizing::new([0u8; 32]);
-        OsRng.fill_bytes(&mut *seed);
+        getrandom::fill(&mut *seed).map_err(|e| {
+            TrackerError::KeyringError(format!("Failed to generate Ed25519 keypair seed: {e}"))
+        })?;
 
         let ed25519_kp = Ed25519Keypair::from_seed(&seed);
 

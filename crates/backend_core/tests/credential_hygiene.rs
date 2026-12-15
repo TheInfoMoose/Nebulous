@@ -617,19 +617,18 @@ fn import_ssh_keypair_with_policy_guards_passphrase_stripping() {
     struct TestCryptoRng;
 
     impl ssh_key::rand_core::TryRng for TestCryptoRng {
-        type Error = std::convert::Infallible;
+        type Error = getrandom::Error;
 
         fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
-            Ok(rand::RngCore::next_u32(&mut rand::rngs::OsRng))
+            getrandom::u32()
         }
 
         fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
-            Ok(rand::RngCore::next_u64(&mut rand::rngs::OsRng))
+            getrandom::u64()
         }
 
         fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
-            rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, dst);
-            Ok(())
+            getrandom::fill(dst)
         }
     }
 
@@ -783,19 +782,18 @@ fn generate_test_openssh_key_pems(seed: u8, passphrase: &str) -> (String, String
     struct TestCryptoRng;
 
     impl ssh_key::rand_core::TryRng for TestCryptoRng {
-        type Error = std::convert::Infallible;
+        type Error = getrandom::Error;
 
         fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
-            Ok(rand::RngCore::next_u32(&mut rand::rngs::OsRng))
+            getrandom::u32()
         }
 
         fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
-            Ok(rand::RngCore::next_u64(&mut rand::rngs::OsRng))
+            getrandom::u64()
         }
 
         fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
-            rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, dst);
-            Ok(())
+            getrandom::fill(dst)
         }
     }
 
