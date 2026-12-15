@@ -60,7 +60,7 @@ created_at = "2026-12-15T04:56:24Z"
 [[items.tasks]]
 id = "TASK-0204"
 title = "Align backend_core RustCrypto (aes-gcm 0.11, sha2 0.11) with ssh-key to eliminate 14 crypto duplicates (advances TASK-0111)"
-status = "open"
+status = "pending"
 severity = "medium"
 created_at = "2026-12-15T04:56:24Z"
 
@@ -84,3 +84,10 @@ title = "Amend STEP 59B POST_GATE lockfile grep for thiserror"
 status = "pending"
 severity = "high"
 created_at = "2026-12-15T05:02:36Z"
+
+[[items.tasks]]
+id = "TASK-0209"
+title = "Adjust STEP 59C POST_GATE lockfile duplicate check for ratatui-termwiz optional sha2 0.10"
+status = "pending"
+severity = "high"
+created_at = "2026-12-15T05:09:08Z"
