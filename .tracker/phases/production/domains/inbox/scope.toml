@@ -106,20 +106,6 @@ severity = "medium"
 created_at = "2026-11-20T12:02:00Z"
 
 [[items.tasks]]
-id = "TASK-0107"
-title = "Check the released .mcpb before you approve publish-registry"
-status = "open"
-severity = "medium"
-created_at = "2026-11-20T12:02:00Z"
-
-[[items.tasks]]
-id = "TASK-0108"
-title = "Verify the registry listing"
-status = "open"
-severity = "medium"
-created_at = "2026-11-20T12:02:00Z"
-
-[[items.tasks]]
 id = "TASK-0115"
 title = "[AUD-30] Resolve workflow & plan drift (994 KB STEPPED_IMPLEMENTATION_PLAN.md, .orrery/ vs .phased/, .gitignore, STEP 43C PRE_GATE)"
 status = "closed"

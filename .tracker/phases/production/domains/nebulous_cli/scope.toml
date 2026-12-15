@@ -117,6 +117,13 @@ status = "open"
 severity = "medium"
 created_at = "2026-12-03T03:04:49Z"
 
+[[items.features]]
+id = "FEAT-0009"
+title = "Add --complete-previous flag to neb stage to mark superseded lifecycle stages completed"
+status = "pending"
+severity = "low"
+created_at = "2026-12-06T18:48:52Z"
+
 [[items.tasks]]
 id = "TASK-0003"
 title = "Watcher rescan, error surfacing, thread join, TUI live reload"

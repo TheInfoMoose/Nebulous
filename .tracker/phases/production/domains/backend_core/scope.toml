@@ -410,6 +410,13 @@ status = "open"
 severity = "medium"
 created_at = "2026-12-03T03:04:49Z"
 
+[[items.features]]
+id = "FEAT-0008"
+title = "Expose lifecycle stage tools (list_stages, set_active_stage, move_item_stage) in neb mcp"
+status = "pending"
+severity = "medium"
+created_at = "2026-12-06T18:48:52Z"
+
 [[items.tasks]]
 id = "TASK-0001"
 title = "MCP framing bounds, JSON-RPC compliance, destructive-tool dry-run, bounded context"
@@ -938,13 +945,6 @@ created_at = "2026-11-25T03:28:23Z"
 [[items.tasks]]
 id = "TASK-0110"
 title = "[AUD-13] Harden vault.key/KDF, zeroize PATs in git_sync, and avoid silently stripping SSH passphrases"
-status = "open"
-severity = "medium"
-created_at = "2026-11-25T03:28:23Z"
-
-[[items.tasks]]
-id = "TASK-0111"
-title = "[AUD-15] Pre-release ssh-key 0.7.0-rc.11 splits RustCrypto stack into dual incompatible versions"
 status = "open"
 severity = "medium"
 created_at = "2026-11-25T03:28:23Z"

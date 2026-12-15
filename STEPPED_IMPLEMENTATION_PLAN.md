@@ -8,6 +8,8 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 **Workflow:** phased
 
+**Nebulous stage:** `post_production`
+
 **Base gate:** `cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
 
 **Forbidden paths:** `/srv/devshare/NovOS`
@@ -22,7 +24,7 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 - **`Neon`** never commits, never edits this file or the forbidden paths, and files bugs and scope lapses as **pending** neb items.
 - **Repeated failures** or a scope lapse defer the step. A step whose PRE_GATE then fails is deferred without running. Too many deferrals (`max(2, ceil(steps/3))`) stop the phase.
 
-**Phase goal (Post-Phase 40):** Paused for `[USER]` `v0.2.0` release and verification (`TASK-0107`, `TASK-0108`).
+**Phase goal (Phase 41):** Remediate the CI-blocking yanked `serde 1.0.229` advisory failure, remove unused license allowances in `deny.toml`, and eliminate all 21 directly removable duplicate-crate warnings and unused dependency artifacts (`thiserror 1`, dual RustCrypto `0.10` stack, `rand 0.8` `OsRng` wrapper, `notify 6` legacy `0.48.x` tree, and unused `arboard` `image-data` codecs) while retaining only strictly necessary upstream transitive dependencies (`STEP 59A`–`STEP 59F`; advances `TASK-0111`).
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = step ID); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -32,6 +34,12 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
+| 1 | **STEP 59A** | `/goal` | Update yanked `serde` (`1.0.229` -> `>= 1.0.230`) in `Cargo.lock` and prune unused licenses in `deny.toml` | `Cargo.lock`, `deny.toml` | — |
+| 2 | **STEP 59B** | `/goal` | Upgrade workspace `thiserror` `1.0` -> `2` and add explicit `.display()` formatting on `TrackerError` `PathBuf` variants | `Cargo.toml`, `Cargo.lock`, `crates/backend_core/src/error.rs` | — |
+| 3 | **STEP 59C** | `/goal` | Align `backend_core` RustCrypto (`aes-gcm 0.11`, `sha2 0.11`) with `ssh-key` to eliminate 14 crypto duplicates (advances `TASK-0111`) | `crates/backend_core/Cargo.toml`, `Cargo.lock`, `crates/backend_core/src/crypto/mod.rs` | — |
+| 4 | **STEP 59D** | `/boost` | Replace `rand = "0.8"` (`OsRng`) with `getrandom = "0.4"` across `backend_core` to eliminate `getrandom`/`rand_core` duplicates and unused `rand` crates (advances `TASK-0111`) | `crates/backend_core/Cargo.toml`, `Cargo.lock`, `crates/backend_core/src/crypto/mod.rs`, `crates/backend_core/src/crypto/keys.rs`, `crates/backend_core/src/storage/id.rs`, `crates/backend_core/tests/credential_hygiene.rs` | STEP 59C |
+| 5 | **STEP 59E** | `/goal` | Upgrade `notify` `6` -> `8` and disable unused `arboard` `image-data` feature to remove `bitflags`/`mio`/`miniz_oxide` duplicates and `windows-sys 0.48.0` | `crates/backend_core/Cargo.toml`, `crates/nebulous_cli/Cargo.toml`, `Cargo.lock`, `crates/backend_core/src/watcher/mod.rs` | — |
+| 6 | **STEP 59F** | `/goal` | Sync `CHANGELOG.md` `[Unreleased]` for Phase 41 supply-chain remediation and run full `--locked` + `cargo deny` gate | `CHANGELOG.md` | STEP 59A, STEP 59B, STEP 59C, STEP 59D, STEP 59E |
 
 ### Completed
 
@@ -356,6 +364,9 @@ Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the c
 
 **Recorded decisions (2026-12-03, Phase 40, user):**
 - **Phase 40 scope:** Surgical 1-step pre-`v0.2.0` Windows CI blocker fix (`STEP 58A`) resolving `git_sync::tests::pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch` (`crates/backend_core/src/git_sync/mod.rs:3435`) failing on `windows-latest` (GitHub Actions run `47119816173`) due to global `core.autocrlf=true`, while keeping `backlog` (`BUG-0068`) and older parked tasks parked until after `v0.2.0`. No `CHANGELOG.md` entry is needed because the fix is test-only.
+
+**Recorded decisions (2026-12-14, Phase 41, user):**
+- **Phase 41 scope:** 6-step post-`v0.2.0` supply-chain and RustSec remediation (`STEP 59A`–`STEP 59F`) resolving the yanked `serde 1.0.229` CI failure, removing unused `deny.toml` license allowances (`Unicode-DFS-2016`, `WTFPL`), and eliminating all 21 directly removable duplicate warnings and unused dependency artifacts (`thiserror 1`, `aes-gcm 0.10`/`sha2 0.10` dual RustCrypto stack, `rand 0.8` `OsRng` wrapper, `notify 6` legacy stack, and unused `arboard` `image-data` feature). The 13 remaining transitive duplicates (`syn`, `foldhash`, `hashbrown`, `windows-sys` `0.59`/`0.60`/`0.61`, `windows-targets`, and 8× `windows_*`) are verified necessary upstream dependencies of active features (`clap`, `ratatui`/`crossterm`, Linux Wayland clipboard via `arboard`/`wl-clipboard-rs`, `fd-lock`, and `keyring 3`) and are intentionally left visible without `[bans].skip` suppression. Advances `TASK-0111` (dual RustCrypto split resolved; `TASK-0111` remains open only for `ssh-key` `0.7.0-rc.11` -> stable `0.7.0`).
 
 **Open before future phases:**
 - None currently open before `v0.2.0` user release steps (`TASK-0107`, `TASK-0108`).
@@ -4745,6 +4756,299 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'core\.autocrlf' crates/backend_core/src/git_sync/mod.rs && grep -qE 'fn pull_repo_with_auth_normal_merge_handles_autocrlf_true' crates/backend_core/src/git_sync/mod.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+## Phase 41 Step Contracts
+
+### STEP 59A: Un-yank `serde` (`1.0.229` -> `>= 1.0.230`) in `Cargo.lock` and prune unused licenses in `deny.toml`
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 59A: Advance yanked `serde`, `serde_core`, and `serde_derive` (`1.0.229` -> `>= 1.0.230`) in `Cargo.lock` and remove unmatched license entries from `deny.toml` so `cargo deny` passes with zero advisory errors and zero license warnings.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - Cargo.lock
+  - deny.toml
+READ_ONLY_REFS:
+  - Cargo.toml:1-25
+  - .github/workflows/ci.yml:51-68
+  - .github/workflows/security.yml:1-23
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify Cargo.toml or any Rust source files. Do not add advisory ignores or `[bans].skip` entries to `deny.toml`. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Resolve the CI-blocking `error[yanked]` failure on `serde`/`serde_core`/`serde_derive` `1.0.229` and eliminate the 2 `warning[license-not-encountered]` warnings in `deny.toml`.
+
+Contract & Behavior:
+  1. `Cargo.lock`: run `cargo update -p serde` so `serde`, `serde_core`, and `serde_derive` resolve to a non-yanked `>= 1.0.230` release without bumping unrelated crates.
+  2. `deny.toml`: remove `"Unicode-DFS-2016"` and `"WTFPL"` from `[licenses].allow`. Keep `[advisories]` (`unmaintained = "workspace"`, `yanked = "deny"`, `ignore = []`), `[bans]` (`multiple-versions = "warn"`, `wildcards = "deny"`, no `skip` entries), `[sources]`, and all other allowed licenses unchanged.
+
+Must still work:
+  - Locked workspace builds and tests (`cargo clippy --locked --workspace --all-targets -- -D warnings`, `cargo test --locked --workspace`).
+  - Serialization/deserialization across `backend_core` and `nebulous_cli` (`toml` and `serde_json`).
+
+Drops: none
+
+Tests:
+  - Lockfile check: verify `serde`, `serde_core`, and `serde_derive` in `Cargo.lock` have no `1.0.229` version and all 3 packages are present -> passes.
+  - Supply-chain gate: `cargo deny check advisories bans licenses sources` -> exits 0 with zero `error[yanked]` and zero `warning[license-not-encountered]`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace && awk '/^\[\[package\]\]/{n="";v=""} /^name = /{n=$3;gsub(/"/,"",n)} /^version = /{v=$3;gsub(/"/,"",v); if(n=="serde"||n=="serde_core"||n=="serde_derive"){if(v=="1.0.229") exit 1; c++}} END{if(c<3) exit 1}' Cargo.lock && ! grep -qE '"(Unicode-DFS-2016|WTFPL)"' deny.toml && cargo deny check advisories bans licenses sources
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 59B: Upgrade workspace `thiserror` `1.0` -> `2` and format `TrackerError` `PathBuf` variants
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 59B: Upgrade `thiserror` from `1.0` to `2` in workspace `Cargo.toml` and update `PathBuf` `#[error(...)]` attributes in `crates/backend_core/src/error.rs` to eliminate duplicate `thiserror` and `thiserror-impl` lock entries.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - Cargo.toml
+  - Cargo.lock
+  - crates/backend_core/src/error.rs
+READ_ONLY_REFS:
+  - crates/backend_core/Cargo.toml:1-43
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not alter `TrackerError` variant names, fields, or user-visible error message text. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Deduplicate `thiserror` and `thiserror-impl` in `Cargo.lock` to a single `2.x` version while preserving every `TrackerError` `Display` message verbatim.
+
+Contract & Behavior:
+  1. `Cargo.toml`: change `[workspace.dependencies]` `thiserror = "1.0"` to `thiserror = "2"`.
+  2. `crates/backend_core/src/error.rs`: update the 5 `PathBuf`-bearing `#[error(...)]` attributes on `TrackerError` (`Io`, `TrackerRootNotFound`, `NoWorkspaceForTui`, `LockTimeout`, `UnsupportedSchema`) to format paths explicitly via `.display()` (required by `thiserror 2`), keeping the rendered `Display` string for every variant character-for-character identical to the current format.
+  3. `Cargo.lock`: refresh lockfile so only one `thiserror` (`2.x`) and one `thiserror-impl` (`2.x`) entry remain.
+
+Must still work:
+  - All existing `TrackerError` unit tests (`toml_deserialize_error_keeps_message`, `unsupported_schema_display_mentions_nebulous_not_cli_binary`) and every `backend_core` / `nebulous_cli` error assertion across the workspace.
+
+Drops: none
+
+Tests:
+  - `pathbuf_error_variants_preserve_display_format` (unit test in `crates/backend_core/src/error.rs`): instantiate `TrackerError::Io`, `TrackerRootNotFound`, `NoWorkspaceForTui`, `LockTimeout`, and `UnsupportedSchema` with a synthetic `PathBuf` (e.g. `example/tracker.toml`) and assert each `.to_string()` matches the exact expected text -> passes.
+  - Lockfile check: `Cargo.lock` has exactly 1 `thiserror` entry and 1 `thiserror-impl` entry -> passes.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '^thiserror = "2"' Cargo.toml && grep -qE 'fn pathbuf_error_variants_preserve_display_format' crates/backend_core/src/error.rs && [ "$(grep -c '^name = "thiserror"$' Cargo.lock)" -eq 1 ] && [ "$(grep -c '^name = "thiserror-impl"$' Cargo.lock)" -eq 1 ]
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 59C: Align `backend_core` RustCrypto (`aes-gcm 0.11`, `sha2 0.11`) with `ssh-key` (`TASK-0111`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 59C: Upgrade `aes-gcm` (`0.10` -> `0.11`) and `sha2` (`0.10` -> `0.11`) in `backend_core` to align with `ssh-key` and eliminate 14 duplicate RustCrypto crates in `Cargo.lock` (advances `TASK-0111`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/Cargo.toml
+  - Cargo.lock
+  - crates/backend_core/src/crypto/mod.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/lib.rs:435-465 (crypto round-trip tests)
+  - crates/backend_core/tests/credential_hygiene.rs:1-120
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not remove `rand` in this step (handled in STEP 59D). Do not change `VAULT_HEADER_MAGIC`, `VAULT_KDF_CONTEXT`, `derive_key_sha256`, `encrypt_aes256_gcm`, or `decrypt_aes256_gcm` signatures or wire format. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Eliminate the 14 duplicate RustCrypto crates (`aead`, `aes`, `aes-gcm`, `block-buffer`, `cipher`, `cpufeatures`, `crypto-common`, `ctr`, `digest`, `ghash`, `inout`, `polyval`, `sha2`, `universal-hash`) from `Cargo.lock` while keeping `vault.enc` encryption and SHA-256 KDF byte-for-byte compatible with existing vaults.
+
+Contract & Behavior:
+  1. `crates/backend_core/Cargo.toml`: upgrade `aes-gcm = "0.10"` -> `aes-gcm = "0.11"` and `sha2 = "0.10"` -> `sha2 = "0.11"`.
+  2. `crates/backend_core/src/crypto/mod.rs`:
+     - Migrate `encrypt_aes256_gcm` and `decrypt_aes256_gcm` to `aes-gcm 0.11` (`Nonce::from([u8; GCM_NONCE_LEN])` instead of `Nonce::from_slice`, converting the 12-byte slice on decrypt without `.unwrap()`/`.expect()`).
+     - Keep `VAULT_HEADER_MAGIC` (`b"NEBV\x01"`), `VAULT_KDF_CONTEXT`, `derive_key_sha256`, `encrypt_aes256_gcm`, and `decrypt_aes256_gcm` public signatures, error variants (`TrackerError::KeyringError`), and output wire format unchanged.
+  3. `Cargo.lock`: refresh lockfile so all 14 RustCrypto crates (`aead`, `aes`, `aes-gcm`, `block-buffer`, `cipher`, `cpufeatures`, `crypto-common`, `ctr`, `digest`, `ghash`, `inout`, `polyval`, `sha2`, `universal-hash`) have exactly 1 entry each.
+
+Must still work:
+  - Decryption of existing `NEBV\x01` and legacy headerless AES-256-GCM vault payloads, tampered-tag rejection, wrong-key rejection, and all `SecureStorage` / `credential_hygiene` tests.
+
+Drops: none
+
+Tests:
+  - `aes256_gcm_and_sha256_kdf_preserve_wire_format_vector` (unit test in `crates/backend_core/src/crypto/mod.rs`): verify `derive_key_sha256(b"test-secret", b"test-context")` produces the exact deterministic 32-byte SHA-256 digest of `b"test-context\x00test-secret"`, verify `decrypt_aes256_gcm` decrypts a fixed known-good `NEBV\x01 || 12B nonce || ciphertext+16B tag` vector produced under AES-256-GCM, and verify `encrypt_aes256_gcm` output begins with `b"NEBV\x01"` and has length `5 + 12 + plaintext.len() + 16` -> passes.
+  - Lockfile check: every one of the 14 RustCrypto crates appears exactly once in `Cargo.lock` -> passes.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '^aes-gcm = "0\.11"' crates/backend_core/Cargo.toml && grep -qE '^sha2 = "0\.11"' crates/backend_core/Cargo.toml && grep -qE 'fn aes256_gcm_and_sha256_kdf_preserve_wire_format_vector' crates/backend_core/src/crypto/mod.rs && for c in aead aes aes-gcm block-buffer cipher cpufeatures crypto-common ctr digest ghash inout polyval sha2 universal-hash; do [ "$(grep -c "^name = \"$c\"$" Cargo.lock)" -eq 1 ] || exit 1; done
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 59D: Replace `rand = "0.8"` (`OsRng`) with `getrandom = "0.4"` across `backend_core` (`TASK-0111`)
+
+* **Recommended Command:** `/boost`
+
+```text
+[STEP_ID]
+STEP 59D: Remove `rand = "0.8"` (used solely for `OsRng`) in favor of `getrandom = "0.4"` across `backend_core` to eliminate `getrandom` and `rand_core` duplicates and drop unused `rand`/`rand_chacha`/`ppv-lite86` crates (advances `TASK-0111`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/Cargo.toml
+  - Cargo.lock
+  - crates/backend_core/src/crypto/mod.rs
+  - crates/backend_core/src/crypto/keys.rs
+  - crates/backend_core/src/storage/id.rs
+  - crates/backend_core/tests/credential_hygiene.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/error.rs:1-97
+  - crates/backend_core/src/lib.rs:600-710 (SSH keypair tests)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not introduce `.unwrap()` or `.expect()` on CSPRNG calls in production code (`src/`). Do not change `SshKeyPairRecord`, `KeyPairManager`, `SecureStorage`, or `TrackerStorage::allocate_next_id` public signatures. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+grep -qE '^aes-gcm = "0\.11"' crates/backend_core/Cargo.toml && grep -qE '^sha2 = "0\.11"' crates/backend_core/Cargo.toml
+
+[MUTATION_SPEC]
+Goal: Remove the unused `rand 0.8` PRNG dependency tree (`rand`, `rand_chacha`, `ppv-lite86`) and deduplicate `getrandom` (`0.4.x`) and `rand_core` (`0.10.x`) to 1 lock entry each while keeping OS CSPRNG error propagation clean and panic-free.
+
+Contract & Behavior:
+  1. `crates/backend_core/Cargo.toml`: remove `rand = "0.8"` and add `getrandom = "0.4"`.
+  2. `crates/backend_core/src/crypto/mod.rs`: replace `OsRng.fill_bytes(...)` in `encrypt_aes256_gcm` and `load_or_create_vault_master_key` with `getrandom::fill(...)`, mapping errors to `TrackerError::KeyringError(...)`. Update doc comments referencing `OsRng` if needed.
+  3. `crates/backend_core/src/crypto/keys.rs`: replace `OsRng.fill_bytes(&mut *seed)` in `generate_ed25519_keypair` with `getrandom::fill(&mut *seed)`, mapping errors to `TrackerError::KeyringError(...)`.
+  4. `crates/backend_core/src/storage/id.rs`: replace `OsRng.next_u32()` in `allocate_next_id` with `getrandom::u32()` without panicking on CSPRNG errors (e.g., propagate CSPRNG `Result` via `allocate_hash_id` or a fallible draw closure returning `Result<u32>` mapped to `TrackerError::ValidationError`), updating unit tests in `id.rs` accordingly while preserving all existing hash-ID redraw and max-attempt behavior.
+  5. `crates/backend_core/tests/credential_hygiene.rs`: update `TestCryptoRng` (`ssh_key::rand_core::TryRng` impls) to source bytes/u32/u64 via `getrandom::u32()`, `getrandom::u64()`, and `getrandom::fill(dst)` instead of `rand::rngs::OsRng`.
+  6. `Cargo.lock`: `rand`, `rand_chacha`, and `ppv-lite86` are absent (`0` entries); `getrandom` and `rand_core` appear exactly `1` time each.
+
+Must still work:
+  - Vault key generation, AES-256-GCM nonce randomness, Ed25519 SSH keypair generation and passphrase-strip guard tests (`credential_hygiene.rs`), and sequential/hash ID allocation (`storage/id.rs`).
+
+Drops: none
+
+Tests:
+  - `allocate_hash_id_propagates_rng_error` (unit test in `crates/backend_core/src/storage/id.rs`): invoke `allocate_hash_id` with a failing draw closure -> returns `Err(TrackerError::ValidationError(_))` without panicking.
+  - Existing `allocate_hash_id_redraws_all_digit_and_taken_ids`, `allocate_hash_id_fails_after_max_attempts_on_repeated_invalid_draws`, and `credential_hygiene.rs` SSH key tests -> all pass.
+  - Lockfile check: `getrandom` count == 1, `rand_core` count == 1, `rand` count == 0, `rand_chacha` count == 0 -> passes.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '^getrandom = "0\.4"' crates/backend_core/Cargo.toml && ! grep -qE '^rand\s*=' crates/backend_core/Cargo.toml && grep -qE 'fn allocate_hash_id_propagates_rng_error' crates/backend_core/src/storage/id.rs && [ "$(grep -c '^name = "getrandom"$' Cargo.lock)" -eq 1 ] && [ "$(grep -c '^name = "rand_core"$' Cargo.lock)" -eq 1 ] && [ "$(grep -c '^name = "rand"$' Cargo.lock)" -eq 0 ] && [ "$(grep -c '^name = "rand_chacha"$' Cargo.lock)" -eq 0 ]
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 59E: Upgrade `notify` `6` -> `8` (`backend_core`) and disable unused `arboard` `image-data` feature (`nebulous_cli`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 59E: Upgrade `notify` from `6` to `8` in `backend_core` and set `default-features = false` on both `arboard` declarations in `nebulous_cli` to eliminate `bitflags`, `mio`, and `miniz_oxide` duplicates plus the legacy `windows-sys 0.48.0` tree and unused image codecs.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/Cargo.toml
+  - crates/nebulous_cli/Cargo.toml
+  - Cargo.lock
+  - crates/backend_core/src/watcher/mod.rs
+READ_ONLY_REFS:
+  - crates/nebulous_cli/src/clipboard.rs:1-146
+  - crates/backend_core/src/error.rs:120-124
+  - crates/backend_core/tests/workflow_integration.rs:730-775
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not remove Linux `wayland-data-control` from `arboard`. Do not alter `TrackerWatcher` public API or event-filtering semantics. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Remove unused `arboard` image-decoding dependencies (`image`, `png`, `tiff`, `flate2`, `miniz_oxide`) and the legacy `notify 6` stack (`inotify 0.9`, `bitflags 1.3.2`, `mio 0.8.11`, `windows-sys 0.48.0`, and `windows-* 0.48.5`), while keeping filesystem watching and cross-platform text clipboard copy (including Linux Wayland `wayland-data-control`) working identically.
+
+Contract & Behavior:
+  1. `crates/backend_core/Cargo.toml`: upgrade `notify = "6"` -> `notify = "8"`.
+  2. `crates/backend_core/src/watcher/mod.rs`: adapt any minor `notify 8` import/type differences if needed (zero behavior changes to `TrackerWatcher`, atomic-temp filtering, debounce, or shutdown).
+  3. `crates/nebulous_cli/Cargo.toml`: set `default-features = false` on **both** `arboard` declarations (`[dependencies]` `arboard = { version = "3", default-features = false }` and `[target.'cfg(target_os = "linux")'.dependencies]` `arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }`) so Cargo feature unification does not re-enable `image-data` on Linux.
+  4. `Cargo.lock`: refresh lockfile so `bitflags` == 1, `mio` == 1, `miniz_oxide` == 0, `image` == 0, and no `windows-sys 0.48.0` entry remains.
+
+Must still work:
+  - `TrackerWatcher` live-reload integration tests in `crates/backend_core/tests/workflow_integration.rs` and unit tests in `crates/backend_core/src/watcher/mod.rs`.
+  - `nebulous_cli` text clipboard copy (`arboard::Clipboard::new().and_then(|mut cb| cb.set_text(...))`) and OSC 52 fallback tests in `crates/nebulous_cli/src/clipboard.rs`.
+
+Drops: none
+
+Tests:
+  - Existing `TrackerWatcher` tests (`crates/backend_core/src/watcher/mod.rs` and `workflow_integration.rs`) and `clipboard.rs` tests -> all pass.
+  - Lockfile check: `bitflags` == 1, `mio` == 1, `miniz_oxide` == 0, `image` == 0, and zero `windows-sys 0.48.0` entries in `Cargo.lock` -> passes.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '^notify = "8"' crates/backend_core/Cargo.toml && [ "$(grep -cE '^arboard = .*default-features = false' crates/nebulous_cli/Cargo.toml)" -eq 2 ] && [ "$(grep -c '^name = "bitflags"$' Cargo.lock)" -eq 1 ] && [ "$(grep -c '^name = "mio"$' Cargo.lock)" -eq 1 ] && [ "$(grep -c '^name = "miniz_oxide"$' Cargo.lock)" -eq 0 ] && [ "$(grep -c '^name = "image"$' Cargo.lock)" -eq 0 ] && awk '/^\[\[package\]\]/{n="";v=""} /^name = /{n=$3;gsub(/"/,"",n)} /^version = /{v=$3;gsub(/"/,"",v); if(n=="windows-sys" && v=="0.48.0") exit 1}' Cargo.lock
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 59F: Update `CHANGELOG.md` `[Unreleased]` for Phase 41 and run full `--locked` + `cargo deny` gate
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 59F: Record Phase 41 supply-chain remediation in `CHANGELOG.md` `[Unreleased]` and verify full CI parity (`--locked` clippy/tests and `cargo deny check advisories bans licenses sources`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - CHANGELOG.md
+READ_ONLY_REFS:
+  - Cargo.toml:1-25
+  - crates/backend_core/Cargo.toml:1-43
+  - crates/nebulous_cli/Cargo.toml:1-34
+  - deny.toml:1-42
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not alter released `## [0.2.0]` or `## [0.1.0]` sections. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+grep -qE '^thiserror = "2"' Cargo.toml && grep -qE '^aes-gcm = "0\.11"' crates/backend_core/Cargo.toml && grep -qE '^getrandom = "0\.4"' crates/backend_core/Cargo.toml && grep -qE '^notify = "8"' crates/backend_core/Cargo.toml && [ "$(grep -cE '^arboard = .*default-features = false' crates/nebulous_cli/Cargo.toml)" -eq 2 ]
+
+[MUTATION_SPEC]
+Goal: Document Phase 41 supply-chain and dependency-hygiene improvements under `CHANGELOG.md` `## [Unreleased]` and verify the full workspace passes locked builds, tests, neutrality checks, and `cargo deny`.
+
+Contract & Behavior:
+  1. `CHANGELOG.md`: under `## [Unreleased]`, add concise entries (under `### Changed` and/or `### Security`) covering:
+     - Updating yanked `serde` (`1.0.229` -> `>= 1.0.230`) and removing unused license entries from `deny.toml`.
+     - Aligning `backend_core` on `thiserror 2`, `aes-gcm 0.11`, `sha2 0.11`, `getrandom 0.4` (replacing `rand 0.8`), and `notify 8`.
+     - Disabling `arboard`'s unused default `image-data` feature in `nebulous_cli`.
+  2. Keep all released sections (`## [0.2.0]`, `## [0.1.0]`) untouched and respect `scripts/check-neutral.sh`.
+
+Must still work:
+  - `scripts/check-neutral.sh`, `cargo clippy --locked --workspace --all-targets -- -D warnings`, `cargo test --locked --workspace`, and `cargo deny check advisories bans licenses sources`.
+
+Drops: none
+
+Tests:
+  - Full CI parity verification: `cargo fmt --all -- --check`, locked `clippy`/`test`, `bash scripts/check-neutral.sh`, and `cargo deny check advisories bans licenses sources` -> all exit 0.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace && bash scripts/check-neutral.sh && cargo deny check advisories bans licenses sources && grep -qE 'serde.*1\.0\.230|serde.*yanked' CHANGELOG.md
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

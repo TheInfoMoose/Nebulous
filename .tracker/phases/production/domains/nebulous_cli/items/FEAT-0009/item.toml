@@ -1,0 +1,17 @@
+[item]
+id = "FEAT-0009"
+type = "feature"
+title = "Add --complete-previous flag to neb stage to mark superseded lifecycle stages completed"
+status = "pending"
+severity = "low"
+scope_ref = "nebulous_cli"
+created_at = "2026-12-06T18:48:52Z"
+updated_at = "2026-12-06T18:48:52Z"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []
