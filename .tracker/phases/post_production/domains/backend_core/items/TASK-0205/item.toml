@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0205"
 type = "task"
 title = 'Replace rand = "0.8" (OsRng) with getrandom = "0.4" across backend_core to eliminate getrandom/rand_core duplicates and unused rand crates (advances TASK-0111)'
-status = "pending"
+status = "closed"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-12-15T04:56:24Z"
-updated_at = "2026-12-15T11:37:08Z"
+updated_at = "2026-12-15T11:56:52Z"
 source_ref = "STEP 59D"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 3
 iteration_count = 1
+last_timer_session = "TASK-0205@2026-12-15T11:53:45Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-15"
+commit = "d2e506e"
+summary = 'STEP 59D: Replace `rand = "0.8"` (`OsRng`) with `getrandom = "0.4"` across `backend_core` (`TASK-0111`) (phased check PASS)'

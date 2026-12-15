@@ -67,7 +67,7 @@ created_at = "2026-12-15T04:56:24Z"
 [[items.tasks]]
 id = "TASK-0205"
 title = 'Replace rand = "0.8" (OsRng) with getrandom = "0.4" across backend_core to eliminate getrandom/rand_core duplicates and unused rand crates (advances TASK-0111)'
-status = "pending"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-15T04:56:24Z"
 
