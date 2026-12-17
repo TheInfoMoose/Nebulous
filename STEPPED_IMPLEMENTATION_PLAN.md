@@ -8,7 +8,7 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 **Workflow:** phased
 
-**Nebulous stage:** `post_production`
+**Nebulous stage:** `production`
 
 **Base gate:** `cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
 
@@ -24,7 +24,7 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 - **`Neon`** never commits, never edits this file or the forbidden paths, and files bugs and scope lapses as **pending** neb items.
 - **Repeated failures** or a scope lapse defer the step. A step whose PRE_GATE then fails is deferred without running. Too many deferrals (`max(2, ceil(steps/3))`) stop the phase.
 
-**Phase goal (Phase 41):** Remediate the CI-blocking yanked `serde 1.0.229` advisory failure, remove unused license allowances in `deny.toml`, and eliminate all 21 directly removable duplicate-crate warnings and unused dependency artifacts (`thiserror 1`, dual RustCrypto `0.10` stack, `rand 0.8` `OsRng` wrapper, `notify 6` legacy `0.48.x` tree, and unused `arboard` `image-data` codecs) while retaining only strictly necessary upstream transitive dependencies (`STEP 59A`–`STEP 59F`; advances `TASK-0111`).
+**Phase goal (Phase 42):** Implement the two lifecycle stage management features—`--complete-previous` on `neb stage` / `neb phase use` (`ActivePhaseChange` + `TrackerStorage::set_active_phase_with_options`, `FEAT-0009`) and three lifecycle stage MCP tools (`list_stages`, `set_active_stage`, `move_item_stage` with `dry_run: true` defaults on mutations, `FEAT-0008`)—and synchronize CLI/MCP documentation and `CHANGELOG.md` (`STEP 60A`–`STEP 60D`).
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = step ID); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -34,12 +34,10 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 59A** | `/goal` | Update yanked `serde` (`1.0.229` -> `>= 1.0.230`) in `Cargo.lock` and prune unused licenses in `deny.toml` | `Cargo.lock`, `deny.toml` | — |
-| 2 | **STEP 59B** | `/goal` | Upgrade workspace `thiserror` `1.0` -> `2` and add explicit `.display()` formatting on `TrackerError` `PathBuf` variants | `Cargo.toml`, `Cargo.lock`, `crates/backend_core/src/error.rs` | — |
-| 3 | **STEP 59C** | `/goal` | Align `backend_core` RustCrypto (`aes-gcm 0.11`, `sha2 0.11`) with `ssh-key` to eliminate 14 crypto duplicates (advances `TASK-0111`) | `crates/backend_core/Cargo.toml`, `Cargo.lock`, `crates/backend_core/src/crypto/mod.rs` | — |
-| 4 | **STEP 59D** | `/boost` | Replace `rand = "0.8"` (`OsRng`) with `getrandom = "0.4"` across `backend_core` to eliminate `getrandom`/`rand_core` duplicates and unused `rand` crates (advances `TASK-0111`) | `crates/backend_core/Cargo.toml`, `Cargo.lock`, `crates/backend_core/src/crypto/mod.rs`, `crates/backend_core/src/crypto/keys.rs`, `crates/backend_core/src/storage/id.rs`, `crates/backend_core/tests/credential_hygiene.rs` | STEP 59C |
-| 5 | **STEP 59E** | `/goal` | Upgrade `notify` `6` -> `8` and disable unused `arboard` `image-data` feature to remove `bitflags`/`mio`/`miniz_oxide` duplicates and `windows-sys 0.48.0` | `crates/backend_core/Cargo.toml`, `crates/nebulous_cli/Cargo.toml`, `Cargo.lock`, `crates/backend_core/src/watcher/mod.rs` | — |
-| 6 | **STEP 59F** | `/goal` | Sync `CHANGELOG.md` `[Unreleased]` for Phase 41 supply-chain remediation and run full `--locked` + `cargo deny` gate | `CHANGELOG.md` | STEP 59A, STEP 59B, STEP 59C, STEP 59D, STEP 59E |
+| 1 | **STEP 60A** | `/goal` | Add `ActivePhaseChange` and `TrackerStorage::set_active_phase_with_options` (`complete_previous`) in `backend_core` (advances `FEAT-0009`, `FEAT-0008`) | `crates/backend_core/src/workflow/lifecycle.rs`, `crates/backend_core/src/workflow/mod.rs`, `crates/backend_core/src/lib.rs`, `crates/backend_core/tests/workflow_integration.rs` | — |
+| 2 | **STEP 60B** | `/goal` | Add `--complete-previous` flag to `neb stage` and `neb phase use` in `nebulous_cli` (advances `FEAT-0009`) | `crates/nebulous_cli/src/args.rs`, `crates/nebulous_cli/src/commands/mod.rs`, `crates/nebulous_cli/src/lib.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | STEP 60A |
+| 3 | **STEP 60C** | `/boost` | Expose `list_stages`, `set_active_stage`, and `move_item_stage` MCP tools in `McpServer` (`24 -> 27` tools; advances `FEAT-0008`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | STEP 60A |
+| 4 | **STEP 60D** | `/goal` | Document `--complete-previous` and the 3 lifecycle stage MCP tools in `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, and `CHANGELOG.md` | `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, `CHANGELOG.md` | STEP 60B, STEP 60C |
 
 ### Completed
 
@@ -305,6 +303,12 @@ Rows 1–12 are recorded from git history; their `POST_GATE`s weren't re-run whe
 | **STEP 57C** | **COMPLETED** (`f5c7f31`) | `/goal` | Roll back written `nebulous.component.toml` files in `ingest_project_directory` when a later manifest write or `write_project` fails (`BUG-0067` closed; `TASK-0199` closed) | `crates/backend_core/src/ingestion/mod.rs` |
 | **STEP 57D** | **COMPLETED** (`a355888`) | `/goal` | Update `CHANGELOG.md` `[Unreleased]` for Phase 39 hardening fixes (`TASK-0200` closed) | `CHANGELOG.md` |
 | **STEP 58A** | **COMPLETED** (`00f9027`) | `/goal` | Fix Windows CI `core.autocrlf` failure in `pull_repo_with_auth_normal_merge_rejects_concurrent_branch_switch` and add `core.autocrlf = "true"` regression test (`TASK-0201` closed) | `crates/backend_core/src/git_sync/mod.rs` |
+| **STEP 59A** | **COMPLETED** (`70d2569`) | `/goal` | Update yanked `serde` (`1.0.229` -> `>= 1.0.230`) in `Cargo.lock` and prune unused licenses in `deny.toml` (`TASK-0202` closed) | `Cargo.lock`, `deny.toml` |
+| **STEP 59B** | **COMPLETED** (`d8cbb6c`) | `/goal` | Upgrade workspace `thiserror` `1.0` -> `2` and add explicit `.display()` formatting on `TrackerError` `PathBuf` variants (`TASK-0203` closed) | `Cargo.toml`, `Cargo.lock`, `crates/backend_core/src/error.rs` |
+| **STEP 59C** | **COMPLETED** (`2a43eb0`) | `/goal` | Align `backend_core` RustCrypto (`aes-gcm 0.11`, `sha2 0.11`) with `ssh-key` to eliminate 14 crypto duplicates (`TASK-0204` closed; advances `TASK-0111`) | `crates/backend_core/Cargo.toml`, `Cargo.lock`, `crates/backend_core/src/crypto/mod.rs` |
+| **STEP 59D** | **COMPLETED** (`d2e506e`) | `/boost` | Replace `rand = "0.8"` (`OsRng`) with `getrandom = "0.4"` across `backend_core` to eliminate `getrandom`/`rand_core` duplicates and unused `rand` crates (`TASK-0205` closed; advances `TASK-0111`) | `crates/backend_core/Cargo.toml`, `Cargo.lock`, `crates/backend_core/src/crypto/mod.rs`, `crates/backend_core/src/crypto/keys.rs`, `crates/backend_core/src/storage/id.rs`, `crates/backend_core/tests/credential_hygiene.rs` |
+| **STEP 59E** | **COMPLETED** (`13a10fb`) | `/goal` | Upgrade `notify` `6` -> `8` and disable unused `arboard` `image-data` feature to remove `bitflags`/`mio`/`miniz_oxide` duplicates and `windows-sys 0.48.0` (`TASK-0206` closed) | `crates/backend_core/Cargo.toml`, `crates/nebulous_cli/Cargo.toml`, `Cargo.lock`, `crates/backend_core/src/watcher/mod.rs` |
+| **STEP 59F** | **COMPLETED** (`818b511`) | `/goal` | Sync `CHANGELOG.md` `[Unreleased]` for Phase 41 supply-chain remediation and run full `--locked` + `cargo deny` gate (`TASK-0207` closed) | `CHANGELOG.md` |
 
 
 ### Future phases
@@ -367,6 +371,9 @@ Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the c
 
 **Recorded decisions (2026-12-14, Phase 41, user):**
 - **Phase 41 scope:** 6-step post-`v0.2.0` supply-chain and RustSec remediation (`STEP 59A`–`STEP 59F`) resolving the yanked `serde 1.0.229` CI failure, removing unused `deny.toml` license allowances (`Unicode-DFS-2016`, `WTFPL`), and eliminating all 21 directly removable duplicate warnings and unused dependency artifacts (`thiserror 1`, `aes-gcm 0.10`/`sha2 0.10` dual RustCrypto stack, `rand 0.8` `OsRng` wrapper, `notify 6` legacy stack, and unused `arboard` `image-data` feature). The 13 remaining transitive duplicates (`syn`, `foldhash`, `hashbrown`, `windows-sys` `0.59`/`0.60`/`0.61`, `windows-targets`, and 8× `windows_*`) are verified necessary upstream dependencies of active features (`clap`, `ratatui`/`crossterm`, Linux Wayland clipboard via `arboard`/`wl-clipboard-rs`, `fd-lock`, and `keyring 3`) and are intentionally left visible without `[bans].skip` suppression. Advances `TASK-0111` (dual RustCrypto split resolved; `TASK-0111` remains open only for `ssh-key` `0.7.0-rc.11` -> stable `0.7.0`).
+
+**Recorded decisions (2026-12-16, Phase 42, user):**
+- **Phase 42 scope & lifecycle stage transition:** Transition active Nebulous stage `post_production -> production` to open the next feature cycle (`v0.3.0` work) implementing `FEAT-0008` (MCP `list_stages`, `set_active_stage`, `move_item_stage` tools with `dry_run: true` defaults on mutations) and `FEAT-0009` (`--complete-previous` on `neb stage` and `neb phase use` backed by `ActivePhaseChange` and `TrackerStorage::set_active_phase_with_options`), plus docs and `CHANGELOG.md` sync (`STEP 60A`–`STEP 60D`). Keep `backlog` items (`TASK-0212`, `BUG-0068`) and older parked maintenance/refactor tasks (`TASK-0085`, `TASK-0086`, `TASK-0094`, `TASK-0110`, `TASK-0111`, `TASK-0113`, `TASK-0116`) parked for later phases.
 
 **Open before future phases:**
 - None currently open before `v0.2.0` user release steps (`TASK-0107`, `TASK-0108`).
@@ -5053,6 +5060,276 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace && bash scripts/check-neutral.sh && cargo deny check advisories bans licenses sources && grep -qE 'serde.*1\.0\.230|serde.*yanked' CHANGELOG.md
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+## Phase 42 Step Contracts
+
+### STEP 60A: Add `ActivePhaseChange` and `TrackerStorage::set_active_phase_with_options` (`complete_previous`) in `backend_core`
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 60A: Add `ActivePhaseChange` and `TrackerStorage::set_active_phase_with_options(phase_id, complete_previous)` in `backend_core` so switching active stages can optionally mark the superseded stage `completed` and reopen previously completed target stages (`FEAT-0009`, `FEAT-0008`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/workflow/lifecycle.rs
+  - crates/backend_core/src/workflow/mod.rs
+  - crates/backend_core/src/lib.rs
+  - crates/backend_core/tests/workflow_integration.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/models/phase.rs:11-186 (CANONICAL_PHASES, resolve_phase_alias, canonical_phase_title, PhaseStatus, PhaseMetadata)
+  - crates/backend_core/src/storage/mod.rs:421-430 (ensure_canonical_phase_if_missing)
+  - crates/backend_core/src/workflow/lifecycle.rs:871-886 (set_active_phase)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not change the signature or return type of `TrackerStorage::set_active_phase`. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Provide a write-locked backend API (`TrackerStorage::set_active_phase_with_options`) returning `ActivePhaseChange` so CLI and MCP callers can switch active stages, optionally mark the superseded active stage `completed` (recording `end_date`), and cleanly reopen a `completed` target stage to `in_progress`.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/workflow/lifecycle.rs`:
+     - Define `#[derive(Debug, Clone, PartialEq, Eq)] pub struct ActivePhaseChange` with public fields:
+       - `pub project: ProjectManifest`
+       - `pub previous_phase: String`
+       - `pub active_phase: String`
+       - `pub active_phase_title: String`
+       - `pub active_phase_status: PhaseStatus`
+       - `pub completed_previous_phase: Option<String>`
+     - Add `pub fn set_active_phase_with_options(&self, phase_id: &str, complete_previous: bool) -> Result<ActivePhaseChange>` on `TrackerStorage`, running inside a single `self.with_write_lock(|_| { ... })`:
+       a. Resolve `resolved = self.ensure_canonical_phase_if_missing(phase_id)?` and read `mut target_manifest = self.read_phase(&resolved)?` BEFORE mutating any existing phase or `project.toml` (so an invalid identifier or missing non-canonical phase returns `Err(ValidationError | NotFound)` with zero side effects on the current stage or `project.toml`).
+       b. Read `mut project = self.read_project()?` and capture `previous_phase = project.project.active_phase.clone()`.
+       c. When `complete_previous && previous_phase != resolved` and `self.phase_toml_path(&previous_phase)?.is_file()`: read `previous_phase`'s `PhaseManifest` BEFORE writing anything; if its status is not already `PhaseStatus::Completed`, set `status = PhaseStatus::Completed` and `end_date = Some(today_date_string())`, write `previous_phase`'s `phase.toml`, and record `completed_previous_phase = Some(previous_phase.clone())`. If `previous_phase == resolved`, missing on disk, or already `PhaseStatus::Completed`, leave it untouched and set `completed_previous_phase = None`.
+       d. If `target_manifest.phase.status` is `PhaseStatus::Planned` or `PhaseStatus::Completed`, set `target_manifest.phase.status = PhaseStatus::InProgress`, clear `target_manifest.phase.end_date = None`, and write `resolved`'s `phase.toml`. Leave `PhaseStatus::InProgress` and `PhaseStatus::Blocked` unchanged.
+       e. Set `project.project.active_phase = resolved.clone()`, write `project.toml`, and return `ActivePhaseChange`.
+     - Update `pub fn set_active_phase(&self, phase_id: &str) -> Result<ProjectManifest>` to delegate to `self.set_active_phase_with_options(phase_id, false).map(|change| change.project)`.
+  2. `crates/backend_core/src/workflow/mod.rs` and `crates/backend_core/src/lib.rs`:
+     - Re-export `ActivePhaseChange` alongside `StartedWork` and `StatusChange` in `workflow/mod.rs` and the crate root `lib.rs`.
+
+Must still work:
+  - All existing `set_active_phase` callers (including canonical aliases `pre`/`prod`/`post`/`1`/`2`/`3`, custom phases, and unknown-key preservation in `project.toml` verified in `storage_integration.rs`).
+  - Existing `workflow_integration.rs` cross-stage tests.
+
+Drops: none
+
+Tests:
+  - `set_active_phase_with_options_completes_previous_and_reopens_completed` in `crates/backend_core/tests/workflow_integration.rs`: `TrackerStorage::init_standard` (`pre_production` active, `InProgress`) -> `set_active_phase_with_options("prod", true)` returns `previous_phase == "pre_production"`, `active_phase == "production"`, `active_phase_status == PhaseStatus::InProgress`, `completed_previous_phase == Some("pre_production")`, and `read_phase("pre_production")` has `status == PhaseStatus::Completed` and `end_date.is_some()`; calling `set_active_phase_with_options("prod", true)` again returns `completed_previous_phase == None` and keeps `production` `InProgress`; calling `set_active_phase_with_options("pre", false)` reopens `pre_production` to `PhaseStatus::InProgress` with `end_date == None` while keeping `production` `InProgress`.
+  - `set_active_phase_with_options_unknown_phase_leaves_previous_unchanged` in `crates/backend_core/tests/workflow_integration.rs`: calling `set_active_phase_with_options("no_such_stage", true)` returns `Err(TrackerError::NotFound { .. })`, leaves `project.active_phase == "pre_production"`, and leaves `pre_production` at `PhaseStatus::InProgress` with `end_date == None`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'pub struct ActivePhaseChange' crates/backend_core/src/workflow/lifecycle.rs && grep -qE 'pub fn set_active_phase_with_options\(' crates/backend_core/src/workflow/lifecycle.rs && grep -qE 'ActivePhaseChange' crates/backend_core/src/lib.rs && grep -qE 'fn set_active_phase_with_options_completes_previous_and_reopens_completed' crates/backend_core/tests/workflow_integration.rs && grep -qE 'fn set_active_phase_with_options_unknown_phase_leaves_previous_unchanged' crates/backend_core/tests/workflow_integration.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 60B: Add `--complete-previous` flag to `neb stage` and `neb phase use` in `nebulous_cli`
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 60B: Add `--complete-previous` to `neb stage <STAGE>` and `neb phase use <ID>`, reporting the completed previous stage in text and `--json` output and rejecting `--complete-previous` without a target stage (`FEAT-0009`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/nebulous_cli/src/args.rs
+  - crates/nebulous_cli/src/commands/mod.rs
+  - crates/nebulous_cli/src/lib.rs
+  - crates/nebulous_cli/tests/cli_integration.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/workflow/lifecycle.rs:871-925 (ActivePhaseChange, set_active_phase_with_options)
+  - crates/nebulous_cli/src/args.rs:200-204,418-446 (Commands::Stage, PhaseCommand)
+  - crates/nebulous_cli/src/commands/mod.rs:191-203,1935-2053 (Commands::Stage dispatch, PhaseMutationOutputJson, handle_phase)
+  - crates/nebulous_cli/src/lib.rs:197-205,306-312 (CLI parse tests)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not alter `neb stage` (list mode) output schema or `neb phase add --json` keys. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+grep -qE 'pub fn set_active_phase_with_options\(' crates/backend_core/src/workflow/lifecycle.rs
+
+[MUTATION_SPEC]
+Goal: Allow users to pass `--complete-previous` to `neb stage <STAGE>` (and `neb phase use <ID>`) so advancing lifecycle stages marks the superseded stage `completed` in `phase.toml` and reflects the change in CLI text and JSON output.
+
+Contract & Behavior:
+  1. `crates/nebulous_cli/src/args.rs`:
+     - Add `#[arg(long = "complete-previous")] complete_previous: bool` to both `Commands::Stage` and `PhaseCommand::Use`.
+  2. `crates/nebulous_cli/src/commands/mod.rs`:
+     - In `Commands::Stage { stage, complete_previous }`:
+       - When `stage` is `None` (or trims empty) and `*complete_previous` is `true`, return `Err(TrackerError::ValidationError("--complete-previous requires a target stage (e.g. `neb stage prod --complete-previous`)".to_string()))` without mutating `.tracker/`.
+       - When `stage` is `Some(target_stage)`, dispatch to `handle_phase(&storage, &PhaseCommand::Use { id: target_stage.to_string(), complete_previous: *complete_previous }, cli.json)`.
+       - When `stage` is `None` and `!complete_previous`, keep `PhaseCommand::List`.
+     - In `PhaseMutationOutputJson`, add two optional fields with `#[serde(skip_serializing_if = "Option::is_none")]`:
+       - `previous_phase: Option<String>`
+       - `completed_previous_phase: Option<String>`
+       Keep both `None` on `PhaseCommand::Add` so `neb phase add --json` emits the exact same JSON keys as before.
+     - In `PhaseCommand::Use { id, complete_previous }`:
+       - Call `let change = storage.set_active_phase_with_options(id, *complete_previous)?;`.
+       - In JSON mode, emit `action: "use"`, `phase_id: change.active_phase`, `title: change.active_phase_title`, `active_phase: change.project.project.active_phase`, `previous_phase: Some(change.previous_phase)`, `completed_previous_phase: change.completed_previous_phase`.
+       - In text mode, emit `"Switched active phase to '{}' ({})"` when `completed_previous_phase` is `None` (preserving existing text output), and `"Switched active phase to '{}' ({}); marked '{}' completed"` when `completed_previous_phase` is `Some(prev)`.
+  3. `crates/nebulous_cli/src/lib.rs`:
+     - Update the `Commands::Stage` pattern match in the existing parse test and add unit test `parses_stage_and_phase_use_complete_previous`.
+
+Must still work:
+  - `neb stage` (list mode), `neb stage prod` (without `--complete-previous`), `neb phase list`, `neb phase add`, and `neb phase use <id>` (text and `--json`).
+
+Drops: none
+
+Tests:
+  - `parses_stage_and_phase_use_complete_previous` in `crates/nebulous_cli/src/lib.rs`: parses `["neb", "stage", "prod", "--complete-previous"]` and `["neb", "phase", "use", "post", "--complete-previous"]` with `complete_previous == true`, and verifies defaults are `false` when omitted.
+  - `stage_complete_previous_marks_superseded_stage_completed_and_rejects_list_mode` in `crates/nebulous_cli/tests/cli_integration.rs`: in a freshly initialized workspace (`pre_production` active), runs `neb stage prod --complete-previous --json` and asserts `active_phase == "production"`, `previous_phase == "pre_production"`, `completed_previous_phase == "pre_production"`, and `neb stage --json` reports `pre_production` status `"completed"` and `production` status `"in_progress"`; runs `neb stage post --complete-previous` (text mode) and asserts stdout contains `"marked 'production' completed"` and `neb stage --json` reports `production` status `"completed"`; runs `neb stage --complete-previous` (no stage argument) and asserts non-zero exit with `--complete-previous requires a target stage` in stderr and `active_phase` unchanged (`"post_production"`).
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'complete_previous' crates/nebulous_cli/src/args.rs && grep -qE 'completed_previous_phase' crates/nebulous_cli/src/commands/mod.rs && grep -qE 'fn parses_stage_and_phase_use_complete_previous' crates/nebulous_cli/src/lib.rs && grep -qE 'fn stage_complete_previous_marks_superseded_stage_completed_and_rejects_list_mode' crates/nebulous_cli/tests/cli_integration.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 60C: Expose `list_stages`, `set_active_stage`, and `move_item_stage` MCP tools in `McpServer`
+
+* **Recommended Command:** `/boost`
+
+```text
+[STEP_ID]
+STEP 60C: Add `list_stages`, `set_active_stage`, and `move_item_stage` tools to `McpServer` (`24 -> 27` tools) with strict `deny_unknown_fields`, reserved `orrery` acceptance, JSON Schema 2020-12 compliance, and read-only `dry_run: true` defaults on stage mutations (`FEAT-0008`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - crates/backend_core/src/mcp/mod.rs
+  - crates/backend_core/tests/mcp_protocol.rs
+  - crates/nebulous_cli/tests/cli_integration.rs
+READ_ONLY_REFS:
+  - crates/backend_core/src/workflow/lifecycle.rs:871-925,1026-1130 (ActivePhaseChange, set_active_phase_with_options, move_item_to_phase)
+  - crates/backend_core/src/models/phase.rs:11-60 (CANONICAL_PHASES, resolve_phase_alias, canonical_phase_title)
+  - crates/backend_core/src/storage/mod.rs:421-430,1344-1370 (ensure_canonical_phase_if_missing, validate_identifier)
+  - crates/backend_core/src/mcp/mod.rs:680-764,908-958,1510-1586,3142-3212 (tools_list, tool_handler, tool_list_projects, tool_switch_project, unit tests)
+  - crates/backend_core/tests/mcp_protocol.rs:483-520 (all_mcp_tools_reject_unknown_fields_and_accept_orrery)
+  - crates/nebulous_cli/tests/cli_integration.rs:1293-1331 (CLI MCP tools/list test)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not weaken JSON Schema 2020-12 keyword validation or unknown-field rejection tests, and do not change any existing MCP tool's name, schema, or behavior. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+grep -qE 'pub fn set_active_phase_with_options\(' crates/backend_core/src/workflow/lifecycle.rs
+
+[MUTATION_SPEC]
+Goal: Enable MCP-connected agents to inspect lifecycle stages, preview or execute active-stage transitions (with optional `complete_previous`), and preview or execute moving carryover items across stages via `list_stages`, `set_active_stage`, and `move_item_stage`.
+
+Contract & Behavior:
+  1. `crates/backend_core/src/mcp/mod.rs`:
+     - Add 3 `McpToolDefinition` entries to `McpServer::tools_list()` (using only the 7 JSON Schema 2020-12 keywords enforced by `every_input_schema_is_an_object_schema_with_2020_12_keywords`) and wire them in `McpServer::tool_handler()` (raising total tool count from `24` to `27`):
+       a. `list_stages` (read-only):
+          - `Args`: `#[serde(deny_unknown_fields)]` accepting only optional reserved `orrery: Option<Value>` (`{}` and `null` accepted).
+          - Loads active storage index via `self.resolve_active_storage()?.load_index()?` and returns JSON:
+            `{ "active_phase": <String>, "total": <usize>, "phases": [{ "id", "title", "active", "status", "start_date", "end_date", "scopes_count", "total_items", "completed_items" }] }`.
+       b. `set_active_stage` (mutating, `dry_run: true` default):
+          - `Args`: `#[serde(deny_unknown_fields)]` with `stage: String` (`#[serde(alias = "phase", alias = "phase_id", alias = "id")]`), `complete_previous: bool` (default `false`), `dry_run: bool` (default `true`), and optional reserved `orrery: Option<Value>`.
+          - Rejects empty/whitespace `stage` with `TrackerError::ValidationError`, resolves canonical aliases (`pre`/`prod`/`post`/`1`/`2`/`3`) via `resolve_phase_alias`, and validates identifier safety via `crate::storage::validate_identifier("Phase", &resolved)`.
+          - When `dry_run` is `true`: performs ZERO disk writes (must NOT call `ensure_canonical_phase_if_missing` or create directories). Reads target phase manifest if present on disk; if absent and `canonical_phase_title(&resolved)` is `Some(title)`, uses `title` with `would_create_canonical_phase: true`; otherwise returns `Err(TrackerError::NotFound { kind: "Phase", id: resolved })`. Reads `project.project.active_phase` as `previous_phase`, computes `would_complete_previous_phase: Option<String>` (`Some(previous_phase)` iff `complete_previous && previous_phase != resolved` and `previous_phase` exists on disk with `status != PhaseStatus::Completed`), and returns:
+            `{ "dry_run": true, "previous_phase", "active_phase": previous_phase, "would_switch_to": resolved, "title", "complete_previous", "would_complete_previous_phase", "would_create_canonical_phase" }`.
+          - When `dry_run` is `false`: calls `storage.set_active_phase_with_options(&resolved, parsed.complete_previous)?` and returns:
+            `{ "dry_run": false, "previous_phase", "active_phase", "title", "status", "completed_previous_phase" }`.
+       c. `move_item_stage` (mutating, `dry_run: true` default):
+          - `Args`: `#[serde(deny_unknown_fields)]` with `item_id: String` (`#[serde(alias = "id")]`), `target_stage: String` (`#[serde(alias = "stage", alias = "phase", alias = "phase_id", alias = "to")]`), `dry_run: bool` (default `true`), and optional reserved `orrery: Option<Value>`.
+          - Rejects empty/whitespace `item_id` or `target_stage` with `TrackerError::ValidationError`, resolves `target_stage` via `resolve_phase_alias`, and validates identifier safety via `crate::storage::validate_identifier("Phase", &resolved_target)`.
+          - Locates item via `let prev_loc = storage.locate_item(item_id)?` FIRST so a missing `item_id` always fails with `NotFound` before any phase lookup or canonical phase creation.
+          - Checks that `storage.phase_toml_path(&resolved_target)?.is_file() || canonical_phase_title(&resolved_target).is_some()`, returning `Err(TrackerError::NotFound { kind: "Phase", id: resolved_target })` otherwise.
+          - When `dry_run` is `true`: performs ZERO disk writes and returns:
+            `{ "dry_run": true, "id": prev_loc.stub.id, "item_id": prev_loc.stub.id, "from_phase": prev_loc.phase_id, "to_phase": resolved_target, "scope_id": prev_loc.scope_id, "would_move": prev_loc.phase_id != resolved_target }`.
+          - When `dry_run` is `false`: calls `storage.move_item_to_phase(&prev_loc.stub.id, &resolved_target)?` and returns:
+            `{ "dry_run": false, "id": detail.manifest.item.id, "item_id": detail.manifest.item.id, "from_phase": prev_loc.phase_id, "to_phase": new_loc.phase_id, "scope_id": new_loc.scope_id, "status": detail.manifest.item.status, "updated_at": detail.manifest.item.updated_at }`.
+     - Update `every_listed_tool_has_a_handler_and_names_are_unique` in `crates/backend_core/src/mcp/mod.rs` to assert `tools.len() == 27`.
+  2. `crates/backend_core/tests/mcp_protocol.rs`:
+     - Update `all_mcp_tools_reject_unknown_fields_and_accept_orrery` to assert `tools.len() == 27` and include `"list_stages"` in the empty/null/`orrery` acceptance loop.
+     - Add integration test `mcp_list_stages_set_active_stage_and_move_item_stage_flow`.
+  3. `crates/nebulous_cli/tests/cli_integration.rs`:
+     - Add `"list_stages"`, `"set_active_stage"`, and `"move_item_stage"` to the expected tool list in the stdio `tools/list` integration test.
+
+Must still work:
+  - All 24 existing MCP tools, `tools/list` JSON Schema 2020-12 compliance, strict unknown-field rejection, explicit `--root` preservation, and Orrery step-context tests (`mcp_orrery_context.rs`).
+
+Drops: none
+
+Tests:
+  - `mcp_list_stages_set_active_stage_and_move_item_stage_flow` in `crates/backend_core/tests/mcp_protocol.rs`: initializes a standard project (`pre_production` active) with a `TASK-0001` item in `pre_production`, and exercises the JSON-RPC `tools/call` path:
+    1. `list_stages` returns `active_phase == "pre_production"`, `total == 3`, and `pre_production` `total_items == 1`.
+    2. `set_active_stage` with `{ "stage": "prod", "complete_previous": true }` (omitting `dry_run` -> defaults `true`) returns `dry_run == true`, `would_switch_to == "production"`, `would_complete_previous_phase == "pre_production"`, and leaves `project.active_phase == "pre_production"` and `pre_production` `status == InProgress` on disk.
+    3. `set_active_stage` with `{ "stage": "no_such_stage" }` (default `dry_run: true`) returns `NotFound` (`isError: true`).
+    4. `set_active_stage` with `{ "stage": "prod", "complete_previous": true, "dry_run": false }` switches `active_phase` to `"production"`, returns `completed_previous_phase == "pre_production"`, and `list_stages` shows `pre_production` status `"completed"` and `production` `active == true`.
+    5. `move_item_stage` with `{ "item_id": "TASK-0001", "target_stage": "prod" }` (default `dry_run: true`) returns `dry_run == true`, `from_phase == "pre_production"`, `to_phase == "production"`, `would_move == true`, and leaves `TASK-0001` in `pre_production` on disk; unknown `item_id` and unknown `target_stage` both return `NotFound` (`isError: true`).
+    6. `move_item_stage` with `{ "item_id": "TASK-0001", "target_stage": "prod", "dry_run": false }` moves `TASK-0001` to `"production"` and `list_stages` reflects `pre_production` `total_items == 0` and `production` `total_items == 1`.
+  - Updated `all_mcp_tools_reject_unknown_fields_and_accept_orrery` and `every_listed_tool_has_a_handler_and_names_are_unique` verify all 27 tools.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE '"list_stages"' crates/backend_core/src/mcp/mod.rs && grep -qE '"set_active_stage"' crates/backend_core/src/mcp/mod.rs && grep -qE '"move_item_stage"' crates/backend_core/src/mcp/mod.rs && grep -qE 'fn mcp_list_stages_set_active_stage_and_move_item_stage_flow' crates/backend_core/tests/mcp_protocol.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 60D: Update `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, and `CHANGELOG.md` for Phase 42 lifecycle stage features
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 60D: Document `neb stage --complete-previous` and the 3 new MCP lifecycle stage tools (`24 -> 27` tools) across `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, and `CHANGELOG.md` `[Unreleased]`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - README.md
+  - docs/USAGE.md
+  - docs/ARCHITECTURE.md
+  - CHANGELOG.md
+READ_ONLY_REFS:
+  - crates/nebulous_cli/src/args.rs:200-210,418-450 (Commands::Stage, PhaseCommand::Use)
+  - crates/backend_core/src/mcp/mod.rs:680-790 (tools_list definitions for list_stages, set_active_stage, move_item_stage)
+  - scripts/check-neutral.sh:1-80 (neutrality token check)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not alter released `## [0.2.0]` or `## [0.1.0]` sections in `CHANGELOG.md`. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+grep -qE 'complete_previous' crates/nebulous_cli/src/args.rs && grep -qE '"move_item_stage"' crates/backend_core/src/mcp/mod.rs
+
+[MUTATION_SPEC]
+Goal: Keep user-facing documentation, architecture reference, and the unreleased changelog accurate with the new `--complete-previous` CLI flag and the 27-tool MCP surface (`list_stages`, `set_active_stage`, `move_item_stage`).
+
+Contract & Behavior:
+  1. `README.md`:
+     - Update the `neb mcp` bullet from `24 tools` to `27 tools`.
+     - Add an example showing `neb stage prod --complete-previous` alongside `neb stage prod` in Quick Start.
+  2. `docs/USAGE.md`:
+     - Under §1 (`neb init`, `neb stage`, `neb move`), add a `neb stage prod --complete-previous` example explaining it marks the superseded active stage `completed`.
+     - Under Part 3 (`neb mcp`), add a `### Lifecycle Stage MCP Tools (\`list_stages\`, \`set_active_stage\`, \`move_item_stage\`)` subsection documenting each tool's purpose, arguments (`stage`, `complete_previous`, `item_id`, `target_stage`, `dry_run` default `true` on mutations), and canonical alias support (`pre`/`prod`/`post`/`1`/`2`/`3`).
+  3. `docs/ARCHITECTURE.md`:
+     - Update the `mcp` bullet from `24 tools` to `27 tools` and note lifecycle stage management (`list_stages`, `set_active_stage`, `move_item_stage`).
+     - Note `--complete-previous` in the CLI subcommands bullet.
+  4. `CHANGELOG.md`:
+     - Under `## [Unreleased]`, add a `### Added` section with concise entries for:
+       - `--complete-previous` on `neb stage` and `neb phase use` (backed by `ActivePhaseChange` and `TrackerStorage::set_active_phase_with_options`), marking the superseded active stage `completed` with `end_date` and reopening previously completed target stages to `in_progress`.
+       - MCP lifecycle stage tools `list_stages`, `set_active_stage`, and `move_item_stage` (`27` tools total, with `dry_run: true` defaults on stage mutations).
+     - Keep all released sections (`## [0.2.0]`, `## [0.1.0]`) untouched and ensure `bash scripts/check-neutral.sh` passes.
+
+Must still work:
+  - `scripts/check-neutral.sh` exits 0 with zero allowlisted hits.
+  - Full workspace formatting, clippy, and tests remain green.
+
+Drops: none
+
+Tests:
+  - Static and neutrality verification: `bash scripts/check-neutral.sh` and full workspace Base gate exit 0, and anchored doc greps confirm all four updated files contain the new CLI/MCP contract entries.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && grep -qE '27 tools' README.md && grep -qE -- '--complete-previous' README.md && grep -qE 'list_stages' docs/USAGE.md && grep -qE '27 tools' docs/ARCHITECTURE.md && grep -qE 'move_item_stage' CHANGELOG.md
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

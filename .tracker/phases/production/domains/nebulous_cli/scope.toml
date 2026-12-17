@@ -298,3 +298,10 @@ title = "Make TUI render_footer_bar status_message branch responsive at 64..=120
 status = "closed"
 severity = "medium"
 created_at = "2026-12-01T21:29:14Z"
+
+[[items.tasks]]
+id = "TASK-0214"
+title = "Add --complete-previous flag to neb stage and neb phase use in nebulous_cli (advances FEAT-0009)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-17T03:26:05Z"

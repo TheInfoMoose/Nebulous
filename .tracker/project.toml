@@ -1,14 +1,14 @@
 [project]
 name = "Nebulous"
 version = "0.1.0"
-active_phase = "post_production"
+active_phase = "production"
 default_scope = "inbox"
 created_at = "2026-11-09T20:41:30Z"
 
 [counters]
 bug = 68
 feature = 9
-task = 212
+task = 216
 
 [[phases.registry]]
 id = "pre_production"

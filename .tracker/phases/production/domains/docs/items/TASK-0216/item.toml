@@ -1,0 +1,20 @@
+schema_version = 2
+
+[item]
+id = "TASK-0216"
+type = "task"
+title = "Document --complete-previous and the 3 lifecycle stage MCP tools in README.md, docs/USAGE.md, docs/ARCHITECTURE.md, and CHANGELOG.md"
+status = "open"
+severity = "medium"
+scope_ref = "docs"
+created_at = "2026-12-17T03:26:05Z"
+updated_at = "2026-12-17T03:26:05Z"
+source_ref = "STEP 60D"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []
