@@ -4,11 +4,11 @@ schema_version = 2
 id = "TASK-0215"
 type = "task"
 title = "Expose list_stages, set_active_stage, and move_item_stage MCP tools in McpServer (24 -> 27 tools; advances FEAT-0008)"
-status = "open"
+status = "pending"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-12-17T03:26:05Z"
-updated_at = "2026-12-17T03:26:05Z"
+updated_at = "2026-12-17T03:40:38Z"
 source_ref = "STEP 60C"
 
 [effort]
