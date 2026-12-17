@@ -306,7 +306,63 @@ mod tests {
         let cli = Cli::try_parse_from(["neb", "stage", "prod"]).unwrap();
         assert!(matches!(
             cli.command,
-            Some(Commands::Stage { stage: Some(_) })
+            Some(Commands::Stage {
+                stage: Some(_),
+                complete_previous: false
+            })
+        ));
+    }
+
+    #[test]
+    fn parses_stage_and_phase_use_complete_previous() {
+        let cli = Cli::try_parse_from(["neb", "stage", "prod", "--complete-previous"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Commands::Stage {
+                stage: Some(ref stage),
+                complete_previous: true,
+            }) if stage == "prod"
+        ));
+
+        let cli =
+            Cli::try_parse_from(["neb", "phase", "use", "post", "--complete-previous"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Commands::Phase {
+                action: PhaseCommand::Use {
+                    ref id,
+                    complete_previous: true,
+                }
+            }) if id == "post"
+        ));
+
+        let cli = Cli::try_parse_from(["neb", "stage", "prod"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Commands::Stage {
+                stage: Some(ref stage),
+                complete_previous: false,
+            }) if stage == "prod"
+        ));
+
+        let cli = Cli::try_parse_from(["neb", "stage"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Commands::Stage {
+                stage: None,
+                complete_previous: false,
+            })
+        ));
+
+        let cli = Cli::try_parse_from(["neb", "phase", "use", "post"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Commands::Phase {
+                action: PhaseCommand::Use {
+                    ref id,
+                    complete_previous: false,
+                }
+            }) if id == "post"
         ));
     }
 

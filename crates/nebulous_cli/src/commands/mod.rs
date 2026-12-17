@@ -188,13 +188,24 @@ pub fn execute_to_string(cli: &Cli) -> Result<String> {
             let storage = resolve_storage(cli.root.as_deref())?;
             handle_move(&storage, id.as_deref(), stage, to.as_deref(), cli.json)
         }
-        Some(Commands::Stage { stage }) => {
+        Some(Commands::Stage {
+            stage,
+            complete_previous,
+        }) => {
+            let target_stage = stage.as_deref().map(str::trim).filter(|s| !s.is_empty());
+            if target_stage.is_none() && *complete_previous {
+                return Err(TrackerError::ValidationError(
+                    "--complete-previous requires a target stage (e.g. `neb stage prod --complete-previous`)"
+                        .to_string(),
+                ));
+            }
             let storage = resolve_storage(cli.root.as_deref())?;
-            match stage.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            match target_stage {
                 Some(target_stage) => handle_phase(
                     &storage,
                     &PhaseCommand::Use {
                         id: target_stage.to_string(),
+                        complete_previous: *complete_previous,
                     },
                     cli.json,
                 ),
@@ -1953,6 +1964,10 @@ struct PhaseMutationOutputJson {
     phase_id: String,
     title: String,
     active_phase: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous_phase: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    completed_previous_phase: Option<String>,
 }
 
 fn handle_phase(storage: &TrackerStorage, action: &PhaseCommand, json: bool) -> Result<String> {
@@ -2023,6 +2038,8 @@ fn handle_phase(storage: &TrackerStorage, action: &PhaseCommand, json: bool) -> 
                     phase_id: phase_manifest.phase.id,
                     title: phase_manifest.phase.title,
                     active_phase: project.project.active_phase,
+                    previous_phase: None,
+                    completed_previous_phase: None,
                 });
             }
 
@@ -2031,23 +2048,34 @@ fn handle_phase(storage: &TrackerStorage, action: &PhaseCommand, json: bool) -> 
                 phase_manifest.phase.id, phase_manifest.phase.title, project.project.active_phase
             ))
         }
-        PhaseCommand::Use { id } => {
-            let project = storage.set_active_phase(id)?;
-            let phase = storage.read_phase(&project.project.active_phase)?;
+        PhaseCommand::Use {
+            id,
+            complete_previous,
+        } => {
+            let change = storage.set_active_phase_with_options(id, *complete_previous)?;
 
             if json {
                 return to_json_pretty(&PhaseMutationOutputJson {
                     action: "use",
-                    phase_id: phase.phase.id,
-                    title: phase.phase.title,
-                    active_phase: project.project.active_phase,
+                    phase_id: change.active_phase,
+                    title: change.active_phase_title,
+                    active_phase: change.project.project.active_phase,
+                    previous_phase: Some(change.previous_phase),
+                    completed_previous_phase: change.completed_previous_phase,
                 });
             }
 
-            Ok(format!(
-                "Switched active phase to '{}' ({})",
-                project.project.active_phase, phase.phase.title
-            ))
+            if let Some(prev) = change.completed_previous_phase {
+                Ok(format!(
+                    "Switched active phase to '{}' ({}); marked '{}' completed",
+                    change.active_phase, change.active_phase_title, prev
+                ))
+            } else {
+                Ok(format!(
+                    "Switched active phase to '{}' ({})",
+                    change.active_phase, change.active_phase_title
+                ))
+            }
         }
     }
 }

@@ -4107,3 +4107,77 @@ fn tui_status_footer_keeps_quit_unclipped_and_stage_hints_are_dynamic() {
         "4-stage default footer at 135x24 must show '[1-4]' and not '[1/2/3]', got: {four_footer}"
     );
 }
+
+#[test]
+fn stage_complete_previous_marks_superseded_stage_completed_and_rejects_list_mode() {
+    let temp = TempDir::new().expect("create temp dir for stage --complete-previous test");
+    let root_str = temp.path().to_str().unwrap();
+
+    let init_json = run_neb_json(
+        &["--root", root_str, "init", "--name", "StageCompleteTest"],
+        None,
+    );
+    assert_eq!(init_json["active_phase"], "pre_production");
+
+    // 1. JSON mode: advance pre_production -> production with --complete-previous
+    let prod_json = run_neb_json(
+        &["--root", root_str, "stage", "prod", "--complete-previous"],
+        None,
+    );
+    assert_eq!(prod_json["active_phase"], "production");
+    assert_eq!(prod_json["previous_phase"], "pre_production");
+    assert_eq!(prod_json["completed_previous_phase"], "pre_production");
+
+    let list_after_prod = run_neb_json(&["--root", root_str, "stage"], None);
+    let phases_after_prod = list_after_prod["phases"].as_array().unwrap();
+    let pre_status = phases_after_prod
+        .iter()
+        .find(|p| p["id"] == "pre_production")
+        .expect("pre_production entry")["status"]
+        .as_str()
+        .unwrap();
+    let prod_status = phases_after_prod
+        .iter()
+        .find(|p| p["id"] == "production")
+        .expect("production entry")["status"]
+        .as_str()
+        .unwrap();
+    assert_eq!(pre_status, "completed");
+    assert_eq!(prod_status, "in_progress");
+
+    // 2. Text mode: advance production -> post_production with --complete-previous
+    let post_text = run_neb_ok(
+        &["--root", root_str, "stage", "post", "--complete-previous"],
+        None,
+    );
+    assert!(
+        post_text.contains("marked 'production' completed"),
+        "expected text output to report completed previous stage, got: {post_text}"
+    );
+
+    let list_after_post = run_neb_json(&["--root", root_str, "stage"], None);
+    assert_eq!(list_after_post["active_phase"], "post_production");
+    let phases_after_post = list_after_post["phases"].as_array().unwrap();
+    let prod_status_after = phases_after_post
+        .iter()
+        .find(|p| p["id"] == "production")
+        .expect("production entry")["status"]
+        .as_str()
+        .unwrap();
+    assert_eq!(prod_status_after, "completed");
+
+    // 3. Reject --complete-previous in list mode (no target stage) without mutating active_phase
+    let invalid_out = run_neb(&["--root", root_str, "stage", "--complete-previous"], None);
+    assert!(
+        !invalid_out.status.success(),
+        "expected `neb stage --complete-previous` without target stage to fail"
+    );
+    let stderr = String::from_utf8_lossy(&invalid_out.stderr);
+    assert!(
+        stderr.contains("--complete-previous requires a target stage"),
+        "expected validation error in stderr, got: {stderr}"
+    );
+
+    let list_after_invalid = run_neb_json(&["--root", root_str, "stage"], None);
+    assert_eq!(list_after_invalid["active_phase"], "post_production");
+}

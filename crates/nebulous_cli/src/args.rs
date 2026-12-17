@@ -200,6 +200,10 @@ pub enum Commands {
     Stage {
         /// Optional stage alias (`pre`, `prod`, `post`) or phase ID to switch to.
         stage: Option<String>,
+
+        /// Mark the superseded active stage as `completed` in its `phase.toml`.
+        #[arg(long = "complete-previous")]
+        complete_previous: bool,
     },
 
     /// Update an item's status (`open`, `in_progress`, `pending`, `closed`, `merged`).
@@ -442,6 +446,10 @@ pub enum PhaseCommand {
     Use {
         /// Target phase identifier.
         id: String,
+
+        /// Mark the superseded active stage as `completed` in its `phase.toml`.
+        #[arg(long = "complete-previous")]
+        complete_previous: bool,
     },
 }
 
