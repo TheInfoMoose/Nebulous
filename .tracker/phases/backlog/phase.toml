@@ -15,5 +15,5 @@ type = "rust_crate"
 path = "domains/backend_core"
 
 [summary]
-total_items = 2
+total_items = 3
 completed_items = 0

@@ -120,7 +120,7 @@ created_at = "2026-12-03T03:04:49Z"
 [[items.features]]
 id = "FEAT-0009"
 title = "Add --complete-previous flag to neb stage to mark superseded lifecycle stages completed"
-status = "pending"
+status = "closed"
 severity = "low"
 created_at = "2026-12-06T18:48:52Z"
 
