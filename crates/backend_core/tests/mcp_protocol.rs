@@ -490,7 +490,7 @@ fn all_mcp_tools_reject_unknown_fields_and_accept_orrery() {
 
     let mut server = McpServer::from_storage(storage).with_registry_path(&cfg_dir);
     let tools = McpServer::tools_list();
-    assert_eq!(tools.len(), 24, "expected all 24 MCP tools");
+    assert_eq!(tools.len(), 27, "expected all 27 MCP tools");
 
     for tool in &tools {
         let err = server
@@ -503,7 +503,7 @@ fn all_mcp_tools_reject_unknown_fields_and_accept_orrery() {
         );
     }
 
-    for tool_name in ["list_projects", "git_status"] {
+    for tool_name in ["list_projects", "list_stages", "git_status"] {
         server
             .call_tool(tool_name, serde_json::json!({}))
             .unwrap_or_else(|e| panic!("{tool_name} must accept empty object: {e}"));
@@ -2131,4 +2131,186 @@ fn git_commit_documented_dry_run_enforces_prepare_validation() {
             "HEAD must remain identical to initial commit throughout dry_run validation"
         );
     }
+}
+
+#[test]
+fn mcp_list_stages_set_active_stage_and_move_item_stage_flow() {
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let proj_root = temp.path().join("proj");
+    let storage = TrackerStorage::init_standard(&proj_root, "ProjStage").expect("init storage");
+    let (_, created_item) = storage
+        .create_item(
+            CreateItemInput::new(ItemType::Task, "Stage carryover task")
+                .with_phase("pre_production"),
+        )
+        .expect("create TASK-0001 in pre_production");
+    assert_eq!(created_item.manifest.item.id, "TASK-0001");
+
+    let mut server = McpServer::from_storage(TrackerStorage::new(&proj_root));
+    let mut next_id = 100_u64;
+    let mut call_tool = |name: &str, arguments: Value| -> Value {
+        let req_id = next_id;
+        next_id += 1;
+        let req = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "method": "tools/call",
+            "params": {
+                "name": name,
+                "arguments": arguments
+            }
+        })
+        .to_string();
+        let raw = server
+            .handle_raw_message(&req)
+            .expect("tools/call must return a JSON-RPC reply");
+        serde_json::from_str(&raw).expect("parse JSON-RPC reply")
+    };
+
+    // 1. list_stages returns active_phase == "pre_production", total == 3, pre_production total_items == 1.
+    let list_reply = call_tool("list_stages", serde_json::json!({}));
+    assert_eq!(list_reply["result"]["isError"], false, "{list_reply}");
+    let list_sc = &list_reply["result"]["structuredContent"];
+    assert_eq!(list_sc["active_phase"], "pre_production");
+    assert_eq!(list_sc["total"], 3);
+    let pre_stage = list_sc["phases"]
+        .as_array()
+        .expect("phases array")
+        .iter()
+        .find(|p| p["id"] == "pre_production")
+        .expect("pre_production phase");
+    assert_eq!(pre_stage["active"], true);
+    assert_eq!(pre_stage["total_items"], 1);
+
+    // 2. set_active_stage dry_run default (omitted -> true) previews transition without writing to disk.
+    let dry_switch = call_tool(
+        "set_active_stage",
+        serde_json::json!({ "stage": "prod", "complete_previous": true }),
+    );
+    assert_eq!(dry_switch["result"]["isError"], false, "{dry_switch}");
+    let dry_switch_sc = &dry_switch["result"]["structuredContent"];
+    assert_eq!(dry_switch_sc["dry_run"], true);
+    assert_eq!(dry_switch_sc["previous_phase"], "pre_production");
+    assert_eq!(dry_switch_sc["active_phase"], "pre_production");
+    assert_eq!(dry_switch_sc["would_switch_to"], "production");
+    assert_eq!(
+        dry_switch_sc["would_complete_previous_phase"],
+        "pre_production"
+    );
+    assert_eq!(dry_switch_sc["would_create_canonical_phase"], false);
+
+    let disk_project = storage.read_project().expect("read project.toml");
+    assert_eq!(disk_project.project.active_phase, "pre_production");
+    let disk_pre = storage
+        .read_phase("pre_production")
+        .expect("read pre_production phase.toml");
+    assert_eq!(disk_pre.phase.status, backend_core::PhaseStatus::InProgress);
+
+    // 3. set_active_stage with unknown stage returns NotFound (isError: true).
+    let bad_stage = call_tool(
+        "set_active_stage",
+        serde_json::json!({ "stage": "no_such_stage" }),
+    );
+    assert_eq!(bad_stage["result"]["isError"], true, "{bad_stage}");
+    assert!(
+        bad_stage["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap_or("")
+            .contains("no_such_stage"),
+        "expected NotFound error mentioning no_such_stage, got: {bad_stage}"
+    );
+
+    // 4. set_active_stage with dry_run: false switches active_phase and completes previous stage.
+    let real_switch = call_tool(
+        "set_active_stage",
+        serde_json::json!({ "stage": "prod", "complete_previous": true, "dry_run": false }),
+    );
+    assert_eq!(real_switch["result"]["isError"], false, "{real_switch}");
+    let real_switch_sc = &real_switch["result"]["structuredContent"];
+    assert_eq!(real_switch_sc["dry_run"], false);
+    assert_eq!(real_switch_sc["previous_phase"], "pre_production");
+    assert_eq!(real_switch_sc["active_phase"], "production");
+    assert_eq!(real_switch_sc["completed_previous_phase"], "pre_production");
+
+    let list_after_switch = call_tool("list_stages", serde_json::json!({}));
+    assert_eq!(list_after_switch["result"]["isError"], false);
+    let stages_after = list_after_switch["result"]["structuredContent"]["phases"]
+        .as_array()
+        .expect("phases array");
+    let pre_after = stages_after
+        .iter()
+        .find(|p| p["id"] == "pre_production")
+        .expect("pre_production");
+    assert_eq!(pre_after["status"], "completed");
+    assert_eq!(pre_after["active"], false);
+    let prod_after = stages_after
+        .iter()
+        .find(|p| p["id"] == "production")
+        .expect("production");
+    assert_eq!(prod_after["active"], true);
+
+    // 5. move_item_stage dry_run default previews move without modifying disk; unknown item_id & target_stage return NotFound.
+    let dry_move = call_tool(
+        "move_item_stage",
+        serde_json::json!({ "item_id": "TASK-0001", "target_stage": "prod" }),
+    );
+    assert_eq!(dry_move["result"]["isError"], false, "{dry_move}");
+    let dry_move_sc = &dry_move["result"]["structuredContent"];
+    assert_eq!(dry_move_sc["dry_run"], true);
+    assert_eq!(dry_move_sc["id"], "TASK-0001");
+    assert_eq!(dry_move_sc["item_id"], "TASK-0001");
+    assert_eq!(dry_move_sc["from_phase"], "pre_production");
+    assert_eq!(dry_move_sc["to_phase"], "production");
+    assert_eq!(dry_move_sc["would_move"], true);
+    assert_eq!(
+        storage
+            .locate_item("TASK-0001")
+            .expect("TASK-0001 still on disk")
+            .phase_id,
+        "pre_production"
+    );
+
+    let missing_item = call_tool(
+        "move_item_stage",
+        serde_json::json!({ "item_id": "TASK-9999", "target_stage": "prod" }),
+    );
+    assert_eq!(missing_item["result"]["isError"], true, "{missing_item}");
+
+    let missing_target = call_tool(
+        "move_item_stage",
+        serde_json::json!({ "item_id": "TASK-0001", "target_stage": "no_such_stage" }),
+    );
+    assert_eq!(
+        missing_target["result"]["isError"], true,
+        "{missing_target}"
+    );
+
+    // 6. move_item_stage with dry_run: false moves TASK-0001 to production and updates stage totals.
+    let real_move = call_tool(
+        "move_item_stage",
+        serde_json::json!({ "item_id": "TASK-0001", "target_stage": "prod", "dry_run": false }),
+    );
+    assert_eq!(real_move["result"]["isError"], false, "{real_move}");
+    let real_move_sc = &real_move["result"]["structuredContent"];
+    assert_eq!(real_move_sc["dry_run"], false);
+    assert_eq!(real_move_sc["id"], "TASK-0001");
+    assert_eq!(real_move_sc["item_id"], "TASK-0001");
+    assert_eq!(real_move_sc["from_phase"], "pre_production");
+    assert_eq!(real_move_sc["to_phase"], "production");
+
+    let list_after_move = call_tool("list_stages", serde_json::json!({}));
+    assert_eq!(list_after_move["result"]["isError"], false);
+    let stages_final = list_after_move["result"]["structuredContent"]["phases"]
+        .as_array()
+        .expect("phases array");
+    let pre_final = stages_final
+        .iter()
+        .find(|p| p["id"] == "pre_production")
+        .expect("pre_production");
+    assert_eq!(pre_final["total_items"], 0);
+    let prod_final = stages_final
+        .iter()
+        .find(|p| p["id"] == "production")
+        .expect("production");
+    assert_eq!(prod_final["total_items"], 1);
 }

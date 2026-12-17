@@ -12,10 +12,10 @@ use crate::ingestion::IngestionOptions;
 use crate::models::registry::validate_credential_account_name;
 use crate::models::time::{now_timestamp_string, today_date_string};
 use crate::models::{
-    load_global_registry, load_global_registry_from, resolve_phase_alias, set_active_project,
-    set_active_project_in, ComponentDependency, ComponentManifest, ComponentType,
-    GlobalProjectRegistry, ItemStatus, ItemType, PinnedReleaseConfig, ProjectCounters,
-    RegisteredProject, RollingUpdateEntry, Severity, VerificationRecord,
+    canonical_phase_title, load_global_registry, load_global_registry_from, resolve_phase_alias,
+    set_active_project, set_active_project_in, ComponentDependency, ComponentManifest,
+    ComponentType, GlobalProjectRegistry, ItemStatus, ItemType, PhaseStatus, PinnedReleaseConfig,
+    ProjectCounters, RegisteredProject, RollingUpdateEntry, Severity, VerificationRecord,
 };
 use crate::planning::{import_plan, parse_roadmap};
 use crate::storage::{
@@ -699,6 +699,47 @@ impl McpServer {
                 }),
             },
             McpToolDefinition {
+                name: "list_stages".to_string(),
+                description: "Lists all lifecycle stages (phases) in the active project, identifying the active stage, status, dates, scope count, and item totals.".to_string(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "orrery": { "type": "object", "description": "Reserved for Orrery's per-call context; accepted and ignored." }
+                    },
+                    "additionalProperties": false
+                }),
+            },
+            McpToolDefinition {
+                name: "set_active_stage".to_string(),
+                description: "Switches the active lifecycle stage (phase) for the active project, optionally marking the superseded stage completed. Defaults to dry_run: true.".to_string(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "stage": { "type": "string", "description": "Target lifecycle stage ID or canonical alias (pre, prod, post, 1, 2, 3, pre_production, production, post_production, or a custom phase ID)." },
+                        "complete_previous": { "type": "boolean", "default": false, "description": "When true, marks the superseded active stage completed with today's end_date." },
+                        "dry_run": { "type": "boolean", "default": true, "description": "When true (default), previews the stage transition without modifying .tracker/. Pass false to apply." },
+                        "orrery": { "type": "object", "description": "Reserved for Orrery's per-call context; accepted and ignored." }
+                    },
+                    "required": ["stage"],
+                    "additionalProperties": false
+                }),
+            },
+            McpToolDefinition {
+                name: "move_item_stage".to_string(),
+                description: "Moves a tracked item from its current lifecycle stage (phase) into a target stage, mirroring its scope if needed. Defaults to dry_run: true.".to_string(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "item_id": { "type": "string", "description": "Tracked item ID to move (e.g. TASK-0001)." },
+                        "target_stage": { "type": "string", "description": "Target lifecycle stage ID or canonical alias (pre, prod, post, 1, 2, 3, pre_production, production, post_production, or a custom phase ID)." },
+                        "dry_run": { "type": "boolean", "default": true, "description": "When true (default), previews the move without modifying .tracker/. Pass false to move." },
+                        "orrery": { "type": "object", "description": "Reserved for Orrery's per-call context; accepted and ignored." }
+                    },
+                    "required": ["item_id", "target_stage"],
+                    "additionalProperties": false
+                }),
+            },
+            McpToolDefinition {
                 name: "ingest_project_directory".to_string(),
                 description: "Stage 1 Directory Ingestion: scans the project directory respecting .gitignore, discovers ecosystem manifests and un-manifested functional directories, and indexes component file lists into .tracker/project.toml. Defaults to dry_run: true.".to_string(),
                 input_schema: json!({
@@ -935,6 +976,9 @@ impl McpServer {
             // Suite 2: Project & Ingestion Tools
             "list_projects" => Self::tool_list_projects,
             "switch_project" => Self::tool_switch_project,
+            "list_stages" => Self::tool_list_stages,
+            "set_active_stage" => Self::tool_set_active_stage,
+            "move_item_stage" => Self::tool_move_item_stage,
             "ingest_project_directory" => Self::tool_ingest_project_directory,
             "upsert_component_manifest" => Self::tool_upsert_component_manifest,
             "promote_component_to_scope" => Self::tool_promote_component_to_scope,
@@ -1582,6 +1626,193 @@ impl McpServer {
             "active_project_id": active.id,
             "project": active,
             "persisted": parsed.persist
+        }))
+    }
+
+    fn tool_list_stages(&mut self, args: Value) -> Result<Value> {
+        #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Args {
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
+        }
+
+        let _parsed: Args = serde_json::from_value(args)
+            .map_err(|e| TrackerError::ValidationError(format!("Invalid list_stages args: {e}")))?;
+        let index = self.resolve_active_storage()?.load_index()?;
+        let active_phase = index.project.project.active_phase.clone();
+        let phases: Vec<Value> = index
+            .phases
+            .iter()
+            .map(|p| {
+                json!({
+                    "id": p.phase_id,
+                    "title": p.manifest.phase.title,
+                    "active": p.phase_id == active_phase,
+                    "status": p.manifest.phase.status,
+                    "start_date": p.manifest.phase.start_date,
+                    "end_date": p.manifest.phase.end_date,
+                    "scopes_count": p.scopes.len(),
+                    "total_items": p.manifest.summary.total_items,
+                    "completed_items": p.manifest.summary.completed_items,
+                })
+            })
+            .collect();
+        Ok(json!({
+            "active_phase": active_phase,
+            "total": phases.len(),
+            "phases": phases,
+        }))
+    }
+
+    fn tool_set_active_stage(&mut self, args: Value) -> Result<Value> {
+        #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Args {
+            #[serde(alias = "phase", alias = "phase_id", alias = "id")]
+            stage: String,
+            #[serde(default)]
+            complete_previous: bool,
+            #[serde(default = "default_true")]
+            dry_run: bool,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
+        }
+
+        let parsed: Args = serde_json::from_value(args).map_err(|e| {
+            TrackerError::ValidationError(format!("Invalid set_active_stage args: {e}"))
+        })?;
+        let raw_stage = parsed.stage.trim();
+        if raw_stage.is_empty() {
+            return Err(TrackerError::ValidationError(
+                "set_active_stage requires a non-empty 'stage'".to_string(),
+            ));
+        }
+        let resolved = resolve_phase_alias(raw_stage).to_string();
+        crate::storage::validate_identifier("Phase", &resolved)?;
+        let storage = self.resolve_active_storage()?;
+
+        if parsed.dry_run {
+            let (title, would_create_canonical_phase) =
+                if storage.phase_toml_path(&resolved)?.is_file() {
+                    let manifest = storage.read_phase(&resolved)?;
+                    (manifest.phase.title, false)
+                } else if let Some(canonical_title) = canonical_phase_title(&resolved) {
+                    (canonical_title.to_string(), true)
+                } else {
+                    return Err(TrackerError::NotFound {
+                        kind: "Phase",
+                        id: resolved,
+                    });
+                };
+            let project = storage.read_project()?;
+            let previous_phase = project.project.active_phase;
+            let would_complete_previous_phase =
+                if parsed.complete_previous && previous_phase != resolved {
+                    if storage.phase_toml_path(&previous_phase)?.is_file() {
+                        let prev_manifest = storage.read_phase(&previous_phase)?;
+                        if prev_manifest.phase.status != PhaseStatus::Completed {
+                            Some(previous_phase.clone())
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+            return Ok(json!({
+                "dry_run": true,
+                "previous_phase": previous_phase,
+                "active_phase": previous_phase,
+                "would_switch_to": resolved,
+                "title": title,
+                "complete_previous": parsed.complete_previous,
+                "would_complete_previous_phase": would_complete_previous_phase,
+                "would_create_canonical_phase": would_create_canonical_phase,
+            }));
+        }
+
+        let change = storage.set_active_phase_with_options(&resolved, parsed.complete_previous)?;
+        Ok(json!({
+            "dry_run": false,
+            "previous_phase": change.previous_phase,
+            "active_phase": change.active_phase,
+            "title": change.active_phase_title,
+            "status": change.active_phase_status,
+            "completed_previous_phase": change.completed_previous_phase,
+        }))
+    }
+
+    fn tool_move_item_stage(&mut self, args: Value) -> Result<Value> {
+        #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Args {
+            #[serde(alias = "id")]
+            item_id: String,
+            #[serde(alias = "stage", alias = "phase", alias = "phase_id", alias = "to")]
+            target_stage: String,
+            #[serde(default = "default_true")]
+            dry_run: bool,
+            /// Orrery's reserved per-call context object; accepted and ignored.
+            #[serde(default, rename = "orrery")]
+            _orrery: Option<Value>,
+        }
+
+        let parsed: Args = serde_json::from_value(args).map_err(|e| {
+            TrackerError::ValidationError(format!("Invalid move_item_stage args: {e}"))
+        })?;
+        let item_id = parsed.item_id.trim();
+        if item_id.is_empty() {
+            return Err(TrackerError::ValidationError(
+                "move_item_stage requires a non-empty 'item_id'".to_string(),
+            ));
+        }
+        let raw_target = parsed.target_stage.trim();
+        if raw_target.is_empty() {
+            return Err(TrackerError::ValidationError(
+                "move_item_stage requires a non-empty 'target_stage'".to_string(),
+            ));
+        }
+        let resolved_target = resolve_phase_alias(raw_target).to_string();
+        crate::storage::validate_identifier("Phase", &resolved_target)?;
+        let storage = self.resolve_active_storage()?;
+        let prev_loc = storage.locate_item(item_id)?;
+        if !storage.phase_toml_path(&resolved_target)?.is_file()
+            && canonical_phase_title(&resolved_target).is_none()
+        {
+            return Err(TrackerError::NotFound {
+                kind: "Phase",
+                id: resolved_target,
+            });
+        }
+
+        if parsed.dry_run {
+            let would_move = prev_loc.phase_id != resolved_target;
+            return Ok(json!({
+                "dry_run": true,
+                "id": prev_loc.stub.id,
+                "item_id": prev_loc.stub.id,
+                "from_phase": prev_loc.phase_id,
+                "to_phase": resolved_target,
+                "scope_id": prev_loc.scope_id,
+                "would_move": would_move,
+            }));
+        }
+
+        let (new_loc, detail) = storage.move_item_to_phase(&prev_loc.stub.id, &resolved_target)?;
+        Ok(json!({
+            "dry_run": false,
+            "id": detail.manifest.item.id,
+            "item_id": detail.manifest.item.id,
+            "from_phase": prev_loc.phase_id,
+            "to_phase": new_loc.phase_id,
+            "scope_id": new_loc.scope_id,
+            "status": detail.manifest.item.status,
+            "updated_at": detail.manifest.item.updated_at,
         }))
     }
 
@@ -3142,7 +3373,7 @@ mod tests {
     #[test]
     fn every_listed_tool_has_a_handler_and_names_are_unique() {
         let tools = McpServer::tools_list();
-        assert_eq!(tools.len(), 24);
+        assert_eq!(tools.len(), 27);
         let mut seen = HashSet::new();
         for tool in &tools {
             assert!(
