@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0215"
 type = "task"
 title = "Expose list_stages, set_active_stage, and move_item_stage MCP tools in McpServer (24 -> 27 tools; advances FEAT-0008)"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "backend_core"
 created_at = "2026-12-17T03:26:05Z"
-updated_at = "2026-12-17T03:49:40Z"
+updated_at = "2026-12-17T04:01:44Z"
 source_ref = "STEP 60C"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 3
 iteration_count = 1
+last_timer_session = "TASK-0215@2026-12-17T03:58:04Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-17"
+commit = "74fda93"
+summary = "STEP 60C: Expose `list_stages`, `set_active_stage`, and `move_item_stage` MCP tools in `McpServer` (phased check PASS)"
