@@ -4,11 +4,11 @@ schema_version = 2
 id = "TASK-0211"
 type = "task"
 title = "Adjust STEP 59E POST_GATE bitflags check for Cargo.lock inactive optional deps"
-status = "pending"
+status = "closed"
 severity = "high"
 scope_ref = "backend_core"
 created_at = "2026-12-15T11:39:55Z"
-updated_at = "2026-12-15T11:39:58Z"
+updated_at = "2026-12-15T12:10:57Z"
 
 [effort]
 logged_time_minutes = 0
@@ -16,4 +16,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-15"
+commit = "36391cf"
+summary = "Resolved by phase-issue restage 36391cf; STEP 59E passed and closed in c9cc481"

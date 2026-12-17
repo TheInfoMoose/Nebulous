@@ -4,11 +4,11 @@ schema_version = 2
 id = "TASK-0209"
 type = "task"
 title = "Adjust STEP 59C POST_GATE lockfile duplicate check for ratatui-termwiz optional sha2 0.10"
-status = "pending"
+status = "closed"
 severity = "high"
 scope_ref = "backend_core"
 created_at = "2026-12-15T05:09:08Z"
-updated_at = "2026-12-15T05:09:13Z"
+updated_at = "2026-12-15T12:10:57Z"
 
 [effort]
 logged_time_minutes = 0
@@ -16,4 +16,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-15"
+commit = "0fc5801"
+summary = "Resolved by phase-issue restage 0fc5801; STEP 59C passed and closed in 0f63b04"
