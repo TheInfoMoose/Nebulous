@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0216"
 type = "task"
 title = "Document --complete-previous and the 3 lifecycle stage MCP tools in README.md, docs/USAGE.md, docs/ARCHITECTURE.md, and CHANGELOG.md"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "docs"
 created_at = "2026-12-17T03:26:05Z"
-updated_at = "2026-12-17T03:26:05Z"
+updated_at = "2026-12-17T04:03:37Z"
 source_ref = "STEP 60D"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 1
 iteration_count = 1
+last_timer_session = "TASK-0216@2026-12-17T04:01:44Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-17"
+commit = "06ec90c"
+summary = "STEP 60D: Update `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, and `CHANGELOG.md` for Phase 42 lifecycle stage features (phased check PASS)"
