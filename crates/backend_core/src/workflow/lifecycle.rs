@@ -34,6 +34,18 @@ pub struct StatusChange {
     pub stopped_timer: Option<StoppedTimerSession>,
 }
 
+/// Result of [`TrackerStorage::set_active_phase_with_options`], describing the active stage
+/// transition and whether the superseded stage was marked completed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ActivePhaseChange {
+    pub project: ProjectManifest,
+    pub previous_phase: String,
+    pub active_phase: String,
+    pub active_phase_title: String,
+    pub active_phase_status: PhaseStatus,
+    pub completed_previous_phase: Option<String>,
+}
+
 /// Parameters for creating a new tracked bug or feature via [`TrackerStorage::create_item`].
 #[derive(Debug, Clone)]
 pub struct CreateItemInput {
@@ -869,20 +881,73 @@ impl TrackerStorage {
     }
 
     /// Sets `project.active_phase` in `project.toml` after verifying the target phase exists
-    /// (resolving canonical aliases such as `pre`, `prod`, `post`).
-    pub fn set_active_phase(&self, phase_id: &str) -> Result<ProjectManifest> {
+    /// (resolving canonical aliases such as `pre`, `prod`, `post`), optionally marking the
+    /// superseded active stage `completed` and reopening a `completed` target stage to
+    /// `in_progress`.
+    pub fn set_active_phase_with_options(
+        &self,
+        phase_id: &str,
+        complete_previous: bool,
+    ) -> Result<ActivePhaseChange> {
         self.with_write_lock(|_| {
             let resolved = self.ensure_canonical_phase_if_missing(phase_id)?;
-            let mut phase_manifest = self.read_phase(&resolved)?;
-            if phase_manifest.phase.status == PhaseStatus::Planned {
-                phase_manifest.phase.status = PhaseStatus::InProgress;
-                self.write_phase(&resolved, &phase_manifest)?;
-            }
+            let mut target_manifest = self.read_phase(&resolved)?;
             let mut project = self.read_project()?;
-            project.project.active_phase = resolved;
+            let previous_phase = project.project.active_phase.clone();
+
+            let mut previous_to_complete = if complete_previous && previous_phase != resolved {
+                if self.phase_toml_path(&previous_phase)?.is_file() {
+                    let prev_manifest = self.read_phase(&previous_phase)?;
+                    if prev_manifest.phase.status != PhaseStatus::Completed {
+                        Some(prev_manifest)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+
+            let completed_previous_phase = if let Some(ref mut prev_manifest) = previous_to_complete
+            {
+                prev_manifest.phase.status = PhaseStatus::Completed;
+                prev_manifest.phase.end_date = Some(today_date_string());
+                self.write_phase(&previous_phase, prev_manifest)?;
+                Some(previous_phase.clone())
+            } else {
+                None
+            };
+
+            if matches!(
+                target_manifest.phase.status,
+                PhaseStatus::Planned | PhaseStatus::Completed
+            ) {
+                target_manifest.phase.status = PhaseStatus::InProgress;
+                target_manifest.phase.end_date = None;
+                self.write_phase(&resolved, &target_manifest)?;
+            }
+
+            project.project.active_phase = resolved.clone();
             self.write_project(&project)?;
-            Ok(project)
+
+            Ok(ActivePhaseChange {
+                project,
+                previous_phase,
+                active_phase: resolved,
+                active_phase_title: target_manifest.phase.title,
+                active_phase_status: target_manifest.phase.status,
+                completed_previous_phase,
+            })
         })
+    }
+
+    /// Sets `project.active_phase` in `project.toml` after verifying the target phase exists
+    /// (resolving canonical aliases such as `pre`, `prod`, `post`).
+    pub fn set_active_phase(&self, phase_id: &str) -> Result<ProjectManifest> {
+        self.set_active_phase_with_options(phase_id, false)
+            .map(|change| change.project)
     }
 
     /// Creates a new domain scope (`scope.toml` + `items/` directory) inside `phase_id` (defaulting

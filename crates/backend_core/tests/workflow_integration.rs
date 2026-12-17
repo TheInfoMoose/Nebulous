@@ -10,8 +10,8 @@ use backend_core::time::format_timestamp;
 use backend_core::{
     build_auth_callbacks, build_pat_callbacks, CommitPolicyConfig, CreateItemInput,
     DocumentedCommitInput, GitAuthRequest, ItemDetail, ItemEffort, ItemHistory, ItemManifest,
-    ItemMetadata, ItemStatus, ItemType, NextActionKind, PreviousFix, Severity, TrackerError,
-    TrackerStorage,
+    ItemMetadata, ItemStatus, ItemType, NextActionKind, PhaseStatus, PreviousFix, Severity,
+    TrackerError, TrackerStorage,
 };
 
 fn init_temp_tracker() -> (TempDir, TrackerStorage) {
@@ -3644,4 +3644,74 @@ fn infer_scope_from_context_keeps_non_hidden_and_empty_name_tmp_digit_files() {
         "inbox",
         "Nebulous atomic temp file must be skipped by scope inference"
     );
+}
+
+#[test]
+fn set_active_phase_with_options_completes_previous_and_reopens_completed() {
+    let dir = TempDir::new().expect("should create tempdir");
+    let storage = TrackerStorage::init_standard(dir.path(), "NebulousTestProject")
+        .expect("should init standard tracker");
+
+    let initial_pre = storage.read_phase("pre_production").unwrap();
+    assert_eq!(initial_pre.phase.status, PhaseStatus::InProgress);
+    assert_eq!(initial_pre.phase.end_date, None);
+
+    let to_prod = storage
+        .set_active_phase_with_options("prod", true)
+        .expect("should switch to production and complete pre_production");
+    assert_eq!(to_prod.previous_phase, "pre_production");
+    assert_eq!(to_prod.active_phase, "production");
+    assert_eq!(to_prod.active_phase_title, "Production");
+    assert_eq!(to_prod.active_phase_status, PhaseStatus::InProgress);
+    assert_eq!(
+        to_prod.completed_previous_phase.as_deref(),
+        Some("pre_production")
+    );
+    assert_eq!(to_prod.project.project.active_phase, "production");
+
+    let completed_pre = storage.read_phase("pre_production").unwrap();
+    assert_eq!(completed_pre.phase.status, PhaseStatus::Completed);
+    assert!(completed_pre.phase.end_date.is_some());
+
+    let prod_again = storage
+        .set_active_phase_with_options("prod", true)
+        .expect("re-selecting active stage should succeed");
+    assert_eq!(prod_again.previous_phase, "production");
+    assert_eq!(prod_again.active_phase, "production");
+    assert_eq!(prod_again.active_phase_status, PhaseStatus::InProgress);
+    assert_eq!(prod_again.completed_previous_phase, None);
+    let prod_manifest = storage.read_phase("production").unwrap();
+    assert_eq!(prod_manifest.phase.status, PhaseStatus::InProgress);
+
+    let reopen_pre = storage
+        .set_active_phase_with_options("pre", false)
+        .expect("reopening completed stage should succeed");
+    assert_eq!(reopen_pre.previous_phase, "production");
+    assert_eq!(reopen_pre.active_phase, "pre_production");
+    assert_eq!(reopen_pre.active_phase_status, PhaseStatus::InProgress);
+    assert_eq!(reopen_pre.completed_previous_phase, None);
+
+    let reopened_pre = storage.read_phase("pre_production").unwrap();
+    assert_eq!(reopened_pre.phase.status, PhaseStatus::InProgress);
+    assert_eq!(reopened_pre.phase.end_date, None);
+    let unchanged_prod = storage.read_phase("production").unwrap();
+    assert_eq!(unchanged_prod.phase.status, PhaseStatus::InProgress);
+}
+
+#[test]
+fn set_active_phase_with_options_unknown_phase_leaves_previous_unchanged() {
+    let dir = TempDir::new().expect("should create tempdir");
+    let storage = TrackerStorage::init_standard(dir.path(), "NebulousTestProject")
+        .expect("should init standard tracker");
+
+    let err = storage
+        .set_active_phase_with_options("no_such_stage", true)
+        .expect_err("unknown non-canonical stage must fail");
+    assert!(matches!(err, TrackerError::NotFound { .. }));
+
+    let project = storage.read_project().unwrap();
+    assert_eq!(project.project.active_phase, "pre_production");
+    let pre = storage.read_phase("pre_production").unwrap();
+    assert_eq!(pre.phase.status, PhaseStatus::InProgress);
+    assert_eq!(pre.phase.end_date, None);
 }

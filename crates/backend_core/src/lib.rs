@@ -20,10 +20,10 @@ pub use models::*;
 pub use storage::*;
 pub use watcher::*;
 pub use workflow::{
-    format_boilerplate_description, CreateItemInput, NextActionKind, NextRecommendation,
-    PhaseEffortValuation, PredictiveDefaults, ProjectMetricsReport, RecurringItemHotspot,
-    ScopeEffortValuation, ScopeHotspot, StagnantItemEntry, StartedWork, StatusChange,
-    StoppedTimerSession, TimerStatus, WhatsNextReport,
+    format_boilerplate_description, ActivePhaseChange, CreateItemInput, NextActionKind,
+    NextRecommendation, PhaseEffortValuation, PredictiveDefaults, ProjectMetricsReport,
+    RecurringItemHotspot, ScopeEffortValuation, ScopeHotspot, StagnantItemEntry, StartedWork,
+    StatusChange, StoppedTimerSession, TimerStatus, WhatsNextReport,
 };
 
 #[cfg(test)]
