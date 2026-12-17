@@ -11,7 +11,7 @@
 - **Three Interfaces on One Store**:
   - **`neb` CLI**: Ergonomic command-line workflow with zero-ID shortcuts, predictive scope/item inference, and `--json` output across subcommands.
   - **`neb` / `neb tui`**: Interactive terminal UI with live `.tracker/` reload, stage switching, item filtering, and create/close/move modals.
-  - **`neb mcp`**: Built-in JSON-RPC 2.0 `stdio` Model Context Protocol server exposing 24 tools (protocol `2025-11-25`, with `dry_run` defaults on mutating/network calls).
+  - **`neb mcp`**: Built-in JSON-RPC 2.0 `stdio` Model Context Protocol server exposing 27 tools (protocol `2025-11-25`, with `dry_run` defaults on mutating/network calls).
 - **4-Tier `.tracker/` Hierarchy**:
   - **Tier 1 (`project.toml`)**: Project metadata, stage registry, component catalog, metrics/timer settings, `[git.commit_policy]`, and sequential (`BUG-XXXX`, `FEAT-XXXX`, `TASK-XXXX`) or opt-in hash IDs (`id_scheme = "hash"`).
   - **Tier 2 (`phases/<stage_id>/phase.toml`)**: Stage status, registered domain scopes, and roll-up completion counts.
@@ -22,7 +22,7 @@
 
 | Crate | Output | Role |
 | :--- | :--- | :--- |
-| [`crates/backend_core`](crates/backend_core) | `backend_core` (lib) | 4-tier atomic TOML/Markdown storage, 3-stage lifecycle, predictive assist, directory ingestion & pinning, timer/metrics, bounded agent context, encrypted credential vault & SSH keypairs, `git2` sync, `notify` watcher, and 24-tool MCP server. |
+| [`crates/backend_core`](crates/backend_core) | `backend_core` (lib) | 4-tier atomic TOML/Markdown storage, 3-stage lifecycle, predictive assist, directory ingestion & pinning, timer/metrics, bounded agent context, encrypted credential vault & SSH keypairs, `git2` sync, `notify` watcher, and 27-tool MCP server. |
 | [`crates/nebulous_cli`](crates/nebulous_cli) | `neb` (bin) | CLI subcommands, interactive `ratatui` TUI (`neb` / `neb tui`), clipboard integration, and `neb mcp` stdio entrypoint. |
 
 ---
@@ -107,6 +107,8 @@ neb context
 # Move the active item across stages and switch the active stage
 neb move prod
 neb stage prod
+# Switch the active stage and mark the superseded active stage completed
+neb stage prod --complete-previous
 
 # Close the active item and create a policy-validated commit `[<ID>](<scope>) <summary>`
 neb done -m "Handle empty array deserialization in TOML parser" -c

@@ -34,6 +34,9 @@ neb stage
 # Switch the active stage using canonical aliases (pre | prod | post | 1 | 2 | 3)
 neb stage prod
 
+# Switch the active stage and mark the superseded active stage `completed` in its `phase.toml`
+neb stage prod --complete-previous
+
 # Move the active item (or an explicit item ID) to another stage
 neb move prod
 neb move FEAT-0001 post
@@ -365,6 +368,20 @@ Each GitHub Release attaches `nebulous-mcp-vX.Y.Z-linux-x86_64.mcpb` (Linux x86_
 
 #### Protocol versions
 `initialize` answers with the client's `protocolVersion` when it is `2025-11-25`, `2025-06-18`, `2025-03-26` or `2024-11-05`, and with `2025-11-25` otherwise. The `2026-07-28` `server/discover` request gets `-32601 Method not found`; Claude Code then falls back to `initialize`.
+
+### Lifecycle Stage MCP Tools (`list_stages`, `set_active_stage`, `move_item_stage`)
+
+Three MCP tools manage lifecycle stages and cross-stage item movement, supporting canonical stage aliases (`pre`, `prod`, `post`, `1`, `2`, `3`, `pre_production`, `production`, `post_production`) as well as custom phase IDs:
+
+- **`list_stages`**: Lists all registered lifecycle stages (phases) in the active project along with the active stage, status, start/end dates, scope counts, and item totals. Takes no required arguments (accepts and ignores the reserved `orrery` context object).
+- **`set_active_stage`**: Switches the active lifecycle stage for the active project.
+  - `stage` (required string): target stage ID or canonical alias (`pre`, `prod`, `post`, `1`, `2`, `3`, `pre_production`, `production`, `post_production`, or custom phase ID).
+  - `complete_previous` (optional boolean, default `false`): when `true`, marks the superseded active stage `completed` with today's `end_date` (reopening a previously completed target stage to `in_progress`).
+  - `dry_run` (optional boolean, default `true`): previews the stage transition without modifying `.tracker/`; pass `dry_run: false` to apply.
+- **`move_item_stage`**: Moves a tracked item from its current stage into a target stage, mirroring its scope if needed.
+  - `item_id` (required string): tracked item ID to move (for example `TASK-0001`).
+  - `target_stage` (required string): target stage ID or canonical alias (`pre`, `prod`, `post`, `1`, `2`, `3`, `pre_production`, `production`, `post_production`, or custom phase ID).
+  - `dry_run` (optional boolean, default `true`): previews the move without modifying `.tracker/`; pass `dry_run: false` to apply.
 
 ### `plan_import` MCP Tool
 

@@ -5,6 +5,10 @@ Versions: `0.0.x` = alpha, `0.1.x` = beta, `1.0.0` = first stable release.
 
 ## [Unreleased]
 
+### Added
+- `--complete-previous` flag on `neb stage` and `neb phase use` (backed by `ActivePhaseChange` and `TrackerStorage::set_active_phase_with_options`), marking the superseded active stage `completed` with `end_date` and reopening previously completed target stages to `in_progress`.
+- MCP lifecycle stage tools `list_stages`, `set_active_stage`, and `move_item_stage` (`27` tools total, with `dry_run: true` defaults on stage mutations).
+
 ### Changed
 - Aligned `backend_core` dependencies on `thiserror` 2, `aes-gcm` 0.11, `sha2` 0.11, `getrandom` 0.4 (replacing `rand` 0.8), and `notify` 8.
 - Disabled `arboard`'s unused default `image-data` feature in `nebulous_cli`.
