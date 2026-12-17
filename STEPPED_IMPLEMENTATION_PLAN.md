@@ -5072,6 +5072,7 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 ### STEP 60A: Add `ActivePhaseChange` and `TrackerStorage::set_active_phase_with_options` (`complete_previous`) in `backend_core`
 
 * **Recommended Command:** `/goal`
+* **Restaged:** 1
 
 ```text
 [STEP_ID]
@@ -5098,7 +5099,7 @@ Goal: Provide a write-locked backend API (`TrackerStorage::set_active_phase_with
 
 Contract & Behavior:
   1. `crates/backend_core/src/workflow/lifecycle.rs`:
-     - Define `#[derive(Debug, Clone, PartialEq, Eq)] pub struct ActivePhaseChange` with public fields:
+     - Define `#[derive(Debug, Clone, PartialEq)] pub struct ActivePhaseChange` with public fields (`Eq` is omitted because `ProjectManifest` transitively contains `f64` in `MetricsConfig::target_daily_hours`):
        - `pub project: ProjectManifest`
        - `pub previous_phase: String`
        - `pub active_phase: String`
@@ -5135,6 +5136,7 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 ### STEP 60B: Add `--complete-previous` flag to `neb stage` and `neb phase use` in `nebulous_cli`
 
 * **Recommended Command:** `/goal`
+* **Restaged:** 1
 
 ```text
 [STEP_ID]
@@ -5198,6 +5200,7 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 ### STEP 60C: Expose `list_stages`, `set_active_stage`, and `move_item_stage` MCP tools in `McpServer`
 
 * **Recommended Command:** `/boost`
+* **Restaged:** 1
 
 ```text
 [STEP_ID]

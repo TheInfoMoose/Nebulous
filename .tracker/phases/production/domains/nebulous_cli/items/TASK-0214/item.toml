@@ -4,11 +4,11 @@ schema_version = 2
 id = "TASK-0214"
 type = "task"
 title = "Add --complete-previous flag to neb stage and neb phase use in nebulous_cli (advances FEAT-0009)"
-status = "pending"
+status = "open"
 severity = "medium"
 scope_ref = "nebulous_cli"
 created_at = "2026-12-17T03:26:05Z"
-updated_at = "2026-12-17T03:40:38Z"
+updated_at = "2026-12-17T03:49:40Z"
 source_ref = "STEP 60B"
 
 [effort]
