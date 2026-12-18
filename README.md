@@ -4,7 +4,7 @@
 [![Release](https://github.com/theinfomoose/Nebulous/actions/workflows/release.yml/badge.svg)](https://github.com/theinfomoose/Nebulous/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Nebulous** is a CLI-first, local-first, Git-backed project, bug, and task tracker written in Rust for developers, multi-component codebases, and AI coding agents. All project state is stored in human-readable TOML manifests and Markdown files under `.tracker/`.
+**Nebulous** is a CLI-first, local-first, Git-backed project, bug, and task tracker written in Rust for developers, multi-component codebases, and AI coding agents. All project states are stored in human-readable TOML manifests and Markdown files under `.tracker/`.
 
 ## Overview
 
