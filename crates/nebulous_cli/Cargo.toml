@@ -30,5 +30,5 @@ unicode-width = "0.2"
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
 
 [dev-dependencies]
-git2 = { version = "0.21", default-features = false }
+git2 = { version = "0.22", default-features = false }
 tempfile = "3"

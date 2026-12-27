@@ -735,7 +735,7 @@ fn changed_paths_under(repo: &Repository, spec: &str) -> Result<Vec<String>> {
     opts.include_untracked(true)
         .recurse_untracked_dirs(true)
         .include_ignored(false)
-        .pathspec(spec);
+        .pathspec(spec)?;
     let statuses = repo.statuses(Some(&mut opts))?;
     let mut out = Vec::new();
     for entry in statuses.iter() {
@@ -1594,7 +1594,7 @@ fn rollback_merge_checkout(
             .remove_untracked(false)
             .disable_pathspec_match(true);
         for rel_path in &restore_paths {
-            checkout.path(rel_path);
+            checkout.path(rel_path)?;
         }
         repo.checkout_tree(local_tree.as_object(), Some(&mut checkout))?;
     }
