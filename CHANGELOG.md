@@ -8,13 +8,21 @@ Versions: `0.0.x` = alpha, `0.1.x` = beta, `1.0.0` = first stable release.
 ### Added
 - `--complete-previous` flag on `neb stage` and `neb phase use` (backed by `ActivePhaseChange` and `TrackerStorage::set_active_phase_with_options`), marking the superseded active stage `completed` with `end_date` and reopening previously completed target stages to `in_progress`.
 - MCP lifecycle stage tools `list_stages`, `set_active_stage`, and `move_item_stage` (`27` tools total, with `dry_run: true` defaults on stage mutations).
+- Daily and dependency-lockfile-triggered RustSec supply-chain audit workflow (`.github/workflows/security.yml`).
 
 ### Changed
 - Aligned `backend_core` dependencies on `thiserror` 2, `aes-gcm` 0.11, `sha2` 0.11, `getrandom` 0.4 (replacing `rand` 0.8), and `notify` 8.
 - Disabled `arboard`'s unused default `image-data` feature in `nebulous_cli`.
+- Upgraded workspace `serde_json` to `1.0.157`.
+- Updated `.github/workflows/release.yml` to run `scripts/check-neutral.sh` and detect GitHub prereleases via SemVer hyphen (`contains(github.ref_name, '-')`) so stable `v0.x.y` tags publish as non-prerelease releases.
+- Updated `scripts/bump-version.sh` release instructions for PR-first merges into protected `main`.
+- Aligned `README.md`, `docs/USAGE.md`, and `docs/ARCHITECTURE.md` with operational documentation standards (single-unit command blocks, explicit `$PATH` and validation steps, canonical badges, complete 27-tool MCP reference, and code-parity updates).
 
 ### Security
 - Updated yanked `serde` (`1.0.229` -> `>= 1.0.230`) and removed unused license entries from `deny.toml`.
+- Upgraded `git2` to `0.22.0` (`libgit2-sys` `0.19.0+2.0.0`), resolving `RUSTSEC-2026-0706`.
+- Updated yanked `pin-project-lite` (`0.2.17` -> `0.2.19`) and pruned the unused `"BSD-2-Clause"` license allowance from `deny.toml`.
+- Hardened `deny.toml` `[advisories]` to full transitive enforcement (`unmaintained = "all"`, `unsound = "all"`).
 
 ## [0.2.0] - 2026-12-04
 
