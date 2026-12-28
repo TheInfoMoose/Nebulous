@@ -7,8 +7,9 @@ no-default-features = false
 
 [advisories]
 db-urls = ["https://github.com/rustsec/advisory-db"]
-# Vulnerabilities always fail. Unmaintained crates fail when reachable from the workspace.
-unmaintained = "workspace"
+# Vulnerabilities always fail. Unmaintained and unsound crates fail across direct and transitive dependencies.
+unmaintained = "all"
+unsound = "all"
 yanked = "deny"
 ignore = []
 
