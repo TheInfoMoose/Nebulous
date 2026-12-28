@@ -23,6 +23,7 @@ files = [
     "scripts/neon-dispatch",
     "scripts/validate-step.sh",
     ".github/workflows/ci.yml",
+    ".github/workflows/security.yml",
     ".github/workflows/release.yml",
     "mcpb/manifest.json",
     "server.json",
