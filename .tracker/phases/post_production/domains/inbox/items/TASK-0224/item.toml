@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0224"
 type = "task"
 title = "Bump workspace to 0.2.1 via scripts/bump-version.sh 0.2.1 and verify scripts/release-check.sh v0.2.1, Base gate, --locked checks, neutrality, and cargo deny"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "inbox"
 created_at = "2026-12-28T05:51:31Z"
-updated_at = "2026-12-28T05:51:31Z"
+updated_at = "2026-12-28T06:04:42Z"
 source_ref = "STEP 62D"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 2
 iteration_count = 1
+last_timer_session = "TASK-0224@2026-12-28T06:02:01Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-28"
+commit = "0cfc7d4"
+summary = "STEP 62D: Bump workspace to `0.2.1` via `scripts/bump-version.sh 0.2.1` and verify release & supply-chain gates (phased check PASS)"
