@@ -39,7 +39,7 @@ created_at = "2026-12-15T04:56:24Z"
 [[items.tasks]]
 id = "TASK-0217"
 title = 'Harden deny.toml for transitive RUSTSEC coverage (unmaintained = "all", unsound = "all") and verify zero license-not-encountered warnings (advances TASK-0212)'
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-28T03:50:48Z"
 
