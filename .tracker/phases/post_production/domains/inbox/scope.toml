@@ -56,3 +56,17 @@ title = "Reconcile .rocket/components/scripts.toml, .rocket/components/scripts.m
 status = "closed"
 severity = "medium"
 created_at = "2026-12-28T03:50:48Z"
+
+[[items.tasks]]
+id = "TASK-0221"
+title = "Align README.md with documentation standards (canonical TheInfoMoose CI/Security/Release badges, docs/ + CHANGELOG.md navigation index, explicit starting points/$PATH/validation steps, single-unit code blocks, TUI key parity)"
+status = "open"
+severity = "medium"
+created_at = "2026-12-28T05:51:31Z"
+
+[[items.tasks]]
+id = "TASK-0224"
+title = "Bump workspace to 0.2.1 via scripts/bump-version.sh 0.2.1 and verify scripts/release-check.sh v0.2.1, Base gate, --locked checks, neutrality, and cargo deny"
+status = "open"
+severity = "medium"
+created_at = "2026-12-28T05:51:31Z"

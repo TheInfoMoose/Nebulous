@@ -24,7 +24,7 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 - **`Neon`** never commits, never edits this file or the forbidden paths, and files bugs and scope lapses as **pending** neb items.
 - **Repeated failures** or a scope lapse defer the step. A step whose PRE_GATE then fails is deferred without running. Too many deferrals (`max(2, ceil(steps/3))`) stop the phase.
 
-**Phase goal (Phase 43):** Harden transitive RUSTSEC enforcement in `deny.toml` (`unmaintained = "all"`, `unsound = "all"`; verifies `TASK-0212`), update `.github/workflows/release.yml` for non-prerelease `v0.2.1` SemVer hyphen prerelease detection (`contains(github.ref_name, '-')`) and neutrality gating while verifying `ci.yml`/`security.yml` parity, and synchronize `.rocket/` component metadata (`scripts.toml`, `scripts.md`, `backend_core.md`) (`STEP 61A`–`STEP 61C`).
+**Phase goal (Phase 44):** Align `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, `.rocket/components/docs.md`, and `CHANGELOG.md` with documentation standards (`documentation-policy.md`) and live workspace parity, backfill `CHANGELOG.md` `[Unreleased]` with post-`v0.2.0` security fixes (`RUSTSEC-2026-0706`, `pin-project-lite`, `deny.toml`) and Phase 43 changes, and bump the workspace to `0.2.1` verified by `scripts/release-check.sh v0.2.1`, `Base gate`, and `cargo deny` (`STEP 62A`–`STEP 62D`).
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = step ID); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -34,9 +34,10 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 61A** | `/goal` | Harden `deny.toml` for transitive RUSTSEC coverage (`unmaintained = "all"`, `unsound = "all"`) and verify zero `license-not-encountered` warnings (advances `TASK-0212`) | `deny.toml` | — |
-| 2 | **STEP 61B** | `/goal` | Update `.github/workflows/release.yml` (`prerelease: ${{ contains(github.ref_name, '-') }}`, add `scripts/check-neutral.sh`) and verify `ci.yml`/`security.yml`/`release.yml` parity | `.github/workflows/release.yml` | — |
-| 3 | **STEP 61C** | `/goal` | Reconcile `.rocket/components/scripts.toml`, `.rocket/components/scripts.md`, and `.rocket/components/backend_core.md` and verify `rktb audit --strict` | `.rocket/components/scripts.toml`, `.rocket/components/scripts.md`, `.rocket/components/backend_core.md` | — |
+| 1 | **STEP 62A** | `/goal` | Align `README.md` with documentation standards (canonical `TheInfoMoose` CI/Security/Release badges, `docs/` + `CHANGELOG.md` navigation index, explicit starting points/`$PATH`/validation steps, single-unit code blocks, TUI key parity) | `README.md` | — |
+| 2 | **STEP 62B** | `/goal` | Align `docs/USAGE.md` with documentation standards & live parity (remove palette-as-headline framing, single-unit blocks, transitions/validation steps, explicit placeholders, full CLI flags, TUI keys, and 27-tool MCP reference) | `docs/USAGE.md` | — |
+| 3 | **STEP 62C** | `/goal` | Reconcile `docs/ARCHITECTURE.md` & `.rocket/components/docs.md` code parity and backfill `CHANGELOG.md` `[Unreleased]` with post-`v0.2.0` security fixes (`RUSTSEC-2026-0706`) and Phase 43 hardening | `docs/ARCHITECTURE.md`, `CHANGELOG.md`, `.rocket/components/docs.md` | — |
+| 4 | **STEP 62D** | `/goal` | Bump workspace to `0.2.1` via `scripts/bump-version.sh 0.2.1` and verify `scripts/release-check.sh v0.2.1`, `Base gate`, `--locked` checks, neutrality, and `cargo deny` | `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md` | `STEP 62A, STEP 62B, STEP 62C` |
 
 ### Completed
 
@@ -312,20 +313,14 @@ Rows 1–12 are recorded from git history; their `POST_GATE`s weren't re-run whe
 | **STEP 60B** | **COMPLETED** (`db82007`) | `/goal` | Add `--complete-previous` flag to `neb stage` and `neb phase use` in `nebulous_cli` (`TASK-0214` closed; `FEAT-0009` closed) | `crates/nebulous_cli/src/args.rs`, `crates/nebulous_cli/src/commands/mod.rs`, `crates/nebulous_cli/src/lib.rs`, `crates/nebulous_cli/tests/cli_integration.rs` |
 | **STEP 60C** | **COMPLETED** (`74fda93`) | `/boost` | Expose `list_stages`, `set_active_stage`, and `move_item_stage` MCP tools in `McpServer` (`24 -> 27` tools; `TASK-0215` closed; `FEAT-0008` closed; backlog follow-up `BUG-0069`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs`, `crates/nebulous_cli/tests/cli_integration.rs` |
 | **STEP 60D** | **COMPLETED** (`06ec90c`) | `/goal` | Document `--complete-previous` and the 3 lifecycle stage MCP tools in `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, and `CHANGELOG.md` (`TASK-0216` closed) | `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, `CHANGELOG.md` |
+| **STEP 61A** | **COMPLETED** (`901be33`) | `/goal` | Harden `deny.toml` for transitive RUSTSEC coverage (`unmaintained = "all"`, `unsound = "all"`) and verify zero `license-not-encountered` warnings (`TASK-0217` closed; `TASK-0212` closed) | `deny.toml` |
+| **STEP 61B** | **COMPLETED** (`87b4067`) | `/goal` | Update `.github/workflows/release.yml` (`prerelease: ${{ contains(github.ref_name, '-') }}`, add `scripts/check-neutral.sh`) and verify `ci.yml`/`security.yml`/`release.yml` parity (`TASK-0218` closed; backlog follow-up `TASK-0220`) | `.github/workflows/release.yml` |
+| **STEP 61C** | **COMPLETED** (`30c85f7`) | `/goal` | Reconcile `.rocket/components/scripts.toml`, `.rocket/components/scripts.md`, and `.rocket/components/backend_core.md` and verify `rktb audit --strict` (`TASK-0219` closed) | `.rocket/components/scripts.toml`, `.rocket/components/scripts.md`, `.rocket/components/backend_core.md` |
 
 
 ### Future phases
 
 Outlines only (goal, target Nebulous stage, stage transitions, done criteria, and step titles). `/phase-plan` writes the contract step blocks just before each phase starts.
-
-- **Phase 44 — Documentation Standards Alignment & `v0.2.1` Release Prep** (`Nebulous stage: post_production`, routine `Neon Medium`/`Neon High`):
-  - **Goal:** Align `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, and `CHANGELOG.md` with updated documentation standards (`documentation-policy.md`), backfill `CHANGELOG.md` `[Unreleased]` with the Dec 17 (`ca59b97`) and Dec 27 (`e1c24c1` `git2 0.22.0` / `RUSTSEC-2026-0706`) security fixes plus Phase 43 changes, and bump the workspace version to `0.2.1`.
-  - **Done looks like:** `README.md` is a concise, direct entry point with a relative-link navigation index to `docs/`, explicit starting points & prerequisites per install path, one execution unit per code block, explicit `~/.local/bin` `$PATH` setup instructions, separate post-install/MCP validation steps, unmistakable placeholders (`<tag>`, `<repo-path>`) with substitution notes, canonical `TheInfoMoose` workflow badges (including `security.yml`), and zero palette-as-headline framing; `docs/USAGE.md` removes "Retro Amber" / color-palette headline framing (retaining CRT amber only as secondary styling detail), splits multi-command blocks into single execution units with clear step transitions and validation steps, and matches all 27 MCP tools and CLI flags; `docs/ARCHITECTURE.md` matches current crate/MCP state and passes `scripts/check-neutral.sh`; `scripts/bump-version.sh 0.2.1` cleanly updates `Cargo.toml`, `Cargo.lock`, and `CHANGELOG.md` (`## [0.2.1] - YYYY-MM-DD`) passing `scripts/release-check.sh v0.2.1`, `Base gate`, and `cargo deny`.
-  - **Step titles:**
-    1. Align `README.md` with documentation standards (navigation index, starting points, `$PATH`, single-unit blocks, validation steps, canonical badges)
-    2. Align `docs/USAGE.md` with documentation standards (remove palette-as-headline framing, single-unit blocks, transitions, validation steps, explicit placeholders)
-    3. Verify `docs/ARCHITECTURE.md` parity & neutrality and backfill `CHANGELOG.md` `[Unreleased]` with Dec 17 / Dec 27 security fixes (`RUSTSEC-2026-0706`) and Phase 43 hardening
-    4. Run `scripts/bump-version.sh 0.2.1` and verify `scripts/release-check.sh v0.2.1`, `Base gate`, and `cargo deny`
 
 - **Post-Phase 44 `[USER]` Release & Verification (`v0.2.1`, `Nebulous stage: post_production`):**
   - Push release commit/PR to `main` and confirm `ci.yml` (Linux/macOS/Windows) and `security.yml` pass.
@@ -336,7 +331,7 @@ Outlines only (goal, target Nebulous stage, stage transitions, done criteria, an
   - **Stage transition rule (future):** Stay in `post_production` for patch/hardening follow-ups; return to `production` (`neb stage production`) only when opening a new minor/major feature cycle (e.g., `v0.3.0`).
 
 - **Future maintenance phases (as prioritized after `v0.2.1`):**
-  - `backlog` items (`BUG-0068` fast-forward `advance_head_cas` + checkout rollback, `BUG-0069` MCP `move_item_stage` `dry_run` `read_phase` validation).
+  - `backlog` items (`BUG-0068` fast-forward `advance_head_cas` + checkout rollback, `BUG-0069` MCP `move_item_stage` `dry_run` `read_phase` validation, `TASK-0220` SemVer `-` pre-release support in `release-check.sh`/`bump-version.sh` + `publish-registry` guard).
   - Parked upgrades & refactors (`TASK-0111` `ssh-key` `0.7.0` stable once published, `TASK-0085` `jiff` 1.0, `TASK-0086` stagnant pending warnings, `TASK-0094` MCP `2026-07-28` `server/discover`, `TASK-0110` KDF migration, `TASK-0113` `commands/mod.rs` split, `TASK-0116` `lib.rs` wildcard re-exports).
 
 ### Open Questions
@@ -396,7 +391,7 @@ Outlines only (goal, target Nebulous stage, stage transitions, done criteria, an
 - **v0.2.1 non-prerelease roadmap (Options 1A, 2A, 3A):** Transition Nebulous stage `production -> post_production` (`neb stage post_production --complete-previous`) at Phase 43 staging; split work into Phase 43 (RUSTSEC transitive `deny.toml`, CI & `release.yml` non-prerelease SemVer hyphen fix + `check-neutral.sh`, `.rocket/` metadata sync, close stale `TASK-0212`) and Phase 44 (in-place `README.md`, `docs/USAGE.md`, and `docs/ARCHITECTURE.md` alignment with `documentation-policy.md`, `CHANGELOG.md` backfill for Dec 17/27 security fixes including `git2 0.22.0` / `RUSTSEC-2026-0706`, and `scripts/bump-version.sh 0.2.1`), followed by `[USER]` tag/push/MCP Registry verification (`TASK-0107`, `TASK-0108`). Keep `ssh-key 0.7.0-rc.11` unless `0.7.0` stable is published, and keep `backlog` (`BUG-0068`, `BUG-0069`) and parked tasks parked.
 
 **Open before future phases:**
-- None currently open before Phase 43 staging.
+- None currently open before Phase 44 staging.
 
 ### Parked
 
@@ -5509,6 +5504,220 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && rktb --path . audit --strict && ! rktb --path . audit --strict 2>&1 | grep -q 'HierarchyDrift' && grep -qF '".github/workflows/security.yml"' .rocket/components/scripts.toml && grep -qF 'security.yml' .rocket/components/scripts.md && grep -qF '27-tool JSON-RPC 2.0' .rocket/components/backend_core.md && ! grep -qF '24-tool' .rocket/components/backend_core.md
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+## Phase 44 Step Contracts
+
+### STEP 62A: Align `README.md` with documentation standards
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 62A: Align `README.md` with documentation standards (canonical `TheInfoMoose` CI/Security/Release badges, navigation index, explicit starting points/`$PATH`/validation steps, single-unit code blocks, and TUI key parity).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - README.md
+READ_ONLY_REFS:
+  - .phased/interfaces/phase-44.md (§1, §2, §6)
+  - README.md:1-159
+  - scripts/install.sh:53-187 (usage, --user/--system/--prefix/--skip-build/--uninstall, PATH note)
+  - .github/workflows/ci.yml:31-42 (Linux build prerequisites)
+  - .github/workflows/security.yml:1-31 (security workflow filename)
+  - crates/nebulous_cli/src/tui/state.rs:835-917 (handle_key: arrow pane cycling, Ctrl+C quit)
+  - scripts/check-neutral.sh:12-34 (banned tokens)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify `docs/`, `CHANGELOG.md`, `scripts/`, `Cargo.toml`, `Cargo.lock`, or any Rust source files. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Make `README.md` a concise, operationally clear entry point that satisfies `documentation-policy.md` and matches live badges, install options, TUI keybindings, and 27-tool MCP details.
+
+Contract & Behavior:
+  1. `README.md`: update badges, documentation navigation index (`docs/ARCHITECTURE.md`, `docs/USAGE.md`, `CHANGELOG.md`), overview, installation flows, `$PATH` instructions, separate copyable post-install and MCP validation steps, single-unit code blocks, unmistakable placeholders (`<tag>`, `<repo-path>`, `<prefix-dir>`) with substitution notes, and TUI keybindings parity (`←`/`→`, `Ctrl+C`) per `.phased/interfaces/phase-44.md` §1 and §2.
+  2. Enforce one execution unit per fenced code block across every install path and usage quick-start example (no multi-command or mutually-exclusive alternative bundles in a single block).
+  3. Preserve factual, hype-free prose with zero color-palette-as-headline framing, zero `vi`/`vim`/`nvim` references, zero sensitive host data, and zero banned distro tokens per `scripts/check-neutral.sh`.
+
+Must still work:
+  - `.github/workflows/release.yml` packaging of `README.md`.
+  - Relative links (`docs/ARCHITECTURE.md`, `docs/USAGE.md`, `CHANGELOG.md`, `LICENSE`, `crates/backend_core`, `crates/nebulous_cli`) resolve to existing repository paths.
+  - `bash scripts/check-neutral.sh` exits 0 with zero allowlisted lines.
+
+Drops: none
+
+Tests:
+  - Badge, navigation, `$PATH`, validation & key-parity checks: verify canonical `TheInfoMoose/Nebulous` badges for `ci.yml`, `security.yml`, and `release.yml` (zero lowercase `theinfomoose/Nebulous`), relative links to `docs/ARCHITECTURE.md`, `docs/USAGE.md`, and `CHANGELOG.md`, `export PATH=`, `neb --version`, `Ctrl+C`, and absence of `/abs/path/to/your/repo` -> passes.
+  - Neutrality & workspace gate: run `Base gate` and `bash scripts/check-neutral.sh` -> exits 0.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && grep -qF 'https://github.com/TheInfoMoose/Nebulous/actions/workflows/ci.yml' README.md && grep -qF 'https://github.com/TheInfoMoose/Nebulous/actions/workflows/security.yml' README.md && grep -qF 'https://github.com/TheInfoMoose/Nebulous/actions/workflows/release.yml' README.md && ! grep -qF 'theinfomoose/Nebulous' README.md && grep -qF 'CHANGELOG.md' README.md && grep -qF 'docs/ARCHITECTURE.md' README.md && grep -qF 'docs/USAGE.md' README.md && grep -qF 'export PATH=' README.md && grep -qF 'neb --version' README.md && grep -qF 'Ctrl+C' README.md && ! grep -qF '/abs/path/to/your/repo' README.md
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 62B: Align `docs/USAGE.md` with documentation standards & live CLI/TUI/MCP parity
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 62B: Align `docs/USAGE.md` with documentation standards (remove palette-as-headline framing, enforce single-unit code blocks with starting points/transitions/validation steps and explicit placeholders) and bring CLI flags, TUI keys, and all 27 MCP tools to live parity.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - docs/USAGE.md
+READ_ONLY_REFS:
+  - .phased/interfaces/phase-44.md (§1, §3, §6)
+  - docs/USAGE.md:1-397
+  - crates/nebulous_cli/src/args.rs:14-742 (Cli, Commands and all subcommand flags)
+  - crates/nebulous_cli/src/tui/state.rs:835-917 (handle_key shortcuts)
+  - crates/backend_core/src/mcp/mod.rs:28-32,573-999 (SUPPORTED_MCP_PROTOCOL_VERSIONS, 27-tool catalog)
+  - scripts/check-neutral.sh:12-34 (banned tokens)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify `README.md`, `docs/ARCHITECTURE.md`, `CHANGELOG.md`, or any Rust/script files. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Bring `docs/USAGE.md` into full compliance with `documentation-policy.md` and complete parity with live `neb` CLI flags, TUI keybindings, and all 27 `neb mcp` tools.
+
+Contract & Behavior:
+  1. `docs/USAGE.md`: remove "Retro Amber" / color-palette headline framing from the title, intro, Part 2 heading, and Part 2 layout list per `.phased/interfaces/phase-44.md` §1 and §3.1 (retaining CRT phosphor amber-on-black only as a concise secondary styling detail).
+  2. `docs/USAGE.md`: add explicit starting points, prerequisites (`$PATH` for `~/.local/bin`, TTY `>= 64x20` for TUI), brief step transitions, separate copyable validation commands, and unmistakable placeholders (`<repo-path>`, `<subdir>`, `<tag>`, `<project-folder>`, `<tool-name>`) with substitution notes, and split every multi-command or mutually-exclusive code block into one execution unit per block per `.phased/interfaces/phase-44.md` §1 and §3.2.
+  3. `docs/USAGE.md`: document all live CLI flags listed in `.phased/interfaces/phase-44.md` §3.3, update the TUI shortcuts table (`←`/`→`, `1`–`9`, `Ctrl+C`) per §3.4, and add the complete 27-tool MCP reference across all 4 suites per §3.5 while preserving the detailed Lifecycle Stage, `plan_import`, `.mcpb`, protocol-version, and Orrery step-context subsections.
+
+Must still work:
+  - `.github/workflows/release.yml` packaging of `docs/USAGE.md`.
+  - Neutral `Orbit` examples and zero banned distro tokens (`bash scripts/check-neutral.sh` exits 0).
+  - Zero `vi`/`vim`/`nvim` references and zero sensitive host data.
+
+Drops: none
+
+Tests:
+  - Palette-headline & placeholder cleanup check: verify zero `Retro Amber` or `P3 Phosphor Amber-on-Black Palette` headline strings and zero stale `/path/to/repo`, `/abs/path/to/workspace`, `/abs/path/to/repo`, or `<that folder>` placeholders in `docs/USAGE.md` -> passes.
+  - CLI/TUI/27-tool MCP parity check: verify `export PATH=`, `Ctrl+C`, `←`, all listed CLI flags (`--phase-id`, `--dry-run`, `--copy=`, `--commit-changes`, `--pat-stdin`, `--tracker-only`, `--no-restore`, `--no-use`, `--complete-previous`), and all 27 MCP tool names appear in `docs/USAGE.md` -> passes.
+  - Neutrality & workspace gate: run `Base gate` and `bash scripts/check-neutral.sh` -> exits 0.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && ! grep -qi 'retro amber' docs/USAGE.md && ! grep -qF 'P3 Phosphor Amber-on-Black Palette' docs/USAGE.md && ! grep -qE '/path/to/repo|/abs/path/to/workspace|/abs/path/to/repo|<that folder>' docs/USAGE.md && grep -qF 'export PATH=' docs/USAGE.md && grep -qF 'Ctrl+C' docs/USAGE.md && grep -qF '←' docs/USAGE.md && grep -qF -- '--phase-id' docs/USAGE.md && grep -qF -- '--dry-run' docs/USAGE.md && grep -qF -- '--copy=' docs/USAGE.md && grep -qF -- '--commit-changes' docs/USAGE.md && grep -qF -- '--pat-stdin' docs/USAGE.md && grep -qF -- '--tracker-only' docs/USAGE.md && grep -qF -- '--no-restore' docs/USAGE.md && grep -qF -- '--no-use' docs/USAGE.md && grep -qF -- '--complete-previous' docs/USAGE.md && for t in get_active_task list_items get_item_context list_crate_boundaries create_item update_item_status close_item_with_fix record_regression list_projects switch_project list_stages set_active_stage move_item_stage ingest_project_directory upsert_component_manifest promote_component_to_scope plan_import record_rolling_update record_verification_run pin_stable_release rollback_to_pinned_release git_status git_fetch git_pull git_push git_commit_documented git_sync; do grep -qF "$t" docs/USAGE.md || exit 1; done
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 62C: Reconcile `docs/ARCHITECTURE.md` & `.rocket/components/docs.md` parity and backfill `CHANGELOG.md` `[Unreleased]`
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 62C: Fix live-code drifts in `docs/ARCHITECTURE.md`, remove palette-headline phrasing from `.rocket/components/docs.md`, and backfill `CHANGELOG.md` `[Unreleased]` with all post-`v0.2.0` security fixes and Phase 43 hardening ahead of `v0.2.1`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - docs/ARCHITECTURE.md
+  - CHANGELOG.md
+  - .rocket/components/docs.md
+READ_ONLY_REFS:
+  - .phased/interfaces/phase-44.md (§1, §4.1, §4.2, §4.3, §6)
+  - docs/ARCHITECTURE.md:1-130
+  - CHANGELOG.md:1-82
+  - .rocket/components/docs.md:1-10
+  - crates/backend_core/src/lib.rs:1-28 (public modules including error)
+  - crates/backend_core/src/storage/compat.rs:8-18 (MAX_*_SCHEMA_VERSION)
+  - crates/backend_core/src/models/item.rs:51-80 (MAX_ITEM_SCHEMA_VERSION)
+  - crates/backend_core/src/workflow/lifecycle.rs:506-530 (close_item_reporting)
+  - crates/backend_core/src/watcher/mod.rs:76-85,371-375 (is_atomic_temp_file)
+  - crates/nebulous_cli/src/tui/state.rs:90-157 (CreateModalState, CloseModalState, MoveModalState, ActiveModal)
+  - scripts/bump-version.sh:43-65 (CHANGELOG.md Unreleased preconditions)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not stamp `## [0.2.1]` in `CHANGELOG.md` (deferred to STEP 62D) and do not rewrite historical `[0.2.0]` or `[0.1.0]` sections. Do not modify `.rocket/project.toml`, `.rocket/components/*.toml`, `Cargo.toml`, `Cargo.lock`, or any Rust files. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Achieve exact live-code parity in `docs/ARCHITECTURE.md` and `.rocket/components/docs.md` and ensure `CHANGELOG.md` `[Unreleased]` accurately records every post-`v0.2.0` change before `scripts/bump-version.sh 0.2.1` stamps the release.
+
+Contract & Behavior:
+  1. `docs/ARCHITECTURE.md`: apply all 6 code-parity corrections per `.phased/interfaces/phase-44.md` §4.1 (remove `O_NOFOLLOW` from `SecureStorage` while keeping it on `storage`, add `error` module, state `MAX_PROJECT/PHASE/SCOPE_SCHEMA_VERSION = 1` and `MAX_ITEM_SCHEMA_VERSION = 2`, include `close_item_reporting` and `set_active_phase_with_options`/`ActivePhaseChange`, clarify `is_atomic_temp_file` delegating to `storage::atomic::is_temp_atomic_path`, and update modal struct names to `CreateModalState`, `CloseModalState`, `MoveModalState`).
+  2. `.rocket/components/docs.md`: update line 5 from `Amber-on-Black TUI scaling locks` to `responsive TUI layout and scaling locks` per `.phased/interfaces/phase-44.md` §4.2, preserving `.rocket/` dual sub-component hierarchy invariants (`parent_id` + matching `kind = "contains"` edges; zero partial hierarchy) and unique grid coordinates.
+  3. `CHANGELOG.md`: backfill `## [Unreleased]` per `.phased/interfaces/phase-44.md` §4.3 (adding `.github/workflows/security.yml`, `serde_json` `1.0.157`, `release.yml` SemVer hyphen prerelease + `check-neutral.sh`, `bump-version.sh` PR-first instructions, Phase 44 documentation alignment, `git2` `0.22.0` / `RUSTSEC-2026-0706`, `pin-project-lite` `0.2.19` + `"BSD-2-Clause"` prune, and `deny.toml` `unmaintained = "all"` / `unsound = "all"`), keeping all existing `[Unreleased]` items and leaving `[0.2.0]` / `[0.1.0]` unchanged and zero `## [0.2.1]` heading.
+
+Must still work:
+  - `bash scripts/bump-version.sh --dry-run 0.2.1` exits 0 (proves single non-empty `## [Unreleased]` and no existing `## [0.2.1]`).
+  - `rktb --path . audit --strict` exits 0 with zero `[ERROR]` findings and zero `[WARN] HierarchyDrift` warnings.
+  - `bash scripts/check-neutral.sh` exits 0 with zero allowlisted entries.
+
+Drops: none
+
+Tests:
+  - Architecture & Rocket Bench parity check: verify all 6 `docs/ARCHITECTURE.md` markers (`CreateModalState`, `CloseModalState`, `MoveModalState`, `MAX_ITEM_SCHEMA_VERSION`, `close_item_reporting`, `set_active_phase_with_options`, `is_atomic_temp_file`, `error.rs`, zero `SecureStorage.*O_NOFOLLOW`, zero backticked `CreateModal`/`CloseModal`/`MoveModal`), updated `.rocket/components/docs.md`, and `rktb --path . audit --strict` with zero `HierarchyDrift` -> passes.
+  - Changelog & bump pre-check: verify all backfilled `[Unreleased]` tokens (`RUSTSEC-2026-0706`, `0.22.0`, `pin-project-lite`, `BSD-2-Clause`, `unmaintained = "all"`, `unsound = "all"`, `security.yml`, `serde_json`, `contains(github.ref_name`) and `bash scripts/bump-version.sh --dry-run 0.2.1` -> exits 0.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && rktb --path . audit --strict && ! rktb --path . audit --strict 2>&1 | grep -q 'HierarchyDrift' && ! grep -E 'SecureStorage.*O_NOFOLLOW' docs/ARCHITECTURE.md && grep -qF 'error.rs' docs/ARCHITECTURE.md && grep -qF 'MAX_ITEM_SCHEMA_VERSION' docs/ARCHITECTURE.md && grep -qF 'close_item_reporting' docs/ARCHITECTURE.md && grep -qF 'set_active_phase_with_options' docs/ARCHITECTURE.md && grep -qF 'is_atomic_temp_file' docs/ARCHITECTURE.md && grep -qF 'CreateModalState' docs/ARCHITECTURE.md && grep -qF 'CloseModalState' docs/ARCHITECTURE.md && grep -qF 'MoveModalState' docs/ARCHITECTURE.md && ! grep -qE '`(Create|Close|Move)Modal`' docs/ARCHITECTURE.md && ! grep -qF 'Amber-on-Black TUI scaling locks' .rocket/components/docs.md && grep -qF 'RUSTSEC-2026-0706' CHANGELOG.md && grep -qF '0.22.0' CHANGELOG.md && grep -qF 'pin-project-lite' CHANGELOG.md && grep -qF 'BSD-2-Clause' CHANGELOG.md && grep -qF 'unmaintained = "all"' CHANGELOG.md && grep -qF 'unsound = "all"' CHANGELOG.md && grep -qF 'security.yml' CHANGELOG.md && grep -qF 'serde_json' CHANGELOG.md && grep -qF "contains(github.ref_name, '-')" CHANGELOG.md && bash scripts/bump-version.sh --dry-run 0.2.1
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 62D: Bump workspace to `0.2.1` via `scripts/bump-version.sh 0.2.1` and verify release & supply-chain gates
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 62D: Run `scripts/bump-version.sh 0.2.1` to update `Cargo.toml`, `Cargo.lock`, and `CHANGELOG.md` (`## [0.2.1] - YYYY-MM-DD`) and verify `scripts/release-check.sh v0.2.1`, `Base gate`, `--locked` checks, neutrality, and `cargo deny`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - Cargo.toml
+  - Cargo.lock
+  - CHANGELOG.md
+READ_ONLY_REFS:
+  - .phased/interfaces/phase-44.md (§5, §6)
+  - scripts/bump-version.sh:1-151 (version bump & release-check staging)
+  - scripts/release-check.sh:1-90 (tag/Cargo.toml/CHANGELOG verification)
+  - Cargo.toml:9-17 ([workspace.package].version, backend_core workspace dep)
+  - mcpb/manifest.json:1-10 (0.0.0 template — must stay untouched)
+  - server.json:1-21 (0.0.0 template — must stay untouched)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify `mcpb/manifest.json`, `server.json`, `crates/*/Cargo.toml`, `scripts/`, `deny.toml`, or any Rust source files. Do not create git commits or git tags. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+grep -qF 'actions/workflows/security.yml' README.md && ! grep -qF 'theinfomoose/Nebulous' README.md && grep -qF 'get_active_task' docs/USAGE.md && ! grep -qi 'retro amber' docs/USAGE.md && grep -qF 'CreateModalState' docs/ARCHITECTURE.md && grep -qF 'RUSTSEC-2026-0706' CHANGELOG.md && bash scripts/bump-version.sh --dry-run 0.2.1
+
+[MUTATION_SPEC]
+Goal: Stamp workspace release version `0.2.1` cleanly across `Cargo.toml`, `Cargo.lock`, and `CHANGELOG.md` and pass every release, static, neutrality, and supply-chain verification gate.
+
+Contract & Behavior:
+  1. Execute `CARGO_NET_OFFLINE=true bash scripts/bump-version.sh 0.2.1` from the repository root per `.phased/interfaces/phase-44.md` §5.1–§5.2 (updates `[workspace.package].version` and `[workspace.dependencies].backend_core.version` in `Cargo.toml` to `"0.2.1"`, updates only `backend_core` and `nebulous_cli` workspace entries in `Cargo.lock` to `"0.2.1"`, and stamps `## [0.2.1] - YYYY-MM-DD` under an empty `## [Unreleased]` in `CHANGELOG.md`).
+  2. Leave `mcpb/manifest.json` (`"version": "0.0.0"`) and `server.json` (`"version": "0.0.0"`) untouched per `.phased/interfaces/phase-44.md` §5.3.
+  3. Do not run `git commit` or `git tag` (printed only as informational `Next` steps by `bump-version.sh`).
+
+Must still work:
+  - `bash scripts/release-check.sh v0.2.1` exits 0 and emits the full non-empty `0.2.1` release notes.
+  - Locked workspace builds, clippy, and tests (`--locked`) pass with zero external dependency changes in `Cargo.lock`.
+  - `cargo deny --locked check -D license-not-encountered advisories bans licenses sources` exits 0 with zero advisory errors or license warnings.
+  - `bash scripts/check-neutral.sh` exits 0.
+
+Drops: none
+
+Tests:
+  - Release check & manifest verification: run `bash scripts/release-check.sh v0.2.1`, verify `Cargo.toml` workspace/backend_core version is `0.2.1`, verify `Cargo.lock` has `0.2.1` for `backend_core` and `nebulous_cli`, verify dated `## [0.2.1] - YYYY-MM-DD` in `CHANGELOG.md`, and verify `mcpb/manifest.json` and `server.json` still carry `"0.0.0"` -> passes.
+  - Static, locked, neutrality & supply-chain gates: run `Base gate`, `cargo clippy --locked --workspace --all-targets -- -D warnings`, `cargo test --locked --workspace`, `bash scripts/check-neutral.sh`, and `cargo deny --locked check -D license-not-encountered advisories bans licenses sources` -> all exit 0.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace && bash scripts/check-neutral.sh && bash scripts/release-check.sh v0.2.1 > /dev/null && grep -qE '^version = "0\.2\.1"$' Cargo.toml && grep -qE '^backend_core = \{ path = "crates/backend_core", version = "0\.2\.1" \}$' Cargo.toml && awk '/^name = "(backend_core|nebulous_cli)"$/ { getline; if ($0 != "version = \"0.2.1\"") exit 1; found++ } END { if (found != 2) exit 1 }' Cargo.lock && grep -qE '^## \[0\.2\.1\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$' CHANGELOG.md && grep -qF '"version": "0.0.0"' mcpb/manifest.json && grep -qF '"version": "0.0.0"' server.json && cargo deny --locked check -D license-not-encountered advisories bans licenses sources
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.
