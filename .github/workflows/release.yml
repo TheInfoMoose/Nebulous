@@ -22,6 +22,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      - name: Neutrality check (no distro-specific names)
+        run: bash scripts/check-neutral.sh
+
       - name: Release guard (tag matches Cargo.toml, dated CHANGELOG section)
         run: |
           mkdir -p dist
@@ -170,7 +173,7 @@ jobs:
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           body_path: dist/RELEASE_NOTES.md
-          prerelease: ${{ startsWith(github.ref_name, 'v0.') }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             dist/*.tar.gz
             dist/*.tar.gz.sha256
