@@ -5,6 +5,8 @@ Versions: `0.0.x` = alpha, `0.1.x` = beta, `1.0.0` = first stable release.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-28
+
 ### Added
 - `--complete-previous` flag on `neb stage` and `neb phase use` (backed by `ActivePhaseChange` and `TrackerStorage::set_active_phase_with_options`), marking the superseded active stage `completed` with `end_date` and reopening previously completed target stages to `in_progress`.
 - MCP lifecycle stage tools `list_stages`, `set_active_stage`, and `move_item_stage` (`27` tools total, with `dry_run: true` defaults on stage mutations).
