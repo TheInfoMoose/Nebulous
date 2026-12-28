@@ -313,14 +313,37 @@ Rows 1–12 are recorded from git history; their `POST_GATE`s weren't re-run whe
 
 ### Future phases
 
-Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the contract step blocks just before each phase starts.
+Outlines only (goal, target Nebulous stage, stage transitions, done criteria, and step titles). `/phase-plan` writes the contract step blocks just before each phase starts.
 
-- **Post-Phase 40 `[USER]` Release & Verification (`v0.2.0`):**
-  - Push `main` (without tag) and confirm CI matrix green across Linux/macOS/Windows.
-  - Create protected GitHub environment `mcp-registry` with required reviewer before tagging.
-  - Run `scripts/bump-version.sh 0.2.0`, commit, tag `v0.2.0`, push, inspect the released `.mcpb` (`TASK-0107`), approve `publish-registry`, and verify the live MCP Registry listing (`TASK-0108`).
-- **Future maintenance phases (as prioritized after `v0.2.0`):**
-  - Parked tasks (`TASK-0085` `jiff` 1.0, `TASK-0086` stagnant pending warnings, `TASK-0094` MCP `2026-07-28` `server/discover`, `TASK-0110` KDF migration, `TASK-0111` `ssh-key` 0.7.0 stable, `TASK-0113` `commands/mod.rs` split, `TASK-0116` `lib.rs` wildcard re-exports) and `backlog` (`BUG-0068` fast-forward `advance_head_cas` + checkout rollback).
+- **Phase 43 — RUSTSEC, CI & Release Pipeline Hardening** (`Nebulous stage: post_production`, routine `Neon Medium`/`Neon High`):
+  - **Stage transition:** `production -> post_production` (`neb stage post_production --complete-previous`) at Phase 43 staging. Exit criterion already met: `v0.2.0` is tagged, Phase 42 closed `FEAT-0008`/`FEAT-0009`, and release verification tasks (`TASK-0107`, `TASK-0108`) already reside in `post_production`.
+  - **Goal:** Apply full transitive RUSTSEC & CI enforcement across `deny.toml` and `.github/workflows/{ci,security,release}.yml`, switch GitHub Releases from `startsWith(v0.)` to SemVer hyphen prerelease detection (`contains(github.ref_name, '-')`) so `v0.2.1` publishes as a non-prerelease release, add `scripts/check-neutral.sh` to `release.yml`, and sync `.rocket/` metadata (`scripts.toml`, `backend_core.md`).
+  - **Done looks like:** `deny.toml` enforces transitive RUSTSEC checks (`unmaintained = "all"`, `unsound = "all"`, `yanked = "deny"`, `ignore = []`) with `cargo deny check advisories bans licenses sources` passing cleanly (any surfaced transitive advisory resolved via latest-stable parent upgrade or halted for operator override per `dependency-policy.md`); `release.yml` publishes `v0.2.1` with `prerelease: false` and runs `scripts/check-neutral.sh`; `ci.yml`/`security.yml` enforce all mandatory Rust static gates with SHA-pinned actions; `.rocket/components/scripts.toml` lists `.github/workflows/security.yml` and `.rocket/components/backend_core.md` reflects 27 MCP tools (`rktb audit --strict` passes with zero warnings); stale `backlog` item `TASK-0212` closed.
+  - **Step titles:**
+    1. Harden `deny.toml` for transitive RUSTSEC coverage (`unmaintained = "all"`, `unsound = "all"`) and audit `Cargo.lock` against RUSTSEC & latest-stable dependency rules
+    2. Update `.github/workflows/release.yml` (`prerelease: ${{ contains(github.ref_name, '-') }}`, add `scripts/check-neutral.sh`) and verify `ci.yml` / `security.yml` rule parity
+    3. Reconcile `.rocket/components/scripts.toml` (`.github/workflows/security.yml`) and `.rocket/components/backend_core.md` (`27-tool`) and verify `rktb audit --strict`
+
+- **Phase 44 — Documentation Standards Alignment & `v0.2.1` Release Prep** (`Nebulous stage: post_production`, routine `Neon Medium`/`Neon High`):
+  - **Goal:** Align `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, and `CHANGELOG.md` with updated documentation standards (`documentation-policy.md`), backfill `CHANGELOG.md` `[Unreleased]` with the Dec 17 (`ca59b97`) and Dec 27 (`e1c24c1` `git2 0.22.0` / `RUSTSEC-2026-0706`) security fixes plus Phase 43 changes, and bump the workspace version to `0.2.1`.
+  - **Done looks like:** `README.md` is a concise, direct entry point with a relative-link navigation index to `docs/`, explicit starting points & prerequisites per install path, one execution unit per code block, explicit `~/.local/bin` `$PATH` setup instructions, separate post-install/MCP validation steps, unmistakable placeholders (`<tag>`, `<repo-path>`) with substitution notes, canonical `TheInfoMoose` workflow badges (including `security.yml`), and zero palette-as-headline framing; `docs/USAGE.md` removes "Retro Amber" / color-palette headline framing (retaining CRT amber only as secondary styling detail), splits multi-command blocks into single execution units with clear step transitions and validation steps, and matches all 27 MCP tools and CLI flags; `docs/ARCHITECTURE.md` matches current crate/MCP state and passes `scripts/check-neutral.sh`; `scripts/bump-version.sh 0.2.1` cleanly updates `Cargo.toml`, `Cargo.lock`, and `CHANGELOG.md` (`## [0.2.1] - YYYY-MM-DD`) passing `scripts/release-check.sh v0.2.1`, `Base gate`, and `cargo deny`.
+  - **Step titles:**
+    1. Align `README.md` with documentation standards (navigation index, starting points, `$PATH`, single-unit blocks, validation steps, canonical badges)
+    2. Align `docs/USAGE.md` with documentation standards (remove palette-as-headline framing, single-unit blocks, transitions, validation steps, explicit placeholders)
+    3. Verify `docs/ARCHITECTURE.md` parity & neutrality and backfill `CHANGELOG.md` `[Unreleased]` with Dec 17 / Dec 27 security fixes (`RUSTSEC-2026-0706`) and Phase 43 hardening
+    4. Run `scripts/bump-version.sh 0.2.1` and verify `scripts/release-check.sh v0.2.1`, `Base gate`, and `cargo deny`
+
+- **Post-Phase 44 `[USER]` Release & Verification (`v0.2.1`, `Nebulous stage: post_production`):**
+  - Push release commit/PR to `main` and confirm `ci.yml` (Linux/macOS/Windows) and `security.yml` pass.
+  - Ensure protected GitHub environment `mcp-registry` with required reviewer is configured.
+  - Tag `v0.2.1` on the merged `main` commit and push `v0.2.1`.
+  - Confirm GitHub Release `v0.2.1` publishes as **non-prerelease** (`prerelease: false`, marked `Latest`) with `.tar.gz`, `.sha256`, and `nebulous-mcp-v0.2.1-linux-x86_64.mcpb`.
+  - Inspect the released `.mcpb` (`TASK-0107`), approve `publish-registry`, and verify the live MCP Registry listing for `io.github.TheInfoMoose/nebulous` at `0.2.1` (`TASK-0108`).
+  - **Stage transition rule (future):** Stay in `post_production` for patch/hardening follow-ups; return to `production` (`neb stage production`) only when opening a new minor/major feature cycle (e.g., `v0.3.0`).
+
+- **Future maintenance phases (as prioritized after `v0.2.1`):**
+  - `backlog` items (`BUG-0068` fast-forward `advance_head_cas` + checkout rollback, `BUG-0069` MCP `move_item_stage` `dry_run` `read_phase` validation).
+  - Parked upgrades & refactors (`TASK-0111` `ssh-key` `0.7.0` stable once published, `TASK-0085` `jiff` 1.0, `TASK-0086` stagnant pending warnings, `TASK-0094` MCP `2026-07-28` `server/discover`, `TASK-0110` KDF migration, `TASK-0113` `commands/mod.rs` split, `TASK-0116` `lib.rs` wildcard re-exports).
 
 ### Open Questions
 
@@ -375,8 +398,11 @@ Outlines only (goal, done criteria, and step titles). `/phase-plan` writes the c
 **Recorded decisions (2026-12-16, Phase 42, user):**
 - **Phase 42 scope & lifecycle stage transition:** Transition active Nebulous stage `post_production -> production` to open the next feature cycle (`v0.3.0` work) implementing `FEAT-0008` (MCP `list_stages`, `set_active_stage`, `move_item_stage` tools with `dry_run: true` defaults on mutations) and `FEAT-0009` (`--complete-previous` on `neb stage` and `neb phase use` backed by `ActivePhaseChange` and `TrackerStorage::set_active_phase_with_options`), plus docs and `CHANGELOG.md` sync (`STEP 60A`–`STEP 60D`). Keep `backlog` items (`TASK-0212`, `BUG-0068`) and older parked maintenance/refactor tasks (`TASK-0085`, `TASK-0086`, `TASK-0094`, `TASK-0110`, `TASK-0111`, `TASK-0113`, `TASK-0116`) parked for later phases.
 
+**Recorded decisions (2026-12-27, v0.2.1 roadmap, user):**
+- **v0.2.1 non-prerelease roadmap (Options 1A, 2A, 3A):** Transition Nebulous stage `production -> post_production` (`neb stage post_production --complete-previous`) at Phase 43 staging; split work into Phase 43 (RUSTSEC transitive `deny.toml`, CI & `release.yml` non-prerelease SemVer hyphen fix + `check-neutral.sh`, `.rocket/` metadata sync, close stale `TASK-0212`) and Phase 44 (in-place `README.md`, `docs/USAGE.md`, and `docs/ARCHITECTURE.md` alignment with `documentation-policy.md`, `CHANGELOG.md` backfill for Dec 17/27 security fixes including `git2 0.22.0` / `RUSTSEC-2026-0706`, and `scripts/bump-version.sh 0.2.1`), followed by `[USER]` tag/push/MCP Registry verification (`TASK-0107`, `TASK-0108`). Keep `ssh-key 0.7.0-rc.11` unless `0.7.0` stable is published, and keep `backlog` (`BUG-0068`, `BUG-0069`) and parked tasks parked.
+
 **Open before future phases:**
-- None currently open before `v0.2.0` user release steps (`TASK-0107`, `TASK-0108`).
+- None currently open before Phase 43 staging.
 
 ### Parked
 
