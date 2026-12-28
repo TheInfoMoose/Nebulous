@@ -53,6 +53,6 @@ created_at = "2026-12-28T03:50:48Z"
 [[items.tasks]]
 id = "TASK-0219"
 title = "Reconcile .rocket/components/scripts.toml, .rocket/components/scripts.md, and .rocket/components/backend_core.md and verify rktb audit --strict"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-28T03:50:48Z"
