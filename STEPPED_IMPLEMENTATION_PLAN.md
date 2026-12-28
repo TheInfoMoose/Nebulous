@@ -8,7 +8,7 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 **Workflow:** phased
 
-**Nebulous stage:** `production`
+**Nebulous stage:** `post_production`
 
 **Base gate:** `cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
 
@@ -24,7 +24,7 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 - **`Neon`** never commits, never edits this file or the forbidden paths, and files bugs and scope lapses as **pending** neb items.
 - **Repeated failures** or a scope lapse defer the step. A step whose PRE_GATE then fails is deferred without running. Too many deferrals (`max(2, ceil(steps/3))`) stop the phase.
 
-**Phase goal (Phase 42):** Implement the two lifecycle stage management features—`--complete-previous` on `neb stage` / `neb phase use` (`ActivePhaseChange` + `TrackerStorage::set_active_phase_with_options`, `FEAT-0009`) and three lifecycle stage MCP tools (`list_stages`, `set_active_stage`, `move_item_stage` with `dry_run: true` defaults on mutations, `FEAT-0008`)—and synchronize CLI/MCP documentation and `CHANGELOG.md` (`STEP 60A`–`STEP 60D`).
+**Phase goal (Phase 43):** Harden transitive RUSTSEC enforcement in `deny.toml` (`unmaintained = "all"`, `unsound = "all"`; verifies `TASK-0212`), update `.github/workflows/release.yml` for non-prerelease `v0.2.1` SemVer hyphen prerelease detection (`contains(github.ref_name, '-')`) and neutrality gating while verifying `ci.yml`/`security.yml` parity, and synchronize `.rocket/` component metadata (`scripts.toml`, `scripts.md`, `backend_core.md`) (`STEP 61A`–`STEP 61C`).
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = step ID); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -34,10 +34,9 @@ Nebulous is a Git-backed, CLI/TUI-first and MCP-enabled project, bug, and task t
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 60A** | `/goal` | Add `ActivePhaseChange` and `TrackerStorage::set_active_phase_with_options` (`complete_previous`) in `backend_core` (advances `FEAT-0009`, `FEAT-0008`) | `crates/backend_core/src/workflow/lifecycle.rs`, `crates/backend_core/src/workflow/mod.rs`, `crates/backend_core/src/lib.rs`, `crates/backend_core/tests/workflow_integration.rs` | — |
-| 2 | **STEP 60B** | `/goal` | Add `--complete-previous` flag to `neb stage` and `neb phase use` in `nebulous_cli` (advances `FEAT-0009`) | `crates/nebulous_cli/src/args.rs`, `crates/nebulous_cli/src/commands/mod.rs`, `crates/nebulous_cli/src/lib.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | STEP 60A |
-| 3 | **STEP 60C** | `/boost` | Expose `list_stages`, `set_active_stage`, and `move_item_stage` MCP tools in `McpServer` (`24 -> 27` tools; advances `FEAT-0008`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs`, `crates/nebulous_cli/tests/cli_integration.rs` | STEP 60A |
-| 4 | **STEP 60D** | `/goal` | Document `--complete-previous` and the 3 lifecycle stage MCP tools in `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, and `CHANGELOG.md` | `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, `CHANGELOG.md` | STEP 60B, STEP 60C |
+| 1 | **STEP 61A** | `/goal` | Harden `deny.toml` for transitive RUSTSEC coverage (`unmaintained = "all"`, `unsound = "all"`) and verify zero `license-not-encountered` warnings (advances `TASK-0212`) | `deny.toml` | — |
+| 2 | **STEP 61B** | `/goal` | Update `.github/workflows/release.yml` (`prerelease: ${{ contains(github.ref_name, '-') }}`, add `scripts/check-neutral.sh`) and verify `ci.yml`/`security.yml`/`release.yml` parity | `.github/workflows/release.yml` | — |
+| 3 | **STEP 61C** | `/goal` | Reconcile `.rocket/components/scripts.toml`, `.rocket/components/scripts.md`, and `.rocket/components/backend_core.md` and verify `rktb audit --strict` | `.rocket/components/scripts.toml`, `.rocket/components/scripts.md`, `.rocket/components/backend_core.md` | — |
 
 ### Completed
 
@@ -309,20 +308,15 @@ Rows 1–12 are recorded from git history; their `POST_GATE`s weren't re-run whe
 | **STEP 59D** | **COMPLETED** (`d2e506e`) | `/boost` | Replace `rand = "0.8"` (`OsRng`) with `getrandom = "0.4"` across `backend_core` to eliminate `getrandom`/`rand_core` duplicates and unused `rand` crates (`TASK-0205` closed; advances `TASK-0111`) | `crates/backend_core/Cargo.toml`, `Cargo.lock`, `crates/backend_core/src/crypto/mod.rs`, `crates/backend_core/src/crypto/keys.rs`, `crates/backend_core/src/storage/id.rs`, `crates/backend_core/tests/credential_hygiene.rs` |
 | **STEP 59E** | **COMPLETED** (`13a10fb`) | `/goal` | Upgrade `notify` `6` -> `8` and disable unused `arboard` `image-data` feature to remove `bitflags`/`mio`/`miniz_oxide` duplicates and `windows-sys 0.48.0` (`TASK-0206` closed) | `crates/backend_core/Cargo.toml`, `crates/nebulous_cli/Cargo.toml`, `Cargo.lock`, `crates/backend_core/src/watcher/mod.rs` |
 | **STEP 59F** | **COMPLETED** (`818b511`) | `/goal` | Sync `CHANGELOG.md` `[Unreleased]` for Phase 41 supply-chain remediation and run full `--locked` + `cargo deny` gate (`TASK-0207` closed) | `CHANGELOG.md` |
+| **STEP 60A** | **COMPLETED** (`72c7a60`) | `/goal` | Add `ActivePhaseChange` and `TrackerStorage::set_active_phase_with_options` (`complete_previous`) in `backend_core` (`TASK-0213` closed; `FEAT-0009`/`FEAT-0008` closed) | `crates/backend_core/src/workflow/lifecycle.rs`, `crates/backend_core/src/workflow/mod.rs`, `crates/backend_core/src/lib.rs`, `crates/backend_core/tests/workflow_integration.rs` |
+| **STEP 60B** | **COMPLETED** (`db82007`) | `/goal` | Add `--complete-previous` flag to `neb stage` and `neb phase use` in `nebulous_cli` (`TASK-0214` closed; `FEAT-0009` closed) | `crates/nebulous_cli/src/args.rs`, `crates/nebulous_cli/src/commands/mod.rs`, `crates/nebulous_cli/src/lib.rs`, `crates/nebulous_cli/tests/cli_integration.rs` |
+| **STEP 60C** | **COMPLETED** (`74fda93`) | `/boost` | Expose `list_stages`, `set_active_stage`, and `move_item_stage` MCP tools in `McpServer` (`24 -> 27` tools; `TASK-0215` closed; `FEAT-0008` closed; backlog follow-up `BUG-0069`) | `crates/backend_core/src/mcp/mod.rs`, `crates/backend_core/tests/mcp_protocol.rs`, `crates/nebulous_cli/tests/cli_integration.rs` |
+| **STEP 60D** | **COMPLETED** (`06ec90c`) | `/goal` | Document `--complete-previous` and the 3 lifecycle stage MCP tools in `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, and `CHANGELOG.md` (`TASK-0216` closed) | `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, `CHANGELOG.md` |
 
 
 ### Future phases
 
 Outlines only (goal, target Nebulous stage, stage transitions, done criteria, and step titles). `/phase-plan` writes the contract step blocks just before each phase starts.
-
-- **Phase 43 — RUSTSEC, CI & Release Pipeline Hardening** (`Nebulous stage: post_production`, routine `Neon Medium`/`Neon High`):
-  - **Stage transition:** `production -> post_production` (`neb stage post_production --complete-previous`) at Phase 43 staging. Exit criterion already met: `v0.2.0` is tagged, Phase 42 closed `FEAT-0008`/`FEAT-0009`, and release verification tasks (`TASK-0107`, `TASK-0108`) already reside in `post_production`.
-  - **Goal:** Apply full transitive RUSTSEC & CI enforcement across `deny.toml` and `.github/workflows/{ci,security,release}.yml`, switch GitHub Releases from `startsWith(v0.)` to SemVer hyphen prerelease detection (`contains(github.ref_name, '-')`) so `v0.2.1` publishes as a non-prerelease release, add `scripts/check-neutral.sh` to `release.yml`, and sync `.rocket/` metadata (`scripts.toml`, `backend_core.md`).
-  - **Done looks like:** `deny.toml` enforces transitive RUSTSEC checks (`unmaintained = "all"`, `unsound = "all"`, `yanked = "deny"`, `ignore = []`) with `cargo deny check advisories bans licenses sources` passing cleanly (any surfaced transitive advisory resolved via latest-stable parent upgrade or halted for operator override per `dependency-policy.md`); `release.yml` publishes `v0.2.1` with `prerelease: false` and runs `scripts/check-neutral.sh`; `ci.yml`/`security.yml` enforce all mandatory Rust static gates with SHA-pinned actions; `.rocket/components/scripts.toml` lists `.github/workflows/security.yml` and `.rocket/components/backend_core.md` reflects 27 MCP tools (`rktb audit --strict` passes with zero warnings); stale `backlog` item `TASK-0212` closed.
-  - **Step titles:**
-    1. Harden `deny.toml` for transitive RUSTSEC coverage (`unmaintained = "all"`, `unsound = "all"`) and audit `Cargo.lock` against RUSTSEC & latest-stable dependency rules
-    2. Update `.github/workflows/release.yml` (`prerelease: ${{ contains(github.ref_name, '-') }}`, add `scripts/check-neutral.sh`) and verify `ci.yml` / `security.yml` rule parity
-    3. Reconcile `.rocket/components/scripts.toml` (`.github/workflows/security.yml`) and `.rocket/components/backend_core.md` (`27-tool`) and verify `rktb audit --strict`
 
 - **Phase 44 — Documentation Standards Alignment & `v0.2.1` Release Prep** (`Nebulous stage: post_production`, routine `Neon Medium`/`Neon High`):
   - **Goal:** Align `README.md`, `docs/USAGE.md`, `docs/ARCHITECTURE.md`, and `CHANGELOG.md` with updated documentation standards (`documentation-policy.md`), backfill `CHANGELOG.md` `[Unreleased]` with the Dec 17 (`ca59b97`) and Dec 27 (`e1c24c1` `git2 0.22.0` / `RUSTSEC-2026-0706`) security fixes plus Phase 43 changes, and bump the workspace version to `0.2.1`.
@@ -5359,6 +5353,162 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && grep -qE '27 tools' README.md && grep -qE -- '--complete-previous' README.md && grep -qE 'list_stages' docs/USAGE.md && grep -qE '27 tools' docs/ARCHITECTURE.md && grep -qE 'move_item_stage' CHANGELOG.md
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+## Phase 43 Step Contracts
+
+### STEP 61A: Harden `deny.toml` for full transitive RUSTSEC coverage (`unmaintained = "all"`, `unsound = "all"`)
+
+* **Recommended Command:** `/goal`
+* **Advances:** `TASK-0212`
+
+```text
+[STEP_ID]
+STEP 61A: Upgrade `deny.toml` `[advisories]` to transitive enforcement (`unmaintained = "all"`, `unsound = "all"`) and verify zero RUSTSEC/yanked/unmatched-license findings against the locked dependency graph.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - deny.toml
+READ_ONLY_REFS:
+  - .phased/interfaces/phase-43.md (§1, §4, §5)
+  - deny.toml:1-39
+  - Cargo.toml:1-25
+  - crates/backend_core/Cargo.toml:1-43
+  - crates/nebulous_cli/Cargo.toml:1-34
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify Cargo.toml, Cargo.lock, any Rust source files, or GitHub workflow files. Do not add advisory `ignore` entries or `[[bans.skip]]` suppressions to `deny.toml`. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Enforce transitive RUSTSEC unmaintained and unsound checks in `deny.toml` and verify zero advisory errors and zero `license-not-encountered` warnings (confirming `TASK-0212` `"BSD-2-Clause"` removal from `ca59b97`).
+
+Contract & Behavior:
+  1. `deny.toml`: update `[advisories]` per `.phased/interfaces/phase-43.md` §1 (`unmaintained = "all"`, add `unsound = "all"`, keep `db-urls`, `yanked = "deny"`, and `ignore = []`) and update the inline comment above `unmaintained` so it accurately describes full direct + transitive enforcement.
+  2. `deny.toml`: keep `[graph]`, `[bans]` (zero `skip` entries), `[licenses]` (10 active SPDX entries, zero `"BSD-2-Clause"`), and `[sources]` unchanged per `.phased/interfaces/phase-43.md` §1 and §4.
+  3. Halt rule: if `cargo deny` surfaces any transitive unmaintained or unsound advisory, halt and report the advisory ID and `cargo tree -i <crate>` chain rather than adding any `ignore` entry.
+
+Must still work:
+  - Locked workspace builds and tests (`cargo clippy --locked --workspace --all-targets -- -D warnings`, `cargo test --locked --workspace`).
+  - Existing `cargo deny check advisories bans licenses sources` invocations in `.github/workflows/{ci,security,release}.yml`.
+  - `scripts/check-neutral.sh` exits 0 with zero allowlisted lines.
+
+Drops: none
+
+Tests:
+  - Transitive RUSTSEC + license hygiene check: run `cargo deny --locked check -D license-not-encountered advisories bans licenses sources` against the workspace -> exits 0 with `advisories ok, bans ok, licenses ok, sources ok` and zero `license-not-encountered` warnings.
+  - Config key verification: verify `unmaintained = "all"`, `unsound = "all"`, `yanked = "deny"`, `ignore = []`, and absence of `"BSD-2-Clause"` and `[[bans.skip]]` in `deny.toml` -> passes.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace && bash scripts/check-neutral.sh && grep -qE '^unmaintained = "all"$' deny.toml && grep -qE '^unsound = "all"$' deny.toml && grep -qE '^yanked = "deny"$' deny.toml && grep -qE '^ignore = \[\]$' deny.toml && ! grep -qE '"BSD-2-Clause"|^\[\[bans\.skip' deny.toml && cargo deny --locked check -D license-not-encountered advisories bans licenses sources
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 61B: Harden `.github/workflows/release.yml` (SemVer hyphen prerelease detection + `scripts/check-neutral.sh`) and verify workflow parity
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 61B: Switch `.github/workflows/release.yml` `prerelease` detection from `startsWith(v0.)` to SemVer hyphen (`contains(github.ref_name, '-')`), add `bash scripts/check-neutral.sh` to `build-linux-x86_64`, and verify SHA-pinning and Rust static-gate parity across `ci.yml`, `security.yml`, and `release.yml`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - .github/workflows/release.yml
+READ_ONLY_REFS:
+  - .phased/interfaces/phase-43.md (§2.1, §2.2, §4)
+  - .github/workflows/release.yml:1-234
+  - .github/workflows/ci.yml:1-68
+  - .github/workflows/security.yml:1-31
+  - scripts/check-neutral.sh:1-80
+  - scripts/release-check.sh:1-90
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify `.github/workflows/ci.yml`, `.github/workflows/security.yml`, `scripts/release-check.sh`, or any Rust source files. Do not unpin any GitHub Action commit SHA or alter workflow permissions, `.tar.gz`/`.mcpb` packaging, or `publish-registry` OIDC/cosign steps. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Ensure tagged stable `v0.x.y` releases (such as `v0.2.1`) publish as non-prerelease GitHub Releases (`Latest`) and fail fast on any distro-specific neutrality violation, with verified SHA-pinning and static-gate parity across all three workflows.
+
+Contract & Behavior:
+  1. `.github/workflows/release.yml`: implement §2.1 of `.phased/interfaces/phase-43.md`:
+     - In `jobs.build-linux-x86_64.steps`, insert `Neutrality check (no distro-specific names)` running `bash scripts/check-neutral.sh` immediately after `Checkout repository` and before `Release guard`.
+     - In `jobs.publish.steps` (`softprops/action-gh-release`), replace `prerelease: ${{ startsWith(github.ref_name, 'v0.') }}` with `prerelease: ${{ contains(github.ref_name, '-') }}`.
+  2. Cross-workflow verification: confirm `.github/workflows/ci.yml`, `.github/workflows/security.yml`, and `.github/workflows/release.yml` satisfy all §2.2 parity invariants (every `uses:` pinned to a 40-char lowercase hex commit SHA, `cargo-deny-action` runs `check advisories bans licenses sources` in all three workflows, and `ci.yml` + `release.yml` both run `bash scripts/check-neutral.sh`, `cargo fmt --all -- --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings`, and `cargo test --locked --workspace`).
+
+Must still work:
+  - Release build, archive/checksum packaging, `install.sh` smoke test, `.mcpb` packing, `server.json` rendering, MCP `initialize` smoke test, and `publish-registry` verification steps in `.github/workflows/release.yml`.
+  - `scripts/release-check.sh` and `scripts/check-neutral.sh` remain unchanged and exit 0.
+
+Drops: none
+
+Tests:
+  - Neutrality & prerelease expression check: verify `release.yml` contains `run: bash scripts/check-neutral.sh` and `prerelease: ${{ contains(github.ref_name, '-') }}` and no longer contains `startsWith(github.ref_name, 'v0.')` -> passes.
+  - Workflow SHA-pinning & static-gate parity check: verify every `uses:` line across `.github/workflows/{ci,security,release}.yml` ends with `@[0-9a-f]{40}` (plus optional comment) and all required `cargo-deny`/`fmt`/`clippy`/`test`/`check-neutral` commands are present -> passes.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && grep -qE '^[[:space:]]+run:[[:space:]]+bash scripts/check-neutral\.sh$' .github/workflows/release.yml && grep -qE '^[[:space:]]+run:[[:space:]]+bash scripts/check-neutral\.sh$' .github/workflows/ci.yml && grep -qF "prerelease: \${{ contains(github.ref_name, '-') }}" .github/workflows/release.yml && ! grep -qF "startsWith(github.ref_name, 'v0.')" .github/workflows/release.yml && ! grep -nE '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+' .github/workflows/ci.yml .github/workflows/security.yml .github/workflows/release.yml | grep -vE '@[0-9a-f]{40}([[:space:]]+#|$)' && grep -qF 'command: check advisories bans licenses sources' .github/workflows/ci.yml && grep -qF 'command: check advisories bans licenses sources' .github/workflows/security.yml && grep -qF 'command: check advisories bans licenses sources' .github/workflows/release.yml && grep -qF 'cargo fmt --all -- --check' .github/workflows/release.yml && grep -qF 'cargo clippy --locked --workspace --all-targets -- -D warnings' .github/workflows/release.yml && grep -qF 'cargo test --locked --workspace' .github/workflows/release.yml
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 61C: Reconcile `.rocket/` component metadata (`scripts.toml`, `scripts.md`, `backend_core.md`) and verify `rktb audit --strict`
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 61C: Sync `.rocket/components/scripts.toml`, `.rocket/components/scripts.md`, and `.rocket/components/backend_core.md` with `.github/workflows/security.yml` and the 27-tool MCP server, and verify `rktb audit --strict` with zero `HierarchyDrift` warnings.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - .rocket/components/scripts.toml
+  - .rocket/components/scripts.md
+  - .rocket/components/backend_core.md
+READ_ONLY_REFS:
+  - .phased/interfaces/phase-43.md (§3.1, §3.2, §3.3, §3.4, §4)
+  - .rocket/project.toml:1-32
+  - .rocket/components/scripts.toml:1-46
+  - .rocket/components/scripts.md:1-12
+  - .rocket/components/backend_core.md:1-11
+  - crates/backend_core/tests/mcp_protocol.rs:485-500 (tools.len() == 27)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify `.rocket/project.toml`, any other `.rocket/components/*` file, `.tracker/`, or any Rust/workflow files. Do not alter `id`, `name`, `kind`, `position`, `features`, or `external_tasks` in `scripts.toml`. Never touch /srv/devshare/NovOS.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Bring Rocket Bench blueprints into exact parity with the repository's `.github/workflows/security.yml` workflow and 27-tool MCP server while preserving clean `rktb audit --strict` status.
+
+Contract & Behavior:
+  1. `.rocket/components/scripts.toml`: per `.phased/interfaces/phase-43.md` §3.1, add `".github/workflows/security.yml",` to `files = [...]` alongside `ci.yml` and `release.yml`, keeping all other metadata, grid coordinates (`col = 0, row = 2`), `features`, and `external_tasks` intact.
+  2. `.rocket/components/scripts.md`: per `.phased/interfaces/phase-43.md` §3.2, update line 9 to list `.github/workflows/{ci.yml,security.yml,release.yml}` alongside `deny.toml`.
+  3. `.rocket/components/backend_core.md`: per `.phased/interfaces/phase-43.md` §3.3, update line 7 from `24-tool JSON-RPC 2.0` to `27-tool JSON-RPC 2.0`.
+  4. Rocket Bench hierarchy invariant: per `.phased/interfaces/phase-43.md` §3.4 and the `rocket-bench` skill, preserve the dual sub-component invariant (`parent_id` in child `.toml` matched by a `kind = "contains"` edge in `.rocket/project.toml`, zero partial hierarchy) and unique `[position]` grid coordinates inside `[grid] cols = 8 / rows = 6`.
+
+Must still work:
+  - `rktb --path . audit --strict` exits 0 with zero `[ERROR]` findings and zero `[WARN] HierarchyDrift` warnings.
+  - `scripts/check-neutral.sh` exits 0 across all tracked `.rocket/**` files.
+
+Drops: none
+
+Tests:
+  - Blueprint audit: run `rktb --path . audit --strict` -> exits 0 with `No audit findings.` and zero `HierarchyDrift` lines.
+  - Content & neutrality checks: verify `.github/workflows/security.yml` appears in `.rocket/components/scripts.toml` and `security.yml` in `.rocket/components/scripts.md`, `27-tool JSON-RPC 2.0` appears in `.rocket/components/backend_core.md` (no `24-tool`), and `bash scripts/check-neutral.sh` exits 0 -> passes.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash scripts/check-neutral.sh && rktb --path . audit --strict && ! rktb --path . audit --strict 2>&1 | grep -q 'HierarchyDrift' && grep -qF '".github/workflows/security.yml"' .rocket/components/scripts.toml && grep -qF 'security.yml' .rocket/components/scripts.md && grep -qF '27-tool JSON-RPC 2.0' .rocket/components/backend_core.md && ! grep -qF '24-tool' .rocket/components/backend_core.md
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

@@ -1,8 +1,9 @@
 [phase]
 id = "production"
 title = "Production"
-status = "in_progress"
+status = "completed"
 start_date = "2026-11-09"
+end_date = "2026-12-28"
 
 [[scopes.manifest]]
 id = "inbox"
