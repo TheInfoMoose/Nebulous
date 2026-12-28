@@ -60,7 +60,7 @@ created_at = "2026-12-28T03:50:48Z"
 [[items.tasks]]
 id = "TASK-0221"
 title = "Align README.md with documentation standards (canonical TheInfoMoose CI/Security/Release badges, docs/ + CHANGELOG.md navigation index, explicit starting points/$PATH/validation steps, single-unit code blocks, TUI key parity)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-28T05:51:31Z"
 
