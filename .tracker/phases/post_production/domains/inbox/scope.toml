@@ -46,7 +46,7 @@ created_at = "2026-12-28T03:50:48Z"
 [[items.tasks]]
 id = "TASK-0218"
 title = "Update .github/workflows/release.yml (prerelease: ${{ contains(github.ref_name, '-') }}, add scripts/check-neutral.sh) and verify ci.yml/security.yml/release.yml parity"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-28T03:50:48Z"
 
