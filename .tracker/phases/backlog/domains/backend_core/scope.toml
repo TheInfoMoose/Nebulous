@@ -19,3 +19,10 @@ title = "Validate existing target phase.toml with read_phase during MCP move_ite
 status = "pending"
 severity = "low"
 created_at = "2026-12-17T04:16:20Z"
+
+[[items.bugs]]
+id = "BUG-0070"
+title = "MCP ingest_project_directory writes .tracker/project.toml under dry_run: true"
+status = "pending"
+severity = "medium"
+created_at = "2026-12-28T12:14:25Z"

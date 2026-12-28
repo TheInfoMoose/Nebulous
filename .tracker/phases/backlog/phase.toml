@@ -19,6 +19,11 @@ id = "scripts"
 type = "rust_crate"
 path = "domains/scripts"
 
+[[scopes.manifest]]
+id = "docs"
+type = "rust_crate"
+path = "domains/docs"
+
 [summary]
-total_items = 4
+total_items = 7
 completed_items = 1
