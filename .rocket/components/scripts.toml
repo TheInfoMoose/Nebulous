@@ -45,3 +45,8 @@ external_id = "FEAT-0007"
 external_id = "FEAT-0007"
 title = "Turnkey installer, version bump, release tag verification, and neutrality ratchet scripts"
 status = "pending"
+
+[[external_tasks]]
+external_id = "TASK-0220"
+title = "Support SemVer pre-release tags in release-check.sh/bump-version.sh and gate publish-registry"
+status = "pending"

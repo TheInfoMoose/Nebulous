@@ -11,6 +11,6 @@ features = []
 [[items.tasks]]
 id = "TASK-0212"
 title = "Remove stale BSD-2-Clause license allowance from deny.toml"
-status = "pending"
+status = "closed"
 severity = "low"
 created_at = "2026-12-15T12:10:48Z"

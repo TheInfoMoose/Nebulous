@@ -37,7 +37,7 @@ path = "domains/packaging"
 
 [[scopes.manifest]]
 id = "scripts"
-type = "build_scripts"
+type = "rust_crate"
 path = "domains/scripts"
 
 [[scopes.manifest]]

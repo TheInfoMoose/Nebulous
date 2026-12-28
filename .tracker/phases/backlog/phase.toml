@@ -14,6 +14,11 @@ id = "backend_core"
 type = "rust_crate"
 path = "domains/backend_core"
 
+[[scopes.manifest]]
+id = "scripts"
+type = "rust_crate"
+path = "domains/scripts"
+
 [summary]
-total_items = 3
-completed_items = 0
+total_items = 4
+completed_items = 1
