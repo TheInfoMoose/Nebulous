@@ -16,7 +16,7 @@ features = []
 [[items.tasks]]
 id = "TASK-0222"
 title = "Align docs/USAGE.md with documentation standards & live parity (remove palette-as-headline framing, single-unit blocks, transitions/validation steps, explicit placeholders, full CLI flags, TUI keys, and 27-tool MCP reference)"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-28T05:51:31Z"
 
